@@ -1,0 +1,265 @@
+<!doctype html>
+<!-- Cloudflare caches CSS and JS for hours, so asset URLs carry ?v=. Bump it here and in the import map when st-augustine/ changes. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bridge of Lions Traffic | Joe Ferber</title>
+  <meta name="description" content="A traffic simulation of downtown St. Augustine around the Bridge of Lions and Casa Reina, including what happens when the drawbridge goes up.">
+  <meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e151e" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Bridge of Lions Traffic">
+  <meta property="og:description" content="Simulated traffic around the Bridge of Lions in St. Augustine, with the drawbridge opening on its real schedule.">
+  <meta property="og:url" content="https://joeferber.com/st-augustine/">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/assets/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v=2">
+  <script type="importmap">
+    { "imports": { "./lib/sim.js": "./lib/sim.js?v=1", "./lib/network.js": "./lib/network.js?v=1" } }
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3efe6; --panel: #fffdf8; --panel-2: #f7f3ea; --line: #e3dccd; --text: #1d2430; --muted: #5f6b7a; --faint: #8b95a1;
+      --accent: #b8432f; --accent-ink: #fff; --gold: #c58f1c;
+      --water: #a8cfe0; --water-2: #93c2d8; --land: #efe8d8; --island: #ebe3cf; --park: #cfe0bd; --block: #e2d8c3; --fort: #cdb994;
+      --road: #ffffff; --road-edge: #cfc4ae; --label: #3b4552; --label-halo: rgba(255,253,248,.85);
+      --series-1: #257de0; --series-2: #f47230; --closed: rgba(184,67,47,.13);
+      --good: #2f8f46; --warn: #c88400; --bad: #c9372c;
+      --shadow: 0 1px 2px rgba(30,30,20,.06), 0 6px 20px rgba(30,30,20,.06);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #0e151e; --panel: #141d28; --panel-2: #192433; --line: #263345; --text: #e6ebf1; --muted: #9aa7b6; --faint: #6f7d8d;
+        --accent: #e0664f; --accent-ink: #160d0a; --gold: #e0ad45;
+        --water: #12304a; --water-2: #0f2a41; --land: #1a2330; --island: #1c2532; --park: #1f3327; --block: #232f3e; --fort: #4a4232;
+        --road: #3a4759; --road-edge: #1a2230; --label: #c6d0dc; --label-halo: rgba(14,21,30,.8);
+        --series-1: #338ced; --series-2: #e76624; --closed: rgba(224,102,79,.16);
+        --good: #3fb35a; --warn: #e0a020; --bad: #ec5a4e;
+        --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0e151e; --panel: #141d28; --panel-2: #192433; --line: #263345; --text: #e6ebf1; --muted: #9aa7b6; --faint: #6f7d8d;
+      --accent: #e0664f; --accent-ink: #160d0a; --gold: #e0ad45;
+      --water: #12304a; --water-2: #0f2a41; --land: #1a2330; --island: #1c2532; --park: #1f3327; --block: #232f3e; --fort: #4a4232;
+      --road: #3a4759; --road-edge: #1a2230; --label: #c6d0dc; --label-halo: rgba(14,21,30,.8);
+      --series-1: #338ced; --series-2: #e76624; --closed: rgba(224,102,79,.16);
+      --good: #3fb35a; --warn: #e0a020; --bad: #ec5a4e;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+    button, select, input { font: inherit; color: inherit; }
+    .app { display: grid; grid-template-rows: auto 1fr; height: 100vh; height: 100dvh; }
+    header.top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+    .brand { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+    .brand h1 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+    .brand p { margin: 0; color: var(--muted); font-size: 12.5px; }
+    .brand a.home { color: var(--muted); text-decoration: none; font-size: 12px; }
+    .brand a.home:hover { color: var(--text); }
+    .clock { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 22px; letter-spacing: -.02em; min-width: 7.2ch; text-align: right; }
+    .clock small { display: block; font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+    .transport { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 0 12px; height: 36px; min-width: 36px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+    .btn:hover { border-color: var(--faint); }
+    .btn:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    .btn[aria-pressed="true"] { background: var(--text); color: var(--panel); border-color: var(--text); }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+    .seg button { border: 0; background: var(--panel-2); height: 34px; padding: 0 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+    .seg button + button { border-left: 1px solid var(--line); }
+    .seg button[aria-pressed="true"] { background: var(--text); color: var(--panel); }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 390px; min-height: 0; }
+    .mapwrap { position: relative; min-height: 0; overflow: hidden; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    #map.dragging { cursor: grabbing; }
+    .map-ctl { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; }
+    .map-ctl .btn { background: var(--panel); box-shadow: var(--shadow); }
+    .legend { position: absolute; left: 12px; bottom: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; box-shadow: var(--shadow); display: flex; gap: 10px; flex-wrap: wrap; align-items: center; max-width: calc(100% - 24px); }
+    .legend .sw { display: inline-block; width: 12px; height: 6px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+    .banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 6px 14px; font-weight: 600; font-size: 13px; box-shadow: var(--shadow); display: none; white-space: nowrap; }
+    .banner.on { display: block; }
+    .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 12.5px; box-shadow: var(--shadow); display: none; max-width: 260px; }
+    .tip b { display: block; margin-bottom: 2px; }
+    .busy { position: absolute; inset: 0; display: none; place-items: center; background: color-mix(in srgb, var(--bg) 55%, transparent); font-weight: 600; }
+    .busy.on { display: grid; }
+    aside.panel { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; min-height: 0; }
+    section.card { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    section.card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 650; }
+    .status { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .pill { white-space: nowrap; flex: none; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 11px; font-weight: 650; font-size: 13px; background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+    .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .pill.closed { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+    .pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+    .status-detail { color: var(--muted); font-size: 13px; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tile { background: var(--panel-2); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+    .tile .k { font-size: 11.5px; color: var(--muted); }
+    .tile .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+    .tile .s { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .eta { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; font-size: 13px; align-items: baseline; }
+    .eta .t { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+    .eta .d { font-variant-numeric: tabular-nums; text-align: right; font-size: 12px; color: var(--muted); min-width: 5ch; }
+    .eta .d.up { color: var(--bad); }
+    .form { display: grid; gap: 10px; }
+    .field { display: grid; gap: 4px; }
+    .field label { font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; }
+    .field label output { color: var(--text); font-variant-numeric: tabular-nums; }
+    select { height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel-2); padding: 0 8px; width: 100%; }
+    input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .chart { position: relative; }
+    .chart canvas { width: 100%; height: 150px; display: block; }
+    .chart-legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin: 2px 0 4px; flex-wrap: wrap; }
+    .chart-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+    .chart-legend i.band { height: 10px; width: 12px; background: var(--closed); }
+    .chart-title { font-size: 13px; font-weight: 600; margin: 8px 0 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 5px 4px; border-bottom: 1px solid var(--line); }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 11.5px; }
+    .empty { color: var(--muted); font-size: 13px; }
+    .progress { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; margin-top: 8px; display: none; }
+    .progress > div { height: 100%; width: 0; background: var(--accent); }
+    .impact-out { margin-top: 10px; display: none; }
+    .note { color: var(--muted); font-size: 12.5px; }
+    .about p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+    .about p b { color: var(--text); font-weight: 600; }
+    details summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+    @media (max-width: 900px) {
+      .app { height: auto; display: block; }
+      main { grid-template-columns: 1fr; }
+      .mapwrap { height: 62vh; height: 62svh; min-height: 360px; }
+      aside.panel { border-left: 0; overflow: visible; }
+      header.top { gap: 10px; }
+      .clock { font-size: 20px; }
+      .legend { font-size: 11px; }
+    }
+    @media (max-width: 520px) {
+      header.top { padding: 10px 12px; }
+      .brand p { display: none; }
+      .speeds button { padding: 0 8px; }
+      section.card { padding: 14px 16px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+  </style>
+  <script type="module" src="app.js?v=1"></script>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <a class="home" href="/">joeferber.com</a>
+      <h1>Bridge of Lions Traffic</h1>
+      <p>Simulated traffic within a mile of Casa Reina, St. Augustine</p>
+    </div>
+    <div class="transport">
+      <button class="btn primary" id="play" aria-label="Pause">Pause</button>
+      <div class="seg speeds" role="group" aria-label="Simulation speed">
+        <button data-speed="1">1×</button><button data-speed="10">10×</button><button data-speed="60" aria-pressed="true">60×</button><button data-speed="300">300×</button><button data-speed="1200">1200×</button>
+      </div>
+      <button class="btn" id="raise">Raise bridge now</button>
+    </div>
+    <div class="clock" id="clock" aria-live="off">3:45 PM<small>Weekday</small></div>
+  </header>
+  <main>
+    <div class="mapwrap">
+      <canvas id="map" tabindex="0" role="img" aria-label="Map of downtown St. Augustine and the Bridge of Lions with simulated cars, boats and pedestrians"></canvas>
+      <div class="banner" id="banner">Bridge up: road closed</div>
+      <div class="map-ctl">
+        <button class="btn" id="zin" aria-label="Zoom in">+</button>
+        <button class="btn" id="zout" aria-label="Zoom out">−</button>
+        <button class="btn" id="zhome" aria-label="Center on Casa Reina" title="Center on Casa Reina">⌂</button>
+      </div>
+      <div class="legend" aria-hidden="true">
+        <span><span class="sw" style="background:#2f9e4f"></span>moving</span>
+        <span><span class="sw" style="background:#e3a21a"></span>slow</span>
+        <span><span class="sw" style="background:#d63a2f"></span>stopped</span>
+        <span><span class="sw" style="background:#2c8a6e"></span>trolley</span>
+        <span>⛵ boat needing the bridge</span>
+      </div>
+      <div class="tip" id="tip"></div>
+      <div class="busy" id="busy"><span id="busyText">Simulating…</span></div>
+    </div>
+    <aside class="panel">
+      <section class="card">
+        <h2>Bridge of Lions</h2>
+        <div class="status"><span class="pill" id="pill">Down</span><span class="status-detail" id="statusDetail"></span></div>
+        <div class="tiles">
+          <div class="tile"><div class="k">Waiting to cross, mainland</div><div class="v" id="qW">0</div><div class="s" id="qWs">cars</div></div>
+          <div class="tile"><div class="k">Waiting to cross, island</div><div class="v" id="qE">0</div><div class="s" id="qEs">cars</div></div>
+          <div class="tile"><div class="k">Boats waiting</div><div class="v" id="boats">0</div><div class="s" id="boatsS">0 on the way</div></div>
+          <div class="tile"><div class="k">Openings today</div><div class="v" id="opens">0</div><div class="s" id="nextOpen">&nbsp;</div></div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Drive time to Casa Reina right now</h2>
+        <div class="eta" id="eta"></div>
+      </section>
+      <section class="card">
+        <h2>Whole area</h2>
+        <div class="tiles">
+          <div class="tile"><div class="k">Cars on the map</div><div class="v" id="inNet">0</div><div class="s" id="entryQ">&nbsp;</div></div>
+          <div class="tile"><div class="k">Average speed</div><div class="v" id="speed">0</div><div class="s">mph, all cars</div></div>
+          <div class="tile"><div class="k">Bridge crossings today</div><div class="v" id="bridgeVol">0</div><div class="s" id="bridgeDir">&nbsp;</div></div>
+          <div class="tile"><div class="k">Pedestrian crossings</div><div class="v" id="peds">0</div><div class="s">today, at 5 crosswalks</div></div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Today so far</h2>
+        <p class="chart-title">Cars waiting for the bridge</p>
+        <div class="chart-legend"><span><i style="background:var(--series-1)"></i>Mainland side</span><span><i style="background:var(--series-2)"></i>Island side</span><span><i class="band"></i>Bridge closed</span></div>
+        <div class="chart"><canvas id="chartQ" aria-label="Line chart of cars waiting for the bridge on each side through the day"></canvas></div>
+        <p class="chart-title">Average speed on the map (mph)</p>
+        <div class="chart"><canvas id="chartS" aria-label="Line chart of average speed through the day"></canvas></div>
+      </section>
+      <section class="card">
+        <h2>Scenario</h2>
+        <div class="form">
+          <div class="field"><label for="time">Jump to time <output id="timeOut">3:45 PM</output></label><input type="range" id="time" min="0" max="1435" step="5" value="945"></div>
+          <div class="row" id="presets">
+            <button class="btn" data-t="480">8 AM</button><button class="btn" data-t="720">Noon</button><button class="btn" data-t="1005">4:45 PM</button><button class="btn" data-t="1170">7:30 PM</button>
+          </div>
+          <div class="field"><label for="day">Day</label>
+            <select id="day"><option value="weekday">Weekday</option><option value="saturday">Saturday</option><option value="sunday">Sunday</option></select></div>
+          <div class="field"><label for="season">Season or event</label><select id="season"></select></div>
+          <div class="field"><label for="rule">When the bridge opens</label><select id="rule"></select></div>
+          <div class="field"><label for="demand">Car traffic <output id="demandOut">100%</output></label><input type="range" id="demand" min="50" max="140" step="5" value="100"></div>
+          <div class="field"><label for="boatsR">Boat traffic <output id="boatsOut">100%</output></label><input type="range" id="boatsR" min="0" max="300" step="10" value="100"></div>
+          <div class="field"><label for="pedsR">Pedestrians <output id="pedsOut">100%</output></label><input type="range" id="pedsR" min="0" max="250" step="10" value="100"></div>
+          <div class="field"><label for="lift">Time the road stays closed per opening <output id="liftOut">normal</output></label><input type="range" id="lift" min="60" max="180" step="10" value="100"></div>
+          <div class="row">
+            <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="heat" checked> Color streets by speed</label>
+            <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="ring" checked> Show 1-mile radius</label>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Openings today</h2>
+        <div id="log"><p class="empty">No openings yet today.</p></div>
+      </section>
+      <section class="card">
+        <h2>What the openings cost</h2>
+        <p class="note">Runs this scenario for a full day twice with identical traffic: once with the bridge opening for boats, once with it never opening. The difference is the delay caused by the bridge.</p>
+        <div class="row"><button class="btn primary" id="impact">Run full-day comparison</button></div>
+        <div class="progress" id="impactProg"><div></div></div>
+        <div class="impact-out" id="impactOut"></div>
+      </section>
+      <section class="card about">
+        <h2>How this works</h2>
+        <p><b>Cars.</b> Each car is simulated on its own with the Intelligent Driver Model, a standard car-following model. Cars keep a safe gap, slow for turns, stop at signals and stop signs, yield where they have to, and won't pull into an intersection they can't clear. Trips run between 11 places on and off the map, and drivers pick routes from current conditions. When the bridge is up, some drivers headed for it change course, including the long way around over the SR-312 bridge.</p>
+        <p><b>Bridge.</b> When a boat calls for an opening, the gates come down and the deck clears. Then the two leaves go up, the boats pass, the leaves come down and the gates lift. The default schedule follows the federal drawbridge rule for this bridge (33 CFR 117.261). From 7 AM to 6 PM it opens only on the hour and half hour, and only if a boat is waiting. On weekdays it skips 8 AM, noon and 5 PM. The rest of the time it opens on request. Boats needing an opening are modeled by hour and season, with more during the spring and fall snowbird migrations.</p>
+        <p><b>Calibration.</b> Traffic over the bridge is tuned to about 18,500 vehicles on an ordinary weekday, the count in the federal bridge inventory (2023). The rest of the traffic, the hourly pattern, pedestrian activity and boat traffic are estimates for a downtown that gets a lot of visitors, not measured counts.</p>
+        <p><b>Limits.</b> Streets are drawn from the real layout but simplified. Minor side streets, parking turnover and turn lanes are left out, and signal timings are estimates. Use this to see how the bridge affects traffic, not to predict a specific day.</p>
+      </section>
+    </aside>
+  </main>
+</div>
+</body>
+</html>
