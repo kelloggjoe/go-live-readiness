@@ -7,3 +7,7 @@ The included content is illustrative demo data. Changes are saved locally in the
 ## Run locally
 
 Open `index.html`, or serve this directory with any static HTTP server.
+
+## Also in this repo
+
+- [`fight/`](fight/): **Open Palm**, a standalone 3D one-on-one kung fu combat tech demo. See `fight/README.md`.

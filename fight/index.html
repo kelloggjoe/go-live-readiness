@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Palm — 1v1 Combat Tech Demo</title>
+<meta name="claude:search" content="A browser 3D one-on-one kung fu fighting game tech demo. Fight a single opponent in a lantern-lit dojo using light strings, heavy finishers, timed parries, perfect dodges, posture breaks and cinematic takedowns. Third-person brawler with keyboard, mouse and gamepad controls and simple mannequin graphics.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="vignette"></div>
+
+<div id="hud" class="hidden">
+  <div class="bars enemy">
+    <div class="who"><span class="nm">Crimson Sash</span><span id="enemy-diff" class="tag">Adept</span></div>
+    <div class="hp"><div id="e-hp-trail" class="trail"></div><div id="e-hp" class="fill"></div></div>
+    <div id="e-st" class="struct"><div class="fill"></div><div class="fill mirror"></div></div>
+  </div>
+  <div class="bars player">
+    <div class="who"><span class="nm">You</span><span id="p-hp-num" class="num">100</span></div>
+    <div class="hp"><div id="p-hp-trail" class="trail"></div><div id="p-hp" class="fill"></div></div>
+    <div id="p-st" class="struct"><div class="fill"></div><div class="fill mirror"></div></div>
+  </div>
+  <div id="combo"><b>0</b><span>hits</span></div>
+  <div id="hints">
+    <div><kbd>WASD</kbd> move / circle</div>
+    <div><kbd>J</kbd>/<kbd>LMB</kbd> light · string ×4</div>
+    <div><kbd>K</kbd>/<kbd>RMB</kbd> heavy · hold to charge</div>
+    <div><kbd>S</kbd>+<kbd>K</kbd> sweep</div>
+    <div><kbd>L</kbd>/<kbd>Shift</kbd> block · tap = parry</div>
+    <div><kbd>Space</kbd> dodge (+direction)</div>
+    <div class="dim"><kbd>H</kbd> hide · <kbd>Esc</kbd> pause · <kbd>`</kbd> debug</div>
+  </div>
+</div>
+<div id="callouts"></div>
+<div id="sub"></div>
+<pre id="debug" hidden></pre>
+
+<div id="title" class="overlay">
+  <div class="panel">
+    <div class="brand"><span class="seal">掌</span><h1>OPEN PALM</h1></div>
+    <p class="lede">A one-on-one kung fu combat tech demo. Read, parry, punish.</p>
+    <div class="diffs">
+      <button data-diff="dummy">Training<small>passive dummy, infinite health</small></button>
+      <button data-diff="novice">Novice<small>slow reactions, honest strings</small></button>
+      <button data-diff="adept" class="primary">Adept<small>blocks, parries, mixes you up</small></button>
+      <button data-diff="master">Master<small>reads your habits, punishes mashing</small></button>
+    </div>
+    <div class="controls">
+      <div class="col">
+        <h3>Keyboard + mouse</h3>
+        <dl>
+          <dt>W A S D</dt><dd>Move — always locked on. A/D circles.</dd>
+          <dt>J · Left click</dt><dd>Light. Chain up to 4: jab, cross, hook, roundhouse.</dd>
+          <dt>K · Right click</dt><dd>Heavy. After light 1/2/3 it becomes a different finisher. Hold to charge a guard‑crushing palm.</dd>
+          <dt>Back + Heavy</dt><dd>Low sweep — knocks down.</dd>
+          <dt>L · Shift</dt><dd>Hold to block. Tap just before a hit to <b>parry</b>. Mashing does not parry.</dd>
+          <dt>Space</dt><dd>Dodge in any direction. Dodge late into an attack for a <b>perfect dodge</b>.</dd>
+        </dl>
+      </div>
+      <div class="col">
+        <h3>Gamepad</h3>
+        <dl>
+          <dt>Left stick</dt><dd>Move</dd>
+          <dt>X / ☐</dt><dd>Light</dd>
+          <dt>Y / △</dt><dd>Heavy (hold to charge)</dd>
+          <dt>Bumpers / Triggers</dt><dd>Block · parry</dd>
+          <dt>A / ✕ · B / ○</dt><dd>Dodge</dd>
+        </dl>
+        <h3>Read the fight</h3>
+        <ul>
+          <li><span class="red">Red glow</span> = unblockable. Dodge it.</li>
+          <li>Blocking fills your <b>structure</b> bar. Full = guard broken.</li>
+          <li>Break theirs, then press <b>Heavy</b> for a takedown.</li>
+          <li>Parries and perfect dodges open a counter window.</li>
+        </ul>
+      </div>
+    </div>
+    <p class="start">Press <kbd>Enter</kbd> for Adept, or pick a difficulty</p>
+  </div>
+</div>
+
+<div id="pause" class="overlay" hidden>
+  <div class="panel small">
+    <h2>Paused</h2>
+    <button id="btn-resume" class="primary">Resume</button>
+    <button id="btn-quit">Quit to menu</button>
+    <p class="dim"><kbd>R</kbd> restart · <kbd>M</kbd> mute</p>
+  </div>
+</div>
+
+<div id="end" class="overlay" hidden>
+  <div class="panel small">
+    <h2 id="end-title">VICTORY</h2>
+    <p id="end-sub"></p>
+    <div id="end-stats"></div>
+    <button id="btn-rematch" class="primary">Rematch <kbd>Enter</kbd></button>
+    <button id="btn-menu">Menu</button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
