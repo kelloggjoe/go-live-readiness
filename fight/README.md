@@ -23,4 +23,8 @@ python3 -m http.server 8000
 - `tools/poses.html`: pose gallery for tuning poses
 - `tools/tests/`: automated combat tests (Playwright)
 
+## Showcase
+
+[`media/open-palm-showcase.mp4`](media/open-palm-showcase.mp4) is a 34-second, 1080p60 cut made only of in-game footage. It was rendered frame by frame from a scripted match and uses the game's own synthesized sound. `tools/showcase/` re-films it.
+
 See [DESIGN.md](DESIGN.md) for the combat design and frame data.
