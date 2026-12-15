@@ -1,6 +1,10 @@
 # Open Palm
 
-A browser-based 3D one-on-one kung fu combat tech demo. The focus is crisp, responsive combat: buffered inputs, a branching combo tree with named combos, throws, cancel windows, parries, perfect dodges, a posture (structure) system, takedowns, hitstop and procedural animation with inertial blending, overlapping action and cloth.
+A browser-based 3D one-on-one kung fu combat tech demo. The focus is crisp, responsive combat: buffered inputs, a branching combo tree with named combos, throws, cancel windows, parries, perfect dodges, height-based ducks and hops, a focus meter with focus strikes, ground stomps, wall splats, a posture (structure) system, takedowns, hitstop and procedural animation with inertial blending, overlapping action and cloth.
+
+## Exhibition mode
+
+Pick **Exhibition** on the title screen (or press X) to watch two master AIs fight each other flat out with the full move set, at 1.25× speed (keys 1, 2 and 3 set 1×, 1.25× or 1.5×). It has a stylized look: a spotlight pool, afterimages, film grain, impact frames, ink-stamp callouts and a directed camera (C toggles it). Rounds loop with a running score.
 
 ## Run
 
@@ -17,8 +21,9 @@ python3 -m http.server 8000
 - `js/main.js`: game loop, camera, world, events, HUD
 - `js/fighter.js`: fighter state machine, movement, hit resolution, animation layers
 - `js/moves.js`: frame data and animation clips
-- `js/poses.js`, `js/poses_ext.js`, `js/poses_ext3.js`, `js/rig.js`, `js/anim.js`: procedural rig with cloth tails, pose library, inertial animator
-- `js/ai.js`: opponent behavior and difficulty
+- `js/poses.js`, `js/poses_ext.js`, `js/poses_ext3.js`, `js/poses_ext4.js`, `js/rig.js`, `js/anim.js`: procedural rig with cloth tails, pose library, inertial animator
+- `js/ai.js`: opponent behavior and difficulty, plus the player kit for exhibition
+- `js/style.js`: exhibition look (afterimages, spotlight, embers, lighting preset)
 - `js/fx.js`, `js/audio.js`: particles, trails, rings; synthesized sound
 - `tools/poses.html`: pose gallery for tuning poses
 - `tools/tests/`: automated combat tests (Playwright)

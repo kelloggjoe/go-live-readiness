@@ -115,3 +115,64 @@ ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--dim); line-hei
 #pause .panel button { max-width: 340px; margin-left: auto; margin-right: auto; display: block; width: 100%; }
 #movelist { max-height: 46vh; }
 #movelist td:first-child { width: 38%; }
+
+/* ---------- iteration 4: focus pips ---------- */
+.focus { display: flex; gap: 4px; margin-top: 6px; }
+.player .focus { justify-content: flex-start; }
+.enemy .focus { justify-content: flex-end; display: none; }
+.focus i { position: relative; width: 26px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.5); overflow: hidden; --v: 0; }
+.focus i::after { content: ''; position: absolute; inset: 0; transform-origin: left center; transform: scaleX(var(--v)); background: linear-gradient(90deg, #c99420, var(--gold)); }
+.focus.gain i { animation: fgain 0.4s ease-out; }
+@keyframes fgain { 0% { box-shadow: 0 0 0 0 rgba(255, 207, 90, 0.9); } 100% { box-shadow: 0 0 0 6px rgba(255, 207, 90, 0); } }
+body.focus-fx #vignette { animation: focusv 0.45s ease-out; }
+@keyframes focusv { 0% { box-shadow: inset 0 0 260px rgba(255, 190, 50, 0.65); } 100% { box-shadow: inset 0 0 160px rgba(0, 0, 0, 0.75); } }
+
+/* title: exhibition */
+button.exhibition { display: block; width: 100%; margin-top: 10px; text-align: center; border-color: rgba(255, 75, 58, 0.55);
+  background: linear-gradient(90deg, rgba(63, 214, 198, 0.12), rgba(255, 75, 58, 0.14)); letter-spacing: 0.3em; text-transform: uppercase; }
+button.exhibition small { letter-spacing: 0.02em; text-transform: none; }
+button.exhibition:hover { border-color: var(--red); }
+
+/* ---------- exhibition look ---------- */
+#ex-fx, #ex-hud, .ex-only { display: none; }
+body.exhibition #ex-fx { display: block; position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+body.exhibition #ex-fx .bar { position: absolute; left: 0; right: 0; height: 7.5vh; background: #000; }
+body.exhibition #ex-fx .bar.top { top: 0; }
+body.exhibition #ex-fx .bar.bot { bottom: 0; }
+body.exhibition #ex-fx .grain { position: absolute; inset: -50%; opacity: 0.09; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 0.5s steps(5) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 20% { transform: translate(-6%, 4%); } 40% { transform: translate(5%, -7%); } 60% { transform: translate(-3%, 8%); } 80% { transform: translate(7%, 2%); } 100% { transform: translate(0, 0); } }
+body.exhibition #c { filter: contrast(1.14) saturate(0.82); }
+body.exhibition #c.impact { filter: invert(1) grayscale(1) contrast(2.4); }
+body.exhibition #vignette { box-shadow: inset 0 0 220px rgba(0, 0, 0, 0.92); }
+body.exhibition #hud .bars { top: calc(7.5vh + 14px); }
+body.exhibition #hud .bars.player { top: auto; bottom: calc(7.5vh + 14px); }
+body.exhibition .enemy .focus { display: flex; }
+body.exhibition #p-hp-num, body.exhibition #hints > div:not(.ex-only) { display: none; }
+body.exhibition .ex-only { display: block; }
+body.exhibition #ex-hud { display: flex; position: fixed; left: 50%; top: calc(7.5vh + 62px); transform: translateX(-50%); z-index: 3; align-items: baseline; gap: 18px;
+  flex-wrap: wrap; justify-content: center; width: 340px; text-align: center; text-shadow: 0 2px 6px #000; pointer-events: none; }
+#ex-hud b { font-size: 13px; letter-spacing: 0.4em; color: var(--ink); }
+#ex-hud span { font-size: 30px; font-weight: 800; }
+#ex-hud .jade { color: var(--teal); } #ex-hud .crimson { color: var(--red); }
+#ex-hud small { flex-basis: 100%; font-size: 11px; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; }
+#combo.crimson span { color: var(--red); }
+body.exhibition #combo { right: auto; left: 7vw; text-align: left; top: 60%; }
+body.exhibition #combo.crimson { left: auto; right: 7vw; text-align: right; }
+
+/* ink-stamp callouts: on the side of the fighter they belong to */
+.callout.ex { position: fixed; top: 36vh; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 900; font-size: 34px;
+  letter-spacing: 0.12em; padding: 4px 16px 6px; border: 3px solid currentColor; border-radius: 3px; background: rgba(0, 0, 0, 0.35);
+  text-shadow: none; animation: stamp 1.1s cubic-bezier(.2, 1.6, .4, 1) forwards; white-space: nowrap; }
+.callout.ex.jade { left: 9vw; color: var(--teal); --r: -5deg; }
+.callout.ex.crimson { right: 9vw; color: var(--red); --r: 5deg; }
+.callout.ex.big { top: 24vh; font-size: 52px; border-width: 4px; }
+.callout.ex-round { font-family: Georgia, 'Times New Roman', serif; font-style: italic; letter-spacing: 0.4em; }
+@keyframes stamp {
+  0% { opacity: 0; transform: rotate(var(--r)) scale(2.1); }
+  12% { opacity: 1; transform: rotate(var(--r)) scale(0.94); }
+  20% { transform: rotate(var(--r)) scale(1); }
+  78% { opacity: 1; transform: rotate(var(--r)) scale(1.02); }
+  100% { opacity: 0; transform: rotate(var(--r)) scale(1.06) translateY(-10px); }
+}

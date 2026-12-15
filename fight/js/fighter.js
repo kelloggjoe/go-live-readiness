@@ -15,7 +15,10 @@ export const TUNE = {
   minGap: 0.78,
   chainGrace: 0.5,        // after a string move ends, the next press still continues the combo tree within this time
   pauseBeat: 0.1,
-  throwBreak: 0.3,         // window to break a throw by pressing light         // a press this long after a move ends takes the tree's 'pause' branch
+  throwBreak: 0.3,        // window to break a throw by pressing light
+  focusMax: 3,            // focus bars; a focus strike spends one
+  duckDur: 0.42, duckI: [0.02, 0.32],   // avoids: invulnerable to one hit height only
+  hopDur: 0.44, hopI: [0.04, 0.34],
 };
 
 const S = { // springs
@@ -89,6 +92,9 @@ export class Fighter {
     this.parryFlip = false;
     this.accel = { f: 0, s: 0 };
     this.prevLV = { f: 0, s: 0 };
+    this.focus = 0;
+    this.otgUsed = false;
+    this.wallHitT = -9;
     this.anim.play(CLIPS.guard, 0, { name: 'guard' });
     this.anim.out.set(this.anim.cur);
     this.rig.root.position.set(x, 0, z);
@@ -108,6 +114,7 @@ export class Fighter {
     this.fidgeting = false;
     if (clipName === 'guard' && this.hp < this.maxHp * 0.3 && this.hp > 0) clipName = 'guard_hurt';
     if (s !== 'finished') this.grabbedBy = null;
+    if (s === 'knockdown') this.otgUsed = false;
     this.state = s;
     this.t = 0;
     this.stateDur = dur;
@@ -129,6 +136,8 @@ export class Fighter {
     }
     if (inp.heavy) this.buffer = { a: 'heavy', time: g.time, f: inp.fwd, s: inp.side };
     if (inp.dodge) this.buffer = { a: 'dodge', time: g.time, f: inp.fwd, s: inp.side };
+    if (inp.avoid) this.buffer = { a: 'dodge', time: g.time, f: 0, s: 0, avoid: inp.avoid };
+    if (inp.focus) this.buffer = { a: 'focus', time: g.time, f: inp.fwd, s: inp.side };
     if (this.buffer && g.time - this.buffer.time > TUNE.buffer) this.buffer = null;
     if (inp.blockPressed) {
       if (g.time - this.lastBlockPress > TUNE.parryMashLock) this.parryOpen = g.time;
@@ -197,11 +206,16 @@ export class Fighter {
         if (this.t >= this.stateDur) { this.struct = TUNE.structMax * 0.45; this.structDelay = 0.5; this.setState('idle', 'guard', 0.25); }
         break;
       case 'knockdown':
-        if (this.alive && this.t >= 0.42 && this.isPlayer && this.buffer?.a === 'dodge') {
+        if (this.alive && this.t >= 0.42 && (this.isPlayer || this.canTech) && this.buffer?.a === 'dodge') {
           this.buffer = null; this.setState('getup', 'techroll', 0.06, 0.4);
           this.vel.x = -to.x * 6; this.vel.z = -to.z * 6;
-          g.callout('TECH ROLL', 'blue');
-        } else if (this.t >= this.stateDur) this.setState('getup', this.downFront ? 'getup_front' : 'getup', 0.06, this.downFront ? 0.58 : 0.55);
+          g.onTechRoll ? g.onTechRoll(this) : g.callout('TECH ROLL', 'blue');
+        } else if (this.t >= this.stateDur) {
+          // get up: front-down fighters push up; back-down ones sometimes kip up
+          if (this.downFront) this.setState('getup', 'getup_front', 0.06, 0.58);
+          else if (Math.random() < 0.4) this.setState('getup', 'kipup', 0.05, 0.5);
+          else this.setState('getup', 'getup', 0.06, 0.55);
+        }
         break;
       case 'getup':
         turnRate = 6;
@@ -297,6 +311,11 @@ export class Fighter {
     const b = this.buffer;
     if (b) {
       if (b.a === 'dodge' && this.canCancel('dodge')) { this.buffer = null; this.startDodge(b, to); return true; }
+      if (b.a === 'focus' && this.canCancel('attack')) {
+        this.buffer = null;
+        if (this.focus >= 1) { this.startAttack(b.f < -0.5 || b.low ? 'f_legs' : 'f_throat', to); return true; }
+        this.game.onFocusEmpty?.(this);
+      }
       if ((b.a === 'light' || b.a === 'heavy' || b.a === 'move') && this.canCancel('attack')) {
         const id = b.a === 'move' ? b.id : this.resolveMove(b, to);
         if (id) { this.buffer = null; this.startAttack(id, to); return true; }
@@ -312,6 +331,8 @@ export class Fighter {
   resolveMove(b, to) {
     const g = this.game, opp = this.opponent;
     if (b.a === 'heavy' && opp.state === 'dazed' && to.d < 2.6) return 'finisher';
+    // ground attack on a downed opponent
+    if (opp.state === 'knockdown' && !opp.otgUsed && opp.t > 0.15 && opp.t < opp.stateDur - 0.15 && to.d < 2.4) return TREE.root.ground;
     const afterParry = this.state === 'parry' || g.time - this.lastParryT < 0.45;
     if (b.a === 'heavy' && afterParry && to.d < 1.9) return 'grab';
     if (b.a === 'light') {
@@ -332,7 +353,7 @@ export class Fighter {
     if (b.a === 'light') return b.f > 0.5 && to.d > 2.3 ? R.fwdLight : b.f < -0.5 ? R.backLight : R.light;
     if (b.f < -0.5) return R.backHeavy;
     if (Math.abs(b.s ?? 0) > 0.6 && Math.abs(b.f ?? 0) < 0.4) return R.sideHeavy;
-    if (b.f > 0.5 && to.d > 2.3) return R.fwdHeavy;
+    if (b.f > 0.5) return to.d > 2.3 ? R.fwdHeavy : R.fwdHeavyNear;
     return R.heavy;
   }
 
@@ -347,7 +368,7 @@ export class Fighter {
     if (this.fidgeting) {
       if (this.anim.t >= this.anim.clip.dur) { this.fidgeting = false; this.idleT = 0; this.idleNext = 2.2 + Math.random() * 2.5; }
     } else if (this.idleT > this.idleNext) {
-      const name = FIDGETS[Math.floor(Math.random() * FIDGETS.length)];
+      const name = this.hp < this.maxHp * 0.4 && Math.random() < 0.6 ? 'fidget_breathe' : FIDGETS[Math.floor(Math.random() * FIDGETS.length)];
       this.anim.play(CLIPS[name], 0.25, { name });
       this.fidgeting = true;
     }
@@ -375,7 +396,11 @@ export class Fighter {
     const want = to.d - (m.range * 0.72 + this.opponent.radius * 0.3);
     this.lungeLeft = Math.max(0, Math.min(m.lunge, want));
     this.lungeRate = this.lungeLeft / Math.max(0.05, m.startup + m.active * 0.5 - t0);
-    if (m.unblockable) { this.glowTarget = 1; this.rig.glowColor.set(0xff2a1a); g.fx.warn(this); g.audio.play('warn'); }
+    if (m.focus) {
+      this.focus = Math.max(0, this.focus - 1);
+      this.glowTarget = 1; this.rig.glowColor.set(0xffd040);
+      g.onFocusStrike?.(this, m);
+    } else if (m.unblockable) { this.glowTarget = 1; this.rig.glowColor.set(0xff2a1a); g.fx.warn(this); g.audio.play('warn'); }
     else if (m.id === 'chargedpalm') { this.rig.glowColor.set(0xffb020); this.glowTarget = 0.9; }
     else if (m.grab && !this.isPlayer) { this.rig.glowColor.set(0x5c7cff); this.glowTarget = 0.85; g.audio.play('warn'); }
     else this.glowTarget = 0;
@@ -411,8 +436,11 @@ export class Fighter {
     // perfect dodge detection: opponent dodging right as our active frames begin, while in reach
     if (!this.perfectChecked && this.t >= m.startup) {
       this.perfectChecked = true;
-      if (opp.state === 'dodge' && !opp.perfectDodged && opp.t < 0.22 && opp.dodgeDist0 < m.range + opp.radius + 0.35 && !m.finisher) {
+      const h0 = m.hits[0].height ?? m.height;
+      const avoidOk = opp.dodgeClip === 'duck' ? h0 === 'high' : opp.dodgeClip === 'hop' ? h0 === 'low' : true;
+      if (opp.state === 'dodge' && avoidOk && !opp.perfectDodged && opp.t < 0.24 && opp.dodgeDist0 < m.range + opp.radius + 0.35 && !m.finisher) {
         opp.perfectDodged = true;
+        opp.gainFocus(0.45);
         g.onPerfectDodge(opp, this);
       }
     }
@@ -426,7 +454,7 @@ export class Fighter {
         continue;
       }
       if (this.contact(m, to)) {
-        if (opp.invulnerable()) continue;
+        if (opp.invulnerable(m, h)) continue;
         this.hitFlags[i] = true;
         this.resolveHit(m, h, to);
         if (this.state !== 'attack') return; // we got parried
@@ -474,8 +502,17 @@ export class Fighter {
     return a <= m.arc;
   }
 
-  invulnerable() {
-    if (this.state === 'dodge' && this.t >= TUNE.dodgeIFrom && this.t <= TUNE.dodgeITo) return true;
+  invulnerable(m, h) {
+    if (this.state === 'dodge') {
+      const c = this.dodgeClip;
+      if (c === 'duck' || c === 'hop') {
+        // avoids only beat one height: duck under highs, hop over lows; anything else hits (as a counter)
+        const w = c === 'duck' ? TUNE.duckI : TUNE.hopI, ht = h?.height ?? m?.height;
+        return this.t >= w[0] && this.t <= w[1] && ht === (c === 'duck' ? 'high' : 'low');
+      }
+      if (this.t >= TUNE.dodgeIFrom && this.t <= TUNE.dodgeITo) return true;
+    }
+    if (this.state === 'knockdown' && m?.otg && !this.otgUsed && this.alive) return false;
     if (this.state === 'getup' || this.state === 'knockdown' || this.state === 'ko') return true;
     if (this.state === 'finished' || this.state === 'finisher') return true;
     return false;
@@ -504,6 +541,7 @@ export class Fighter {
       d.parryOpen = -9;
       d.parryFlip = !d.parryFlip;
       d.lastParryT = g.time;
+      d.gainFocus(0.3);
       d.setState('parry', d.parryFlip ? 'parry' : 'parry_in', 0.03);
       d.struct = Math.max(0, d.struct - 6);
       this.addStruct(m.struct * 0.9 + 10);
@@ -549,14 +587,32 @@ export class Fighter {
       return;
     }
 
+    // ground hit on a downed fighter: they stay down a little longer and bounce
+    if (d.state === 'knockdown') {
+      const dmg = Math.min(d.hp, h.dmg ?? m.dmg);
+      d.hp = Math.max(0, d.hp - dmg);
+      d.otgUsed = true;
+      this.moveConnected = true;
+      this.gainFocus(0.1);
+      d.rig.flash(0xffffff, 1.0);
+      d.springs.kick(S.chestX, -10);
+      if (d.hp <= 0) { d.setState('ko', 'ko', 0.04); g.onHit(this, d, m, { dmg, ko: true, ground: true }); g.onKO(d, this); return; }
+      d.anim.play(CLIPS[d.downFront ? 'knockdown_front' : 'down_hit'], 0.03, { name: 'down_hit', t0: d.downFront ? 0.3 : 0 });
+      d.stateDur = Math.max(d.stateDur, d.t + 0.45);
+      g.onHit(this, d, m, { dmg, ground: true });
+      return;
+    }
+
     // clean hit
     const counter = d.exposed > 0 || d.state === 'stagger' || d.state === 'dazed'
-      || (d.state === 'attack' && d.t < d.move.startup);
+      || (d.state === 'attack' && d.t < d.move.startup)
+      || (d.state === 'dodge' && (d.dodgeClip === 'duck' || d.dodgeClip === 'hop')); // a wrong-height avoid gets punished
     const dmg = Math.min(d.hp, (h.dmg ?? m.dmg) * (counter ? 1.25 : 1));
     d.hp = Math.max(0, d.hp - dmg);
     d.addStruct(m.struct * 0.6 * (counter ? 1.6 : 1), true);
-    d.comboHits++;
+    if (!h.sub) d.comboHits++;
     this.moveConnected = true;
+    if (!m.focus) this.gainFocus(h.sub ? 0.02 : m.heavy ? 0.1 : 0.06);
     if (d.state === 'charge') d.chargeReady = false;
     g.fx.trailOff(d);
     d.glowTarget = 0;
@@ -582,9 +638,9 @@ export class Fighter {
     if (g.time - (this.lastSeqT ?? -9) > 0.9) this.seq.length = 0;
     this.lastSeqT = g.time;
     d.seq.length = 0;
-    this.seq.push(m.id);
+    if (!h.sub) this.seq.push(m.id);
     if (this.seq.length > 8) this.seq.shift();
-    for (const c of COMBOS) {
+    if (!h.sub) for (const c of COMBOS) {
       const n = c.seq.length;
       if (this.seq.length >= n && c.seq.every((id, i) => this.seq[this.seq.length - n + i] === id)) {
         d.addStruct(c.bonus, true);
@@ -601,13 +657,20 @@ export class Fighter {
       // a plain hit wakes a dazed fighter up: the takedown is the real reward for a break
       kb(m.knockback);
       d.struct = TUNE.structMax * 0.3; d.structDelay = 0.6;
-      d.setState('hitstun', m.react, 0.025, m.hitstun);
+      d.setState('hitstun', h.react ?? m.react, 0.025, m.hitstun);
     } else {
       kb(m.knockback);
       const scale = Math.max(0.6, 1 - 0.07 * (d.comboHits - 1)); // combo scaling
-      d.setState('hitstun', m.react, 0.025, m.hitstun * scale + (counter ? 0.08 : 0));
+      d.setState('hitstun', h.react ?? m.react, 0.025, m.hitstun * scale + (counter ? 0.08 : 0));
     }
+    d.wallBonus = m.wallBonus;
     g.onHit(this, d, m, { dmg, counter });
+  }
+
+  gainFocus(v) {
+    const before = Math.floor(this.focus);
+    this.focus = Math.min(TUNE.focusMax, this.focus + v);
+    if (Math.floor(this.focus) > before) this.game.onFocusGain?.(this);
   }
 
   addStruct(v, fromHit = false) {
@@ -704,6 +767,22 @@ export class Fighter {
 
   // ---------------------------------------------------------------- dodge
   startDodge(b, to) {
+    // avoids: block + dodge ducks (forward: hops). The AI asks for one directly.
+    const avoid = b.avoid ?? (this.blockHeld ? ((b.f ?? 0) > 0.5 ? 'hop' : 'duck') : null);
+    if (avoid) {
+      this.dodgeDir = { f: 0, s: 0 };
+      this.dodgeDist0 = to.d;
+      this.perfectDodged = false;
+      this.glowTarget = 0; this.lungeLeft = 0;
+      this.game.fx.trailOff(this);
+      this.dodgeClip = avoid;
+      this.dodgeLateral = false;
+      this.setState('dodge', avoid, 0.03, avoid === 'duck' ? TUNE.duckDur : TUNE.hopDur);
+      this.vel.x *= 0.2; this.vel.z *= 0.2;
+      this.game.audio.play('dodge');
+      if (avoid === 'hop') this.game.fx.dust(this.pos, 3);
+      return;
+    }
     const f = b.f ?? 0, s = b.s ?? 0;
     let df = f, ds = s;
     if (Math.abs(df) < 0.3 && Math.abs(ds) < 0.3) { df = -1; ds = 0; }
@@ -828,7 +907,8 @@ export class Fighter {
     r.root.position.set(this.pos.x, 0, this.pos.z);
     r.root.rotation.y = this.facing;
     // ground snap: keep the lowest foot on the floor while standing
-    const air = this.state === 'attack' && this.move.air && this.t < this.move.startup + this.move.active + 0.08;
+    const air = (this.state === 'attack' && this.move.air && this.t < this.move.startup + this.move.active + 0.08)
+      || (this.state === 'dodge' && this.dodgeClip === 'hop' && this.t < 0.36);
     const grounded = !air && (!['knockdown', 'ko', 'finished', 'getup'].includes(this.state) || (this.state === 'getup' && this.t > 0.3));
     if (grounded) {
       const low = r.lowestFootY();

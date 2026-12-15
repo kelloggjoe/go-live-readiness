@@ -10,18 +10,22 @@
 <body>
 <canvas id="c" tabindex="0"></canvas>
 <div id="vignette"></div>
+<div id="ex-fx"><div class="bar top"></div><div class="bar bot"></div><div class="grain"></div></div>
 
 <div id="hud" class="hidden">
   <div class="bars enemy">
     <div class="who"><span class="nm">Crimson Sash</span><span id="enemy-diff" class="tag">Adept</span></div>
     <div class="hp"><div id="e-hp-trail" class="trail"></div><div id="e-hp" class="fill"></div></div>
     <div id="e-st" class="struct"><div class="fill"></div><div class="fill mirror"></div></div>
+    <div id="e-fo" class="focus"><i></i><i></i><i></i></div>
   </div>
   <div class="bars player">
     <div class="who"><span class="nm">You</span><span id="p-hp-num" class="num">100</span></div>
     <div class="hp"><div id="p-hp-trail" class="trail"></div><div id="p-hp" class="fill"></div></div>
     <div id="p-st" class="struct"><div class="fill"></div><div class="fill mirror"></div></div>
+    <div id="p-fo" class="focus"><i></i><i></i><i></i></div>
   </div>
+  <div id="ex-hud"></div>
   <div id="combo"><b>0</b><span>hits</span></div>
   <div id="hints">
     <div><kbd>WASD</kbd> move / circle</div>
@@ -31,7 +35,10 @@
     <div><kbd>L</kbd>+<kbd>J</kbd> throw · <kbd>J</kbd> to break</div>
     <div><kbd>L</kbd>/<kbd>Shift</kbd> block · tap = parry</div>
     <div><kbd>Space</kbd> dodge (+direction)</div>
+    <div><kbd>L</kbd>+<kbd>Space</kbd> duck · <kbd>L</kbd>+<kbd>W</kbd>+<kbd>Space</kbd> hop</div>
+    <div><kbd>F</kbd> focus strike · <kbd>S</kbd>+<kbd>F</kbd> knee breaker</div>
     <div class="dim"><kbd>H</kbd> hide · <kbd>Esc</kbd> pause · <kbd>`</kbd> debug</div>
+    <div class="ex-only"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> speed · <kbd>C</kbd> camera · <kbd>Esc</kbd> menu</div>
   </div>
 </div>
 <div id="callouts"></div>
@@ -48,6 +55,7 @@
       <button data-diff="adept" class="primary">Adept<small>blocks, parries, mixes you up</small></button>
       <button data-diff="master">Master<small>reads your habits, punishes mashing</small></button>
     </div>
+    <button id="btn-exhibition" class="exhibition">Exhibition<small>two masters, flat out — watch the system at full speed <kbd>X</kbd></small></button>
     <div class="controls">
       <div class="col">
         <h3>Keyboard + mouse</h3>
@@ -58,6 +66,8 @@
           <dt>Back + Heavy</dt><dd>Low sweep — knocks down.</dd>
           <dt>L · Shift</dt><dd>Hold to block. Tap just before a hit to <b>parry</b>. Mashing does not parry.</dd>
           <dt>Space</dt><dd>Dodge in any direction. Dodge late into an attack for a <b>perfect dodge</b>.</dd>
+          <dt>Block + Space</dt><dd><b>Duck</b> under high attacks. Add forward to <b>hop</b> over sweeps.</dd>
+          <dt>F</dt><dd><b>Focus strike</b> (back + F: knee breaker). Spends a focus bar, earned by hits, parries and dodges.</dd>
         </dl>
       </div>
       <div class="col">
@@ -68,10 +78,11 @@
           <dt>Y / △</dt><dd>Heavy (hold to charge)</dd>
           <dt>Bumpers / Triggers</dt><dd>Block · parry</dd>
           <dt>A / ✕ · B / ○</dt><dd>Dodge</dd>
+          <dt>Stick click</dt><dd>Focus strike</dd>
         </dl>
         <h3>Read the fight</h3>
         <ul>
-          <li><span class="red">Red glow</span> = unblockable. Dodge it.</li>
+          <li><span class="red">Red glow</span> = unblockable. Dodge it, duck the high ones, hop the sweeps.</li>
           <li>Blocking fills your <b>structure</b> bar. Full = guard broken.</li>
           <li>Break theirs, then press <b>Heavy</b> for a takedown.</li>
           <li>Parries and perfect dodges open a counter window.</li>
@@ -106,6 +117,15 @@
         <tr><td>L after a parry</td><td>Riposte</td></tr>
         <tr><td>L out of a dodge</td><td>Uppercut (back) · body hook (side) · dash elbow (slip)</td></tr>
         <tr><td>H on dazed foe</td><td>Takedown</td></tr>
+        <tr><td>L or H on a downed foe</td><td>Ground stomp (once per knockdown)</td></tr>
+        <tr><td>Fwd + H (close)</td><td>Shoulder charge (crushes guard)</td></tr>
+        <tr><td>L L … pause … L</td><td>Chain punches (after the cross)</td></tr>
+        <tr><td>Chain punches → H</td><td>Side kick (wall splat)</td></tr>
+        <tr><td>Uppercut → H</td><td>Hammer fist (knockdown)</td></tr>
+        <tr><td>Back+L … pause … L</td><td>Switch double kick</td></tr>
+        <tr><td>Crescent → H</td><td>Tornado kick</td></tr>
+        <tr><td>F · Back + F</td><td>Focus: throat strike · knee breaker (unblockable)</td></tr>
+        <tr><td>L out of a duck / hop</td><td>Uppercut / hammer fist</td></tr>
       </table>
       <h3>Named combos</h3>
       <table>
@@ -120,6 +140,13 @@
         <tr><td>Shadow Step</td><td>Fwd dodge, L, L, H</td></tr>
         <tr><td>Low Tide</td><td>Back+L, L, L, L</td></tr>
         <tr><td>Moon Arc</td><td>L, H, H</td></tr>
+        <tr><td>Hundred Fists</td><td>L, L … L</td></tr>
+        <tr><td>Iron Gate</td><td>L, L … L, H</td></tr>
+        <tr><td>Falling Star</td><td>L … L L L H</td></tr>
+        <tr><td>Twin Serpents</td><td>Back+L … L, H</td></tr>
+        <tr><td>Typhoon</td><td>L, H, H, H</td></tr>
+        <tr><td>Bull Rush</td><td>Fwd+H (close), L, L</td></tr>
+        <tr><td>Open Palm</td><td>Parry, L, L, H</td></tr>
       </table>
     </div>
   </div>

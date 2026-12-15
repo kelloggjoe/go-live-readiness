@@ -1,7 +1,7 @@
 // Keyboard + mouse + gamepad input with per-frame edge detection.
 export const BINDS = {
   up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  light: ['KeyJ', 'Mouse0'], heavy: ['KeyK', 'Mouse2'], block: ['KeyL', 'ShiftLeft', 'ShiftRight'], dodge: ['Space', 'KeyI'],
+  light: ['KeyJ', 'Mouse0'], heavy: ['KeyK', 'Mouse2'], block: ['KeyL', 'ShiftLeft', 'ShiftRight'], dodge: ['Space', 'KeyI'], focus: ['KeyF', 'KeyO'],
 };
 
 export class Input {
@@ -37,7 +37,7 @@ export class Input {
     if (p) {
       const b = (i) => !!(p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.4));
       cur.light = b(2); cur.heavy = b(3); cur.dodge = b(0) || b(1); cur.block = b(4) || b(5) || b(6) || b(7);
-      cur.start = b(9); cur.select = b(8);
+      cur.focus = b(11) || b(10); cur.start = b(9); cur.select = b(8);
       cur.up = b(12); cur.down = b(13); cur.left = b(14); cur.right = b(15);
       let x = p.axes[0] ?? 0, y = p.axes[1] ?? 0;
       const m = Math.hypot(x, y);
@@ -47,7 +47,7 @@ export class Input {
     }
     const prev = this.padPrev;
     this.padEdge = {};
-    for (const k of ['light', 'heavy', 'dodge', 'block', 'start', 'select', 'up', 'down', 'left', 'right']) {
+    for (const k of ['light', 'heavy', 'dodge', 'block', 'focus', 'start', 'select', 'up', 'down', 'left', 'right']) {
       this.padEdge[k] = !!cur[k] && !prev[k];
       this.padEdge[k + 'Up'] = !cur[k] && !!prev[k];
     }
@@ -73,6 +73,7 @@ export class Input {
       block: this.any(BINDS.block, d) || !!pc.block,
       blockPressed: this.any(BINDS.block, pr) || pe.block,
       dodge: this.any(BINDS.dodge, pr) || pe.dodge,
+      focus: this.any(BINDS.focus, pr) || pe.focus,
     };
   }
 
@@ -80,4 +81,4 @@ export class Input {
   endFrame() { this.pressed.clear(); this.released.clear(); }
 }
 
-export const EMPTY_INPUT = { fwd: 0, side: 0, light: false, heavy: false, heavyHeld: false, block: false, blockPressed: false, dodge: false };
+export const EMPTY_INPUT = { fwd: 0, side: 0, light: false, heavy: false, heavyHeld: false, block: false, blockPressed: false, dodge: false, focus: false };

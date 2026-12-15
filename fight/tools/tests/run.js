@@ -42,7 +42,7 @@ function installHarness() {
   }
   const wrap = (name, fn) => { const o = G[name].bind(G); G[name] = (...a) => { try { fn(...a); } catch (e) { H.errors.push('wrap ' + e); } return o(...a); }; };
   const W = (f) => (f.isPlayer ? 'P' : 'E');
-  wrap('onHit', (att, def, m, info) => ev('hit', { att: W(att), id: m.id, aid: att.attackId, dmg: info.dmg, defState: def.state, defHp: def.hp, counter: !!info.counter, fin: !!info.finisher }));
+  wrap('onHit', (att, def, m, info) => ev('hit', { att: W(att), id: m.id, aid: att.attackId, dmg: info.dmg, defState: def.state, defHp: def.hp, counter: !!info.counter, fin: !!info.finisher, nh: m.hits?.length ?? 1 }));
   wrap('onBlock', (att, def, m) => ev('block', { att: W(att), id: m.id, aid: att.attackId, defState: def.state }));
   wrap('onParry', (def, att, m) => ev('parry', { def: W(def), id: m.id }));
   wrap('onPerfectDodge', (d, att) => ev('perfect', { who: W(d), vs: att.move?.id }));
@@ -306,10 +306,10 @@ function installHarness() {
       if (koTime == null && i >= maxSteps) break;
     }
     if (G.mode === 'fight') maxEnemyIdleGap = Math.max(maxEnemyIdleGap, G.time - lastEnemyAttack);
-    // double hits per attack id (finisher legitimately has 3)
-    const perAid = {};
-    for (const h of H.events('hit')) perAid[h.att + h.aid] = (perAid[h.att + h.aid] || 0) + (h.fin ? 0 : 1);
-    for (const [k, v] of Object.entries(perAid)) if (v > 1) add(`double hit from one attack ${k} (${v} hits)`);
+    // double hits per attack id (finisher legitimately has 3; multi-hit moves have one per listed hit)
+    const perAid = {}, maxHits = {};
+    for (const h of H.events('hit')) { perAid[h.att + h.aid] = (perAid[h.att + h.aid] || 0) + (h.fin ? 0 : 1); maxHits[h.att + h.aid] = h.nh; }
+    for (const [k, v] of Object.entries(perAid)) if (v > maxHits[k]) add(`double hit from one attack ${k} (${v} hits)`);
     // finisher on a dead fighter / hits after KO
     for (const s of H.events('start')) if (s.id === 'finisher' && s.oppHp <= 0) add(`finisher started on dead fighter (${s.who})`);
     const ko = H.events('ko');
@@ -384,6 +384,106 @@ function installHarness() {
     }
     return out;
   };
+
+  // 8. iteration-4 mechanics: avoids, focus strikes, ground stomp, multi-hit flurry, new tree routes
+  H.S.s8 = () => {
+    const out = {};
+    // avoid: block + dodge at the right moment vs an enemy unblockable
+    const avoidCase = (move, inp) => {
+      H.setup('dummy', { dist: 1.6 });
+      H.enemyScript((k) => (k === 0 ? { moveId: move } : {}));
+      let pressed = false;
+      const hp0 = P.hp;
+      H.run(90, () => {
+        if (!pressed && E.state === 'attack' && E.move.id === move && E.t >= E.move.startup - 0.12) { pressed = true; return inp; }
+        return pressed && P.state === 'dodge' ? { block: true } : {};
+      });
+      return { pressed, dmg: +(hp0 - P.hp).toFixed(1), perfect: H.events('perfect').length, clip: P.dodgeClip };
+    };
+    out.duckOver = avoidCase('e_over', { block: true, dodge: true });
+    out.duckSweep = avoidCase('e_sweep', { block: true, dodge: true });
+    out.hopSweep = avoidCase('e_sweep', { block: true, dodge: true, fwd: 1 });
+    out.duckOver.bug = out.duckOver.dmg > 0 || out.duckOver.clip !== 'duck';
+    out.duckSweep.bug = out.duckSweep.dmg <= 0; // a sweep must catch a duck
+    out.hopSweep.bug = out.hopSweep.dmg > 0 || out.hopSweep.clip !== 'hop';
+
+    // focus strike: unblockable, spends a bar; nothing happens without one
+    const focusCase = (bars, inp) => {
+      H.setup('dummy', { dist: 1.5 });
+      H.enemyScript(() => ({ block: true }));
+      H.run(10);
+      P.focus = bars;
+      const hp0 = E.hp;
+      H.run(50, (i) => (i === 0 ? { focus: true, ...inp } : {}));
+      return { started: H.events('start').filter((e) => e.who === 'P').map((e) => e.id), dmg: +(hp0 - E.hp).toFixed(1), focusLeft: +P.focus.toFixed(2), blocked: H.events('block').length };
+    };
+    out.focusThroat = focusCase(1, {});
+    out.focusThroat.bug = !(out.focusThroat.started[0] === 'f_throat' && out.focusThroat.dmg > 0 && out.focusThroat.focusLeft < 0.01 && out.focusThroat.blocked === 0);
+    out.focusLegs = focusCase(1.5, { fwd: -1 });
+    out.focusLegs.bug = !(out.focusLegs.started[0] === 'f_legs' && E.state === 'knockdown' || out.focusLegs.started[0] === 'f_legs' && out.focusLegs.dmg > 0);
+    out.focusEmpty = focusCase(0.5, {});
+    out.focusEmpty.bug = out.focusEmpty.started.length > 0;
+
+    // ground stomp: hits a downed fighter exactly once per knockdown
+    H.setup('dummy', { dist: 1.4 });
+    E.setState('knockdown', 'knockdown', 0.04, 1.05);
+    const hp0 = E.hp;
+    H.run(70, (i) => (i === 15 || i === 50 ? { heavy: true } : {}));
+    const groundHits = H.events('hit').filter((h) => h.att === 'P').length;
+    out.stomp = { started: H.events('start').filter((e) => e.who === 'P').map((e) => e.id), groundHits, dmg: +(hp0 - E.hp).toFixed(1) };
+    out.stomp.bug = out.stomp.started[0] !== 'stomp' || groundHits !== 1;
+
+    // chain punches: J, J, pause, J -> jab, cross, flurry (4 hits, one combo step) -> 'Hundred Fists'
+    H.setup('dummy', { dist: 1.3 });
+    let named = 0; const on = G.onNamedCombo; G.onNamedCombo = (a, d, c) => { if (c.name === 'Hundred Fists') named++; return on.call(G, a, d, c); };
+    H.run(110, (i) => (i === 0 || i === 12 || i === 46 ? { light: true } : {}));
+    G.onNamedCombo = on;
+    const fl = H.events('hit').filter((h) => h.att === 'P');
+    out.flurry = { started: H.events('start').filter((e) => e.who === 'P').map((e) => e.id), hits: fl.map((h) => h.id).join(','), named };
+    out.flurry.bug = out.flurry.started.join(',') !== 'jab,cross,flurry' || fl.filter((h) => h.id === 'flurry').length !== 4 || named !== 1;
+
+    // new tree routes
+    H.setup('dummy', { dist: 1.5 });
+    const to = P.dirTo(E), route = (from, b) => { if (from) P.startAttack(from, to); else P.setState('idle', 'guard'); const r = P.resolveMove(b, to); P.setState('idle', 'guard'); return r; };
+    out.routes = {
+      upperH: route('upper', { a: 'heavy', f: 0, s: 0 }), crescentH: route('crescent', { a: 'heavy', f: 0, s: 0 }),
+      flurryH: route('flurry', { a: 'heavy', f: 0, s: 0 }), fwdHclose: route(null, { a: 'heavy', f: 1, s: 0 }),
+    };
+    out.routes.bug = JSON.stringify(out.routes) !== JSON.stringify({ upperH: 'hammer', crescentH: 'tornado', flurryH: 'sidekick', fwdHclose: 'shoulder' });
+    const bugs = Object.entries(out).filter(([, v]) => v.bug).map(([k]) => k);
+    return { ...out, bugsFound: bugs, pass: bugs.length === 0 };
+  };
+
+  // 9. exhibition: two AIs flat out for a long soak
+  H.S.s9 = (secs = 100) => {
+    window.__seed(77);
+    G.startExhibition(); G.skipIntro();
+    H.log = [];
+    const F = [P, E], stuck = [], dur = [{ s: '', t: 0 }, { s: '', t: 0 }], moves = [{}, {}], lastAid = [0, 0];
+    const lim = { idle: 3, block: 3, attack: 2, hitstun: 2.2, knockdown: 2.5, getup: 1, stagger: 1.2, dazed: 2.5, finished: 2.5, finisher: 2, ko: 4, victory: 3, emote: 2.2, blockstun: 1.2, parry: 0.6, dodge: 1.0, charge: 1.5 }; // back-to-back dodges are legal
+    let rounds = 0, r0 = G.ex.round, ended = false;
+    for (let i = 0; i < secs * 60; i++) {
+      H.step();
+      if (G.mode === 'intro') G.skipIntro();
+      if (G.mode === 'end') ended = true;
+      if (G.ex.round !== r0) { rounds++; r0 = G.ex.round; }
+      F.forEach((f, k) => {
+        const d = dur[k];
+        if (f.state !== d.s) { d.s = f.state; d.t = 0; } else d.t += DT;
+        if (d.t > (lim[f.state] ?? 3) && !d.flag) { d.flag = true; stuck.push(`${k ? 'E' : 'P'} ${f.state} ${d.t.toFixed(1)}s`); }
+        if (f.state !== d.s) d.flag = false;
+        if ((f.state === 'attack' || f.state === 'finisher') && f.attackId !== lastAid[k]) { lastAid[k] = f.attackId; moves[k][f.move.id] = (moves[k][f.move.id] || 0) + 1; }
+      });
+      for (const d of dur) if (d.t === 0) d.flag = false;
+    }
+    const t = JSON.parse(JSON.stringify(G.ex.tally)), score = G.ex.score.slice();
+    const blocks = H.events('block').length, perfect = H.events('perfect').length;
+    const distinct = moves.map((m) => Object.keys(m).length);
+    G.toMenu();
+    const pass = !ended && rounds >= 2 && stuck.length === 0 && t.parries[0] + t.parries[1] >= 15 && blocks >= 10
+      && t.hits[0] > 20 && t.hits[1] > 20 && distinct[0] >= 15 && distinct[1] >= 15 && !G.exhibition && P.maxHp === 100;
+    return { rounds, score, tally: t, blocks, perfect, distinctMoves: distinct, stuck, pass };
+  };
   return true;
 }
 
@@ -441,6 +541,8 @@ if (require.main === module) (async () => {
     report(7, 'Probes (finisher cancel, AI finisher, camera, buffer, mash)', { ...r, bugsFound: bugs, warnings: warns, pass: bugs.length === 0 });
     for (const w of warns) console.log('    WARN ' + w);
   }
+  if (want(8)) report(8, 'Iteration 4: avoids, focus, ground stomp, chain punches, tree routes', await page.evaluate(() => H.S.s8()));
+  if (want(9)) report(9, 'Exhibition: AI vs AI soak', await page.evaluate(() => H.S.s9()));
   const errs = [...pageErrors, ...(await page.evaluate(() => H.errors))];
   console.log(`\nJS errors: ${errs.length ? '\n  ' + errs.slice(0, 20).join('\n  ') : 'none'}`);
   const failed = results.filter((r) => !r.pass).map((r) => r.n);
