@@ -174,6 +174,8 @@ class Game {
     document.querySelectorAll('[data-diff]').forEach((b) => {
       b.addEventListener('click', () => { this.audio.unlock(); this.audio.play('ui'); this.startFight(b.dataset.diff); });
     });
+    $('ex-pause').addEventListener('click', () => this.setPause(!this.paused));
+    $('ex-exit').addEventListener('click', () => { this.setPause(false); this.toMenu(); });
     $('btn-exhibition').addEventListener('click', () => { this.audio.unlock(); this.audio.play('ui'); this.startExhibition(); });
     $('btn-rematch').addEventListener('click', () => this.startFight(this.difficulty));
     $('btn-menu').addEventListener('click', () => this.toMenu());
@@ -181,7 +183,7 @@ class Game {
     $('btn-quit').addEventListener('click', () => { this.setPause(false); this.toMenu(); });
     window.addEventListener('keydown', (e) => {
       this.audio.unlock();
-      if (e.code === 'Escape' || e.code === 'KeyP') { if (this.mode === 'fight' || this.mode === 'intro') this.setPause(!this.paused); }
+      if (e.code === 'Escape' || e.code === 'KeyP') { if (this.mode === 'fight' || this.mode === 'intro' || (this.exhibition && this.mode === 'ko')) this.setPause(!this.paused); }
       if (e.code === 'Backquote' || e.code === 'F2') { this.debug = !this.debug; $('debug').hidden = !this.debug; }
       if (e.code === 'KeyM') { const m = this.audio.toggleMute(); this.callout(m ? 'MUTED' : 'SOUND ON', 'small'); }
       if (e.code === 'KeyH') $('hints').classList.toggle('hidden');
@@ -195,7 +197,7 @@ class Game {
         if (this.mode === 'title') this.startFight(this.difficulty);
         else if (this.mode === 'end') this.startFight(this.difficulty);
       }
-      if (e.code === 'KeyR' && (this.mode === 'end' || this.paused)) { this.setPause(false); this.startFight(this.difficulty); }
+      if (e.code === 'KeyR' && (this.mode === 'end' || this.paused)) { this.setPause(false); if (this.exhibition) this.startExhibition(); else this.startFight(this.difficulty); }
     });
     window.addEventListener('mousedown', () => this.audio.unlock());
   }
@@ -809,9 +811,8 @@ class Game {
     };
     setFocus('p-fo', p); if (this.exhibition) setFocus('e-fo', e);
     if (this.exhibition) {
-      const t = this.ex.tally;
       const html = `<span class="jade">${this.ex.score[0]}</span><b>ROUND ${this.ex.round}</b><span class="crimson">${this.ex.score[1]}</span>`
-        + `<small>${this.ex.speed}× · hits ${t.hits[0]}–${t.hits[1]} · parries ${t.parries[0]}–${t.parries[1]}</small>`;
+        + `<small>${this.ex.speed}× speed</small>`;
       if (html !== this.exHudHtml) { this.exHudHtml = html; $('ex-hud').innerHTML = html; }
     }
     $('p-hp-num').textContent = Math.ceil(p.hp);

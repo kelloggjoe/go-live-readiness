@@ -4,7 +4,7 @@ A browser-based 3D one-on-one kung fu combat tech demo. The focus is crisp, resp
 
 ## Exhibition mode
 
-Pick **Exhibition** on the title screen (or press X) to watch two master AIs fight each other flat out with the full move set, at 1.25× speed (keys 1, 2 and 3 set 1×, 1.25× or 1.5×). It has a stylized look: a spotlight pool, afterimages, film grain, impact frames, ink-stamp callouts and a directed camera (C toggles it). Rounds loop with a running score.
+Pick **Exhibition** on the title screen (or press X) to watch two master AIs fight each other flat out with the full move set, at 1.25× speed (keys 1, 2 and 3 set 1×, 1.25× or 1.5×). It has a stylized look: a spotlight pool, afterimages, film grain, impact frames, ink-stamp callouts and a directed camera (C toggles it). Rounds loop with a running score; Esc or the on-screen buttons pause or exit.
 
 ## Run
 

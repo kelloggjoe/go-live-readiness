@@ -176,3 +176,12 @@ body.exhibition #combo.crimson { left: auto; right: 7vw; text-align: right; }
   78% { opacity: 1; transform: rotate(var(--r)) scale(1.02); }
   100% { opacity: 0; transform: rotate(var(--r)) scale(1.06) translateY(-10px); }
 }
+
+/* exhibition controls: always reachable with the mouse */
+#ex-ctl { display: none; }
+body.exhibition #ex-ctl { display: flex; gap: 8px; pointer-events: auto; position: fixed; right: 18px; top: calc(7.5vh + 12px); z-index: 4; }
+#ex-ctl button { padding: 7px 12px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(0, 0, 0, 0.45); }
+#ex-ctl kbd { margin-left: 4px; }
+body.exhibition #pause #movelist { display: none; }
+body.exhibition #pause .panel { width: min(420px, 94vw); }
+body.exhibition #pause { z-index: 5; }

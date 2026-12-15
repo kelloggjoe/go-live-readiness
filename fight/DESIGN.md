@@ -71,7 +71,7 @@ Attacks follow a **combo tree** (`TREE` in `js/moves.js`). Each node is the move
 
 Exhibition (title screen, or X) is two AIs fighting each other flat out. Both use the player's full kit, including the combo tree routes, named combos, focus strikes, throws and ground stomps, plus the hammer-fist and sweep unblockables as mixups. They run an `exhibition` profile: 50 ms reactions, 50% parry, 26% block, timed dodges and height-matched avoids, focus use, tech rolls, near-zero attack cooldowns and 260 health. Two extra rules make it read as a duel rather than a slugfest. Neither fighter starts a string into the other's startup, and a fighter mid-string drops it to defend. The combo breaker also triggers after three hits, so exchanges flip constantly.
 
-It runs at 1.25× game speed by default (keys 1, 2 and 3 select 1×, 1.25× or 1.5×). Rounds loop automatically, alternating sides and intros, with a running score and hit and parry tallies. Parry slow-mo is shortened to a stutter so the pace never drops.
+It runs at 1.25× game speed by default (keys 1, 2 and 3 select 1×, 1.25× or 1.5×). Rounds loop automatically, alternating sides and intros, with a running score. Esc (or the on-screen Pause and Exit buttons) pauses or leaves it at any time. Parry slow-mo is shortened to a stutter so the pace never drops.
 
 **Look** (`js/style.js` and the `body.exhibition` CSS):
 - a spotlight pool that follows the fight in a darkened dojo, with a strong cool rim light and drifting embers
