@@ -22,9 +22,12 @@ python3 -m http.server 8000
 - `js/fx.js`, `js/audio.js`: particles, trails, rings; synthesized sound
 - `tools/poses.html`: pose gallery for tuning poses
 - `tools/tests/`: automated combat tests (Playwright)
+- `tools/trailer/`: trailer shot list, capture, score and assembly
 
-## Showcase
+## Trailer
 
-[`media/open-palm-showcase.mp4`](media/open-palm-showcase.mp4) is a 34-second, 1080p60 cut made only of in-game footage. It was filmed before iterations 2 and 3, so it shows the original move set. It was rendered frame by frame from a scripted match and uses the game's own synthesized sound. `tools/showcase/` re-films it.
+[`media/open-palm-trailer.mp4`](media/open-palm-trailer.mp4) is a 56-second, 1080p60 trailer built only from in-game footage. It covers the whole game: the intro bow, the combo tree and named combos, parries, perfect dodges, throws, the opponent's offense, guard break and takedown, the KO, and the title screen.
+
+Every shot is a scripted fight played through the real game systems and filmed frame by frame on a virtual clock. On top sit trailer cameras, speed ramps, letterbox, captions and a logo card. The score is synthesized on a 100 BPM grid so cuts land on the beat, and is mixed with the game's own sound effects. To re-film it, run `tools/trailer/make.sh <workDir>`. That needs Node with Playwright and ffmpeg; it takes about 10 minutes on 4 cores.
 
 See [DESIGN.md](DESIGN.md) for the combat design and frame data.
