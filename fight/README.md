@@ -26,7 +26,7 @@ python3 -m http.server 8000
 
 ## Trailer
 
-[`media/open-palm-trailer.mp4`](media/open-palm-trailer.mp4) is a 56-second, 1080p60 trailer built only from in-game footage. It covers the whole game: the intro bow, the combo tree and named combos, parries, perfect dodges, throws, the opponent's offense, guard break and takedown, the KO, and the title screen.
+[`media/open-palm-trailer.mp4`](media/open-palm-trailer.mp4) is a 55-second, 1080p60 trailer built only from in-game footage. It covers the whole game: the intro bow, the combo tree and named combos, parries, perfect dodges, throws, the opponent's offense, guard break and takedown, the KO, and the title screen.
 
 Every shot is a scripted fight played through the real game systems and filmed frame by frame on a virtual clock. On top sit trailer cameras, speed ramps, letterbox, captions and a logo card. The score is synthesized on a 100 BPM grid so cuts land on the beat, and is mixed with the game's own sound effects. To re-film it, run `tools/trailer/make.sh <workDir>`. That needs Node with Playwright and ffmpeg; it takes about 10 minutes on 4 cores.
 
