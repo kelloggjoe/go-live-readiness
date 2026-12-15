@@ -15,6 +15,8 @@ export const HIP_HEIGHT = 0.98;
 
 const _v = new THREE.Vector3();
 
+const _w = new THREE.Vector3(), _dv = new THREE.Vector3(), _dir = new THREE.Vector3(), _q = new THREE.Quaternion();
+
 export class Rig {
   constructor({ body, accent, trim, headColor }) {
     this.root = new THREE.Group();          // world position + facing
@@ -60,8 +62,9 @@ export class Rig {
     box(hips, 0.32, 0.16, 0.2, trimMat, 0, -0.02, 0);
     // sash
     box(hips, 0.345, 0.07, 0.225, accentMat, 0, 0.06, 0);
-    const tail = box(hips, 0.07, 0.24, 0.03, accentMat, 0.09, -0.06, -0.12);
-    tail.rotation.x = 0.25;
+    this.dangles = [];
+    this.dangle(hips, accentMat, 0.09, 0.04, -0.12, 3, 0.11, 0.07, 0.018);
+    this.dangle(hips, accentMat, 0.15, 0.04, -0.1, 3, 0.09, 0.06, 0.018);
 
     const spine = J('spine', hips, 0, 0.08, 0);
     capsule(spine, 0.24, 0.13, bodyMat, 0.1);
@@ -80,6 +83,8 @@ export class Rig {
     band.rotation.x = Math.PI / 2;
     band.position.set(0, 0.14, 0.01);
     head.add(band);
+    this.dangle(head, accentMat, 0.02, 0.14, -0.11, 3, 0.085, 0.035, 0.012);
+    this.dangle(head, accentMat, -0.03, 0.14, -0.11, 3, 0.075, 0.03, 0.012);
     box(head, 0.12, 0.03, 0.04, trimMat, 0, 0.09, 0.1); // brow / eyes line
 
     for (const side of ['L', 'R']) {
@@ -154,6 +159,56 @@ export class Rig {
   flash(color, amt = 1) {
     this.flashColor.set(color);
     this.flashAmt = amt;
+  }
+
+  // a hanging strip of cloth made of short hinged segments, driven by world motion
+  dangle(parent, mat, x, y, z, segs, len, w, d) {
+    const chain = [];
+    let at = parent, py = 0;
+    for (let i = 0; i < segs; i++) {
+      const g = new THREE.Group();
+      g.position.set(i === 0 ? x : 0, i === 0 ? y : -len, i === 0 ? z : 0);
+      at.add(g);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w * (1 - i * 0.12), len, d), mat);
+      m.position.y = -len / 2;
+      m.castShadow = true;
+      g.add(m);
+      chain.push({ g, ax: 0.3, az: 0, vx: 0, vz: 0 });
+      at = g;
+    }
+    this.dangles.push({ parent, chain, prev: null, vel: new THREE.Vector3() });
+  }
+
+  updateDangles(dt) {
+    if (dt <= 0) return;
+    this.root.updateMatrixWorld(true);
+    for (const dg of this.dangles) {
+      const g0 = dg.chain[0].g;
+      g0.getWorldPosition(_w);
+      if (!dg.prev) dg.prev = _w.clone();
+      _dv.subVectors(_w, dg.prev).divideScalar(dt);
+      if (_dv.lengthSq() > 144) _dv.setLength(12);
+      dg.vel.lerp(_dv, 1 - Math.exp(-dt * 25));
+      dg.prev.copy(_w);
+      // desired hang direction (world): gravity plus drag against motion
+      _dir.set(-dg.vel.x * 0.16, -1 - Math.max(0, dg.vel.y) * 0.05, -dg.vel.z * 0.16);
+      dg.parent.getWorldQuaternion(_q).invert();
+      _dir.applyQuaternion(_q).normalize();
+      const tx = Math.atan2(-_dir.z, -_dir.y), tz = Math.atan2(_dir.x, -_dir.y);
+      let accX = 0, accZ = 0;
+      for (let i = 0; i < dg.chain.length; i++) {
+        const c = dg.chain[i];
+        const k = 160 - i * 40, damp = 9 - i * 1.5;
+        const wantX = i === 0 ? tx + 0.15 : (tx + 0.15 - accX) * 0.7;
+        const wantZ = i === 0 ? tz : (tz - accZ) * 0.7;
+        c.vx += ((wantX - c.ax) * k - c.vx * damp) * dt;
+        c.vz += ((wantZ - c.az) * k - c.vz * damp) * dt;
+        c.ax = Math.max(-2.6, Math.min(2.6, c.ax + c.vx * dt));
+        c.az = Math.max(-2.2, Math.min(2.2, c.az + c.vz * dt));
+        c.g.rotation.set(c.ax, 0, c.az);
+        accX += c.ax; accZ += c.az;
+      }
+    }
   }
 
   updateMaterials(dt) {

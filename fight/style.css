@@ -103,3 +103,9 @@ ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--dim); line-hei
 #end-stats div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(243, 234, 216, 0.08); padding: 4px 0; }
 #end-stats span { color: var(--dim); }
 @media (max-width: 760px) { .diffs { grid-template-columns: 1fr 1fr; } .controls { grid-template-columns: 1fr; } }
+
+#movelist { margin-top: 14px; text-align: left; font-size: 12.5px; }
+#movelist h3 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; margin: 0 0 6px; }
+#movelist table { border-collapse: collapse; width: 100%; }
+#movelist td { padding: 3px 6px; border-top: 1px solid rgba(255,255,255,.08); vertical-align: top; }
+#movelist td:first-child { white-space: nowrap; color: #f3c969; font-weight: 600; }

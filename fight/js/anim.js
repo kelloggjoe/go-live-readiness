@@ -14,9 +14,14 @@ export const EASE = {
 };
 
 // keys: [[time, poseName|Float32Array, easeName?], ...]  (ease applies to the segment ENDING at that key)
+export const MISSING = new Set();
+
 export function clip(keys, { loop = false } = {}) {
-  const k = keys.map(([t, p, e]) => ({ t, p: typeof p === 'string' ? POSES[p] : p, e: EASE[e ?? 'inOut'] }));
-  for (const key of k) if (!key.p) throw new Error('missing pose in clip: ' + JSON.stringify(keys));
+  const k = keys.map(([t, p, e]) => {
+    let pose = typeof p === 'string' ? POSES[p] : p;
+    if (!pose) { console.warn('missing pose', p); MISSING.add(p); pose = POSES.guard; }
+    return { t, p: pose, e: EASE[e ?? 'inOut'] };
+  });
   return { keys: k, dur: k[k.length - 1].t, loop };
 }
 

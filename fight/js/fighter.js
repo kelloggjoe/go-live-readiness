@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Rig, JI, POSE_LEN } from './rig.js';
 import { Animator, Springs } from './anim.js';
-import { MOVES, CLIPS, LIGHT_STRING, HEAVY_ENDERS } from './moves.js';
+import { MOVES, CLIPS, TREE, DODGE_COUNTER, FIDGETS } from './moves.js';
 
 export const TUNE = {
   buffer: 0.2,            // input buffer window
@@ -13,7 +13,8 @@ export const TUNE = {
   walk: 3.3, back: 2.7, blockWalk: 1.5, accel: 30,
   dodgeDur: 0.34, dodgeIFrom: 0.02, dodgeITo: 0.24, dodgeSpeed: 9.5,
   minGap: 0.78,
-  chainGrace: 0.32,       // after a light ends, a light still continues the string within this time
+  chainGrace: 0.5,        // after a string move ends, the next press still continues the combo tree within this time
+  pauseBeat: 0.1,         // a press this long after a move ends takes the tree's 'pause' branch
 };
 
 const S = { // springs
@@ -74,6 +75,18 @@ export class Fighter {
     this.glowTarget = 0;
     this.rig.glowAmt = 0;
     this.finTarget = null;
+    this.node = 'root';
+    this.nodeEndT = -9;
+    this.lastParryT = -9;
+    this.lastDodgeEnd = -9;
+    this.dodgeClip = 'dodge_back';
+    this.idleT = 0;
+    this.idleNext = 2 + Math.random() * 2;
+    this.fidgeting = false;
+    this.downFront = false;
+    this.parryFlip = false;
+    this.accel = { f: 0, s: 0 };
+    this.prevLV = { f: 0, s: 0 };
     this.anim.play(CLIPS.guard, 0, { name: 'guard' });
     this.anim.out.set(this.anim.cur);
     this.rig.root.position.set(x, 0, z);
@@ -90,6 +103,7 @@ export class Fighter {
   }
 
   setState(s, clipName, fade = 0.08, dur = 0) {
+    this.fidgeting = false;
     this.state = s;
     this.t = 0;
     this.stateDur = dur;
@@ -101,11 +115,14 @@ export class Fighter {
     const g = this.game;
     this.t += dt;
     this.exposed = Math.max(0, this.exposed - dt);
-    if (this.chainTimer > 0) { this.chainTimer -= dt; if (this.chainTimer <= 0 && this.state !== 'attack') this.combo = 0; }
+    if (this.chainTimer > 0) { this.chainTimer -= dt; if (this.chainTimer <= 0 && this.state !== 'attack') this.node = 'root'; }
 
     // ---- inputs -> buffer
     if (inp.moveId) this.buffer = { a: 'move', id: inp.moveId, time: g.time, f: inp.fwd };
-    if (inp.light) this.buffer = { a: 'light', time: g.time, f: inp.fwd, s: inp.side };
+    if (inp.light) {
+      const paused = (this.state === 'idle' || this.state === 'block') && this.chainTimer > 0 && g.time - this.nodeEndT >= TUNE.pauseBeat;
+      this.buffer = { a: 'light', time: g.time, f: inp.fwd, s: inp.side, paused };
+    }
     if (inp.heavy) this.buffer = { a: 'heavy', time: g.time, f: inp.fwd, s: inp.side };
     if (inp.dodge) this.buffer = { a: 'dodge', time: g.time, f: inp.fwd, s: inp.side };
     if (this.buffer && g.time - this.buffer.time > TUNE.buffer) this.buffer = null;
@@ -138,7 +155,13 @@ export class Fighter {
           else if (this.state === 'block' && !this.blockHeld) this.setState('idle', 'guard', 0.1);
           wantMove = true;
           turnRate = 18;
+          this.updateFidget(dt, inp);
         }
+        break;
+      case 'emote':
+        turnRate = 6;
+        if (!this.emoteLocked) this.tryAct(inp, to);
+        if (this.state === 'emote' && this.t >= this.stateDur) this.setState('idle', 'guard', 0.15);
         break;
       case 'attack': this.updateAttack(dt, inp, to); turnRate = this.t < this.move.startup ? this.move.track : 0; break;
       case 'charge': this.updateCharge(dt, inp); turnRate = 10; break;
@@ -174,7 +197,7 @@ export class Fighter {
           this.buffer = null; this.setState('getup', 'techroll', 0.06, 0.4);
           this.vel.x = -to.x * 6; this.vel.z = -to.z * 6;
           g.callout('TECH ROLL', 'blue');
-        } else if (this.t >= this.stateDur) this.setState('getup', 'getup', 0.06, 0.55);
+        } else if (this.t >= this.stateDur) this.setState('getup', this.downFront ? 'getup_front' : 'getup', 0.06, this.downFront ? 0.58 : 0.55);
         break;
       case 'getup':
         turnRate = 6;
@@ -204,7 +227,7 @@ export class Fighter {
       const sp = block ? TUNE.blockWalk : (f < -0.1 ? TUNE.back : TUNE.walk);
       // move relative to opponent (lock-on): forward = toward opponent, side = circle
       const rx = -to.z, rz = to.x; // right of the line toward the opponent
-      let tx = (to.x * f + -rx * s), tz = (to.z * f + -rz * s);
+      let tx = (to.x * f + rx * s), tz = (to.z * f + rz * s);
       const m = Math.hypot(tx, tz);
       if (m > 1) { tx /= m; tz /= m; }
       tx *= sp; tz *= sp;
@@ -282,22 +305,55 @@ export class Fighter {
   }
 
   resolveMove(b, to) {
-    const opp = this.opponent;
-    const inString = (this.state === 'attack' && this.move.light) || this.chainTimer > 0;
+    const g = this.game, opp = this.opponent;
     if (b.a === 'heavy' && opp.state === 'dazed' && to.d < 2.6) return 'finisher';
     if (b.a === 'light') {
-      if (!inString || this.combo >= LIGHT_STRING.length) this.combo = 0;
-      return LIGHT_STRING[this.combo];
+      // counters: right after a parry, or out of a dodge
+      if (this.state === 'parry' || g.time - this.lastParryT < 0.45) return 'riposte';
+      if (this.state === 'dodge' || g.time - this.lastDodgeEnd < 0.22) return DODGE_COUNTER[this.dodgeClip] ?? 'upper';
     }
-    if (b.f < -0.5) return 'sweep';
-    return HEAVY_ENDERS[inString ? Math.min(this.combo, 3) : 0];
+    let nodeId = null;
+    if (this.state === 'attack' && TREE[this.move.id]) nodeId = this.move.id;
+    else if (this.chainTimer > 0 && TREE[this.node]) nodeId = this.node;
+    const node = nodeId ? TREE[nodeId] : null;
+    if (node) {
+      if (b.a === 'light') { if (b.paused && node.pause) return node.pause; if (node.light) return node.light; }
+      else if (node.heavy) return node.heavy;
+    }
+    const R = TREE.root;
+    if (b.a === 'light') return b.f > 0.5 && to.d > 2.3 ? R.fwdLight : R.light;
+    if (b.f < -0.5) return R.backHeavy;
+    if (b.f > 0.5 && to.d > 2.3) return R.fwdHeavy;
+    return R.heavy;
+  }
+
+  updateFidget(dt, inp) {
+    const still = Math.abs(inp.fwd ?? 0) < 0.1 && Math.abs(inp.side ?? 0) < 0.1 && this.state === 'idle' && !this.buffer && this.locoAmt < 0.15;
+    if (!still) {
+      if (this.fidgeting) { this.fidgeting = false; this.anim.play(CLIPS.guard, 0.18, { name: 'guard' }); }
+      this.idleT = 0;
+      return;
+    }
+    this.idleT += dt;
+    if (this.fidgeting) {
+      if (this.anim.t >= this.anim.clip.dur) { this.fidgeting = false; this.idleT = 0; this.idleNext = 2.2 + Math.random() * 2.5; }
+    } else if (this.idleT > this.idleNext) {
+      const name = FIDGETS[Math.floor(Math.random() * FIDGETS.length)];
+      this.anim.play(CLIPS[name], 0.25, { name });
+      this.fidgeting = true;
+    }
+  }
+
+  emote(name, locked = false) {
+    this.setState('emote', name, 0.2, CLIPS[name].dur);
+    this.emoteLocked = locked;
   }
 
   startAttack(id, to, t0 = 0) {
     const m = MOVES[id];
     const g = this.game;
-    if (m.light && LIGHT_STRING.includes(id)) this.combo = LIGHT_STRING.indexOf(id) + 1;
-    else if (!m.light) this.combo = 0;
+    this.fidgeting = false;
+    this.node = TREE[id] ? id : 'root';
     this.state = 'attack';
     this.move = m;
     this.t = t0;
@@ -366,7 +422,7 @@ export class Fighter {
     if (this.tryAct(inp, to)) { g.fx.trailOff(this); return; }
     if (this.t >= m.total) {
       g.fx.trailOff(this);
-      if (m.light) this.chainTimer = TUNE.chainGrace; else this.combo = 0;
+      if (TREE[m.id]) { this.chainTimer = TUNE.chainGrace; this.nodeEndT = g.time; } else this.node = 'root';
       this.state = 'idle'; this.t = 0;
       this.anim.play(CLIPS.guard, 0.1, { name: 'guard' });
     }
@@ -429,7 +485,9 @@ export class Fighter {
 
     if (parryOk) {
       d.parryOpen = -9;
-      d.setState('parry', 'parry', 0.03);
+      d.parryFlip = !d.parryFlip;
+      d.lastParryT = g.time;
+      d.setState('parry', d.parryFlip ? 'parry' : 'parry_in', 0.03);
       d.struct = Math.max(0, d.struct - 6);
       this.addStruct(m.struct * 0.9 + 10);
       kb(0.8); this.vel.x = -to.x * 2.5; this.vel.z = -to.z * 2.5;
@@ -450,7 +508,7 @@ export class Fighter {
       const sd = m.struct * (m.guardCrush ? 1.5 : 1);
       d.addStruct(sd);
       if (d.state !== 'dazed') {
-        d.setState('blockstun', 'blockstun', 0.03, m.blockstun);
+        d.setState('blockstun', m.heavy ? 'block_heavy' : 'blockstun', 0.03, m.blockstun);
         d.springs.kick(S.chestX, -3);
       }
       kb(m.heavy ? 3.2 : 1.8);
@@ -498,7 +556,7 @@ export class Fighter {
 
     if (d.hp <= 0) {
       kb(m.knockback + 4);
-      d.setState('ko', 'ko', 0.04);
+      d.setState('ko', m.knockdown || m.knockback > 4 ? 'ko' : 'ko_crumple', 0.04);
       g.onHit(this, d, m, { dmg, counter, ko: true });
       g.onKO(d, this);
       return;
@@ -506,7 +564,8 @@ export class Fighter {
     const dazedHit = d.state === 'dazed';
     if (m.knockdown) {
       kb(m.knockback);
-      d.setState('knockdown', 'knockdown', 0.04, 1.05);
+      d.downFront = m.downFront;
+      d.setState('knockdown', m.downFront ? 'knockdown_front' : 'knockdown', 0.04, 1.05);
     } else if (dazedHit) {
       // a plain hit wakes a dazed fighter up: the takedown is the real reward for a break
       kb(m.knockback);
@@ -595,11 +654,12 @@ export class Fighter {
     let c = 'dodge_back';
     if (Math.abs(ds) > Math.abs(df)) c = ds > 0 ? 'dodge_right' : 'dodge_left';
     else if (df > 0) c = 'slip';
+    this.dodgeClip = c;
     this.setState('dodge', c, 0.03, TUNE.dodgeDur);
     const sp = TUNE.dodgeSpeed * (c === 'slip' ? 0.75 : 1);
     const rx = -to.z, rz = to.x; // right
-    this.vel.x = (to.x * df - rx * ds) * sp;
-    this.vel.z = (to.z * df - rz * ds) * sp;
+    this.vel.x = (to.x * df + rx * ds) * sp;
+    this.vel.z = (to.z * df + rz * ds) * sp;
     this.dodgeLateral = Math.abs(ds) > 0.6;
     this.game.audio.play('dodge');
     this.game.fx.dust(this.pos, 4);
@@ -616,6 +676,7 @@ export class Fighter {
     }
     if (this.t > 0.14) this.tryAct(inp, to);
     if (this.state === 'dodge' && this.t >= this.stateDur) {
+      this.lastDodgeEnd = this.game.time;
       this.setState(this.blockHeld ? 'block' : 'idle', this.blockHeld ? 'block' : 'guard', 0.1);
     }
   }
@@ -645,6 +706,21 @@ export class Fighter {
       p[JI.spine] += 0.06 * f * w;
       p[JI.spine + 2] += -0.05 * s * w;
       p[1] += -Math.abs(cs) * 0.025 * w;
+      p[JI.shL] += sn * 0.12 * f * w; p[JI.shR] -= sn * 0.12 * f * w;
+      p[JI.head + 1] -= sn * 0.04 * f * w;
+    }
+    // lean into acceleration (smoothed), so starts and stops have weight
+    if (dt > 0) {
+      const af = (this.localVel.f - this.prevLV.f) / dt, as = (this.localVel.s - this.prevLV.s) / dt;
+      this.prevLV.f = this.localVel.f; this.prevLV.s = this.localVel.s;
+      const kk = 1 - Math.exp(-10 * dt);
+      this.accel.f += (clampAbs(af, 40) - this.accel.f) * kk;
+      this.accel.s += (clampAbs(as, 40) - this.accel.s) * kk;
+      if (mobile) {
+        p[JI.spine] += this.accel.f * 0.004;
+        p[JI.spine + 2] -= this.accel.s * 0.003;
+        p[JI.head] -= this.accel.f * 0.002;
+      }
     }
     // breathing / bounce in stance
     if (mobile || this.state === 'parry') {
@@ -675,7 +751,8 @@ export class Fighter {
     r.root.position.set(this.pos.x, 0, this.pos.z);
     r.root.rotation.y = this.facing;
     // ground snap: keep the lowest foot on the floor while standing
-    const grounded = !['knockdown', 'ko', 'finished', 'getup'].includes(this.state) || (this.state === 'getup' && this.t > 0.3);
+    const air = this.state === 'attack' && this.move.air && this.t < this.move.startup + this.move.active + 0.08;
+    const grounded = !air && (!['knockdown', 'ko', 'finished', 'getup'].includes(this.state) || (this.state === 'getup' && this.t > 0.3));
     if (grounded) {
       const low = r.lowestFootY();
       const want = 0.035;
@@ -689,6 +766,7 @@ export class Fighter {
       r.root.position.x += (Math.random() - 0.5) * this.vis.shake * 2;
       r.root.position.z += (Math.random() - 0.5) * this.vis.shake * 2;
     }
+    r.updateDangles(Math.min(dt, 1 / 30));
     // glow
     const gk = 1 - Math.exp(-14 * dt);
     const pulse = this.glowTarget > 0 ? 0.75 + 0.25 * Math.sin(time * 30) : 1;

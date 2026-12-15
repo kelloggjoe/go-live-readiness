@@ -5,6 +5,7 @@
 // chainAt: earliest time the next attack in a string can start (cancel point).
 // knockdown/launch: puts the target on the floor. unblockable: must be avoided.
 import { clip } from './anim.js';
+import { POSES } from './poses.js';
 
 const M = {};
 
@@ -22,15 +23,22 @@ function strike(id, o) {
     hits: o.hits ?? [{ t0: s, t1: s + a }], shake: o.shake ?? (o.heavy ? 0.45 : 0.22),
     sfx: o.sfx ?? (o.heavy ? 'heavy' : 'light'), react: o.react ?? (o.height === 'mid' ? 'hit_body' : 'hit_high'),
     whoosh: o.whoosh ?? (o.heavy ? 0.8 : 0.45), chargeable: !!o.chargeable, finisher: !!o.finisher,
-    trail: o.trail ?? 1,
+    trail: o.trail ?? 1, downFront: !!o.downFront, air: !!o.air, counterOnly: !!o.counterOnly,
   };
-  const keys = o.keys ?? [
-    [0, o.wind],
-    [s * 0.62, o.wind, 'outCubic'],
-    [s, o.pose, 'snap'],
-    [s + a + r * 0.3, o.pose, 'lin'],
-    [total, o.recover ?? 'guard', 'inOut'],
-  ];
+  // default timeline: coil -> snap to impact -> slight overshoot -> settle -> recover to guard
+  let keys = o.keys;
+  if (!keys) {
+    const PS = POSES[o.pose], PW = POSES[o.wind] ?? POSES.guard;
+    const over = PS ? PS.map((v, i) => v + (v - PW[i]) * (o.overshoot ?? 0.06)) : o.pose;
+    keys = [
+      [0, o.wind],
+      [s * 0.62, o.wind, 'outCubic'],
+      [s, o.pose, 'snap'],
+      [s + a * 0.7, over, 'out'],
+      [s + a + r * 0.32, o.pose, 'inOut'],
+      [total, o.recover ?? 'guard', 'inOut'],
+    ];
+  }
   m.clip = clip(keys);
   m.fadeIn = o.fadeIn ?? Math.max(0.035, s * 0.55);
   M[id] = m;
@@ -43,23 +51,23 @@ strike('jab', { name: 'Jab', light: true, startup: 0.09, active: 0.06, recovery:
 strike('cross', { name: 'Cross', light: true, startup: 0.1, active: 0.06, recovery: 0.19, dmg: 6, struct: 7,
   range: 1.6, lunge: 0.45, wind: 'cross_w', pose: 'cross', limb: 'haR', hitstun: 0.34 });
 strike('hook', { name: 'Hook', light: true, startup: 0.12, active: 0.07, recovery: 0.2, dmg: 7, struct: 9,
-  range: 1.45, arc: 1.1, lunge: 0.4, wind: 'hook_w', pose: 'hook', limb: 'haL', hitstun: 0.38 });
+  range: 1.45, arc: 1.1, lunge: 0.4, wind: 'hook_w', pose: 'hook', limb: 'haL', hitstun: 0.38, react: 'hit_left' });
 strike('roundhouse', { name: 'Roundhouse', light: true, startup: 0.16, active: 0.08, recovery: 0.3, dmg: 11, struct: 14,
-  range: 1.85, arc: 1.2, lunge: 0.5, wind: 'round_w', pose: 'round', limb: 'ftR', hitstun: 0.5,
+  range: 1.85, arc: 1.2, lunge: 0.5, wind: 'round_w', pose: 'round', limb: 'ftR', hitstun: 0.5, react: 'hit_right',
   knockback: 4.2, hitstop: 0.09, shake: 0.4, sfx: 'heavy', whoosh: 0.75 });
 
 strike('palm', { name: 'Iron Palm', heavy: true, chargeable: true, startup: 0.22, active: 0.08, recovery: 0.3,
-  dmg: 11, struct: 22, range: 1.7, lunge: 0.7, wind: 'palm_w', pose: 'palm', limb: 'haR', height: 'mid',
+  dmg: 11, struct: 22, range: 1.7, lunge: 0.7, wind: 'palm_w', pose: 'palm', limb: 'haR', height: 'mid', react: 'stagger_back',
   hitstun: 0.48, blockstun: 0.32, knockback: 4.8, hitstop: 0.1 });
 strike('chargedpalm', { name: 'Charged Palm', heavy: true, startup: 0.12, active: 0.09, recovery: 0.4,
   dmg: 16, struct: 60, range: 1.85, lunge: 0.9, wind: 'charge', pose: 'charged_palm', limb: 'haR', height: 'mid',
   hitstun: 0.6, blockstun: 0.45, knockback: 7.5, knockdown: true, hitstop: 0.14, shake: 0.8, fadeIn: 0.03,
   guardCrush: true });
 strike('frontkick', { name: 'Push Kick', heavy: true, startup: 0.17, active: 0.08, recovery: 0.3, dmg: 9, struct: 18,
-  range: 1.85, lunge: 0.45, wind: 'fkick_w', pose: 'fkick', limb: 'ftL', height: 'mid', hitstun: 0.5,
+  range: 1.85, lunge: 0.45, wind: 'fkick_w', pose: 'fkick', limb: 'ftL', height: 'mid', hitstun: 0.5, react: 'stagger_back',
   blockstun: 0.3, knockback: 6.5, hitstop: 0.09 });
 strike('backfist', { name: 'Spinning Backfist', heavy: true, startup: 0.24, active: 0.08, recovery: 0.3, dmg: 13, struct: 26,
-  range: 1.75, arc: 1.2, lunge: 0.6, limb: 'haR', hitstun: 0.55, blockstun: 0.34, knockback: 4.0, hitstop: 0.11,
+  range: 1.75, arc: 1.2, lunge: 0.6, limb: 'haR', hitstun: 0.55, react: 'hit_spin', blockstun: 0.34, knockback: 4.0, hitstop: 0.11,
   keys: [[0, 'spin_w'], [0.08, 'spin_w', 'outCubic'], [0.17, 'spin_mid', 'in'], [0.24, 'spin', 'snap'],
     [0.38, 'spin', 'lin'], [0.62, 'guard_spin', 'inOut']], fadeIn: 0.06 });
 strike('doublepalm', { name: 'Twin Dragon Palm', heavy: true, startup: 0.2, active: 0.08, recovery: 0.36, dmg: 14, struct: 30,
@@ -82,9 +90,9 @@ strike('e_jab', { name: 'Jab', light: true, startup: 0.17, active: 0.06, recover
 strike('e_cross', { name: 'Cross', light: true, startup: 0.19, active: 0.07, recovery: 0.26, dmg: 8, struct: 10,
   range: 1.65, lunge: 0.55, wind: 'cross_w', pose: 'cross', limb: 'haR', hitstun: 0.38, chainAt: 0.28 });
 strike('e_hook', { name: 'Hook', light: true, startup: 0.2, active: 0.07, recovery: 0.26, dmg: 8, struct: 11,
-  range: 1.5, arc: 1.1, lunge: 0.5, wind: 'hook_w', pose: 'hook', limb: 'haL', hitstun: 0.4, chainAt: 0.3 });
+  range: 1.5, arc: 1.1, lunge: 0.5, wind: 'hook_w', pose: 'hook', limb: 'haL', hitstun: 0.4, chainAt: 0.3, react: 'hit_left' });
 strike('e_round', { name: 'Roundhouse', heavy: true, startup: 0.3, active: 0.09, recovery: 0.38, dmg: 13, struct: 20,
-  range: 1.9, arc: 1.2, lunge: 0.6, wind: 'round_w', pose: 'round', limb: 'ftR', hitstun: 0.5, knockback: 4.5, hitstop: 0.1 });
+  range: 1.9, arc: 1.2, lunge: 0.6, wind: 'round_w', pose: 'round', limb: 'ftR', hitstun: 0.5, knockback: 4.5, react: 'hit_spin', hitstop: 0.1 });
 strike('e_palm', { name: 'Rushing Palm', heavy: true, startup: 0.36, active: 0.09, recovery: 0.4, dmg: 12, struct: 30,
   range: 1.75, lunge: 2.4, track: 6, wind: 'palm_w', pose: 'palm', limb: 'haR', height: 'mid', hitstun: 0.5,
   blockstun: 0.36, knockback: 5, hitstop: 0.11 });
@@ -98,9 +106,66 @@ strike('e_kick', { name: 'Push Kick', heavy: true, startup: 0.28, active: 0.08, 
   range: 1.9, lunge: 0.5, wind: 'fkick_w', pose: 'fkick', limb: 'ftL', height: 'mid', hitstun: 0.5, blockstun: 0.34,
   knockback: 6.5, hitstop: 0.1 });
 
+// ---------------- Iteration 2: branch / counter / gap-closer kit ----------------
+strike('lunge', { name: 'Stepping Straight', light: true, startup: 0.15, active: 0.06, recovery: 0.22, dmg: 7, struct: 9,
+  range: 1.75, lunge: 1.7, track: 8, wind: 'lunge_w', pose: 'lunge', limb: 'haL', hitstun: 0.38 });
+strike('elbow', { name: 'Rising Elbow', light: true, startup: 0.11, active: 0.06, recovery: 0.21, dmg: 8, struct: 12,
+  range: 1.3, arc: 1.0, lunge: 0.6, wind: 'elbow_w', pose: 'elbow', limb: 'elR', hitstun: 0.4, react: 'hit_right' });
+strike('knee', { name: 'Clinch Knee', light: true, startup: 0.12, active: 0.07, recovery: 0.24, dmg: 9, struct: 14,
+  range: 1.25, lunge: 0.6, wind: 'knee_w', pose: 'knee', limb: 'knR', height: 'mid', hitstun: 0.42 });
+strike('axe', { name: 'Axe Kick', heavy: true, startup: 0.27, active: 0.08, recovery: 0.36, dmg: 15, struct: 32,
+  range: 1.7, lunge: 0.5, wind: 'axe_w', pose: 'axe', limb: 'ftL', hitstun: 0.6, knockback: 2.5, knockdown: true,
+  downFront: true, hitstop: 0.13, shake: 0.7, trail: 2 });
+strike('fknee', { name: 'Flying Knee', heavy: true, air: true, startup: 0.25, active: 0.09, recovery: 0.32, dmg: 12, struct: 26,
+  range: 1.6, lunge: 2.4, track: 7, wind: 'fknee_w', pose: 'fknee', limb: 'knR', height: 'mid', hitstun: 0.5,
+  knockback: 5, react: 'stagger_back', hitstop: 0.11 });
+strike('upper', { name: 'Uppercut', light: true, startup: 0.1, active: 0.07, recovery: 0.24, dmg: 9, struct: 14,
+  range: 1.35, lunge: 0.55, wind: 'upper_w', pose: 'upper', limb: 'haR', hitstun: 0.48, react: 'stagger_back' });
+strike('bhook', { name: 'Liver Hook', light: true, startup: 0.11, active: 0.07, recovery: 0.22, dmg: 8, struct: 13,
+  range: 1.4, arc: 1.1, lunge: 0.5, wind: 'bhook_w', pose: 'bhook', limb: 'haL', height: 'mid', hitstun: 0.44, react: 'hit_body' });
+strike('dash_elbow', { name: 'Slipping Elbow', light: true, startup: 0.13, active: 0.06, recovery: 0.24, dmg: 10, struct: 16,
+  range: 1.4, lunge: 1.0, wind: 'slip', pose: 'dash_elbow', limb: 'elR', hitstun: 0.46, react: 'hit_spin' });
+strike('riposte', { name: 'Riposte Palm', light: true, startup: 0.07, active: 0.06, recovery: 0.2, dmg: 8, struct: 14,
+  range: 1.5, lunge: 0.45, wind: 'parry', pose: 'riposte', limb: 'haL', height: 'mid', hitstun: 0.44, react: 'hit_body' });
+
+strike('e_upper', { name: 'Uppercut', light: true, startup: 0.21, active: 0.07, recovery: 0.28, dmg: 9, struct: 12,
+  range: 1.4, lunge: 0.65, wind: 'upper_w', pose: 'upper', limb: 'haR', hitstun: 0.44, chainAt: 0.3, react: 'stagger_back' });
+strike('e_elbow', { name: 'Elbow', light: true, startup: 0.19, active: 0.06, recovery: 0.26, dmg: 9, struct: 12,
+  range: 1.35, lunge: 0.7, wind: 'elbow_w', pose: 'elbow', limb: 'elR', hitstun: 0.4, chainAt: 0.28, react: 'hit_right' });
+strike('e_knee', { name: 'Knee', light: true, startup: 0.2, active: 0.07, recovery: 0.3, dmg: 10, struct: 14,
+  range: 1.3, lunge: 0.7, wind: 'knee_w', pose: 'knee', limb: 'knR', height: 'mid', hitstun: 0.42, chainAt: 0.3 });
+strike('e_lowkick', { name: 'Low Kick', light: true, startup: 0.24, active: 0.08, recovery: 0.3, dmg: 8, struct: 10,
+  range: 1.75, arc: 1.1, lunge: 0.5, wind: 'lowkick_w', pose: 'lowkick', limb: 'ftR', height: 'low', hitstun: 0.44,
+  chainAt: 0.34, react: 'hit_low' });
+strike('e_lunge', { name: 'Lunging Jab', light: true, startup: 0.24, active: 0.07, recovery: 0.26, dmg: 7, struct: 9,
+  range: 1.75, lunge: 2.0, track: 7, wind: 'lunge_w', pose: 'lunge', limb: 'haL', hitstun: 0.38, chainAt: 0.33 });
+strike('e_sbk', { name: 'Spinning Back Kick', heavy: true, startup: 0.36, active: 0.09, recovery: 0.42, dmg: 14, struct: 26,
+  range: 1.95, arc: 0.9, lunge: 0.6, limb: 'ftR', height: 'mid', hitstun: 0.55, knockback: 6.5, hitstop: 0.12, react: 'stagger_back',
+  keys: [[0, 'sbk_w'], [0.14, 'sbk_w', 'outCubic'], [0.28, 'sbk_mid', 'in'], [0.36, 'sbk', 'snap'], [0.5, 'sbk', 'lin'],
+    [0.87, 'guard_spin', 'inOut']], fadeIn: 0.08 });
+strike('e_slam', { name: 'Double Hammer', heavy: true, unblockable: true, startup: 0.55, active: 0.09, recovery: 0.46,
+  dmg: 18, struct: 30, range: 1.7, arc: 0.9, lunge: 1.0, track: 5, wind: 'slam_w', pose: 'slam', limb: 'haL',
+  hitstun: 0.6, knockback: 2.5, knockdown: true, downFront: true, hitstop: 0.14, shake: 0.8, trail: 2 });
+
 export const MOVES = M;
-export const LIGHT_STRING = ['jab', 'cross', 'hook', 'roundhouse'];
-export const HEAVY_ENDERS = { 0: 'palm', 1: 'frontkick', 2: 'backfist', 3: 'doublepalm' };
+
+// Player combo tree. Each node is the move just performed (or 'root').
+// light/heavy: next move; pause: next move if the light comes after a deliberate beat.
+export const TREE = {
+  root: { light: 'jab', heavy: 'palm', fwdLight: 'lunge', fwdHeavy: 'fknee', backHeavy: 'sweep' },
+  jab: { light: 'cross', heavy: 'frontkick', pause: 'elbow' },
+  cross: { light: 'hook', heavy: 'backfist', pause: 'elbow' },
+  hook: { light: 'roundhouse', heavy: 'doublepalm', pause: 'knee' },
+  elbow: { light: 'knee', heavy: 'axe' },
+  knee: { light: 'upper', heavy: 'axe' },
+  upper: { light: 'hook', heavy: 'doublepalm' },
+  bhook: { light: 'upper', heavy: 'palm' },
+  dash_elbow: { light: 'knee', heavy: 'backfist' },
+  riposte: { light: 'upper', heavy: 'doublepalm' },
+  lunge: { light: 'cross', heavy: 'backfist' },
+  fknee: { light: 'elbow', heavy: 'axe' },
+};
+export const DODGE_COUNTER = { dodge_back: 'upper', dodge_left: 'bhook', dodge_right: 'bhook', slip: 'dash_elbow' };
 
 // Non-attack clips
 export const CLIPS = {
@@ -124,4 +189,26 @@ export const CLIPS = {
   finished: clip([[0, 'hit_high'], [0.28, 'hit_high'], [0.33, 'hit_body', 'snap'], [0.58, 'hit_body'],
     [0.63, 'dazed', 'snap'], [1.0, 'dazed'], [1.05, 'fall', 'snap'], [1.3, 'down', 'in'], [1.4, 'down']]),
   victory: clip([[0, 'guard'], [0.5, 'neutral', 'inOut'], [1.0, 'victory', 'inOut'], [2.0, 'victory']]),
+  victory2: clip([[0, 'guard'], [0.45, 'neutral', 'inOut'], [0.9, 'victory2', 'back'], [2.0, 'victory2']]),
+  // reactions
+  hit_left: clip([[0, 'hit_left'], [0.12, 'hit_left', 'lin'], [0.42, 'guard', 'inOut']]),
+  hit_right: clip([[0, 'hit_right'], [0.12, 'hit_right', 'lin'], [0.42, 'guard', 'inOut']]),
+  hit_spin: clip([[0, 'hit_spin'], [0.2, 'hit_spin', 'lin'], [0.55, 'guard', 'inOut']]),
+  hit_low: clip([[0, 'hit_low'], [0.16, 'hit_low', 'lin'], [0.46, 'guard', 'inOut']]),
+  stagger_back: clip([[0, 'stagger_back'], [0.22, 'stagger_back', 'lin'], [0.55, 'guard', 'inOut']]),
+  block_heavy: clip([[0, 'block_heavy'], [0.08, 'block_heavy', 'snap'], [0.32, 'block', 'inOut']]),
+  parry_in: clip([[0, 'parry_in'], [0.1, 'parry_in', 'lin'], [0.3, 'guard', 'inOut']]),
+  knockdown_front: clip([[0, 'crumple'], [0.32, 'down_front', 'in'], [0.4, 'down_front', 'lin']]),
+  getup_front: clip([[0, 'down_front'], [0.2, 'getup_front', 'inOut'], [0.38, 'getup_kneel', 'inOut'], [0.58, 'guard', 'inOut']]),
+  ko_crumple: clip([[0, 'dazed'], [0.25, 'crumple', 'inOut'], [0.6, 'down_front', 'in'], [0.7, 'down_front', 'lin']]),
+  // flavour
+  intro: clip([[0, 'neutral'], [0.35, 'salute', 'inOut'], [0.7, 'bow', 'inOut'], [1.05, 'bow', 'lin'],
+    [1.35, 'salute', 'inOut'], [1.75, 'guard', 'back']]),
+  fidget_shift: clip([[0, 'guard'], [0.5, 'idle_shift', 'inOut'], [1.1, 'idle_shift', 'lin'], [1.6, 'guard', 'inOut']]),
+  fidget_reset: clip([[0, 'guard'], [0.25, 'idle_reset', 'out'], [0.55, 'idle_reset', 'lin'], [0.9, 'guard', 'back']]),
+  fidget_roll: clip([[0, 'guard'], [0.3, 'idle_roll', 'inOut'], [0.6, 'guard', 'inOut'], [0.9, 'idle_roll', 'inOut'], [1.25, 'guard', 'inOut']]),
+  fidget_neck: clip([[0, 'guard'], [0.35, 'neck_l', 'inOut'], [0.65, 'neck_l', 'lin'], [1.0, 'neck_r', 'inOut'], [1.3, 'neck_r', 'lin'], [1.7, 'guard', 'inOut']]),
+  taunt: clip([[0, 'guard'], [0.3, 'beckon_a', 'inOut'], [0.5, 'beckon_b', 'inOut'], [0.7, 'beckon_a', 'inOut'],
+    [0.9, 'beckon_b', 'inOut'], [1.1, 'beckon_a', 'inOut'], [1.55, 'guard', 'inOut']]),
 };
+export const FIDGETS = ['fidget_shift', 'fidget_reset', 'fidget_roll', 'fidget_neck'];

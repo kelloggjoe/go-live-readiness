@@ -4,6 +4,7 @@
 //  elbows: -x bends. knees: +x bends. feet: pitch to stay flat.
 // The fighter faces +Z; left side is +X. Orthodox stance: left (L) is the lead side.
 import { JI, POSE_LEN } from './rig.js';
+import { extendPoses } from './poses_ext.js';
 
 const DEF = {
   root: [0, 0, 0],
@@ -319,6 +320,8 @@ def.victory = P(def.neutral, {
   shR: [-0.95, 0.55, -0.15], elR: [-1.45, 0, 0], haR: [0, 0, 0],
   thL: [0, 0, 0.06], thR: [0, 0, -0.06],
 });
+
+extendPoses(def, P, GUARD);
 
 export const POSES = {};
 for (const k in def) POSES[k] = makePose(def[k]);

@@ -60,7 +60,7 @@ function installHarness() {
     window.__seed(o.seed ?? 1);
     H.enemyAI();
     G.startFight(diff);
-    G.mode = 'fight';
+    G.skipIntro();
     H.log = [];
     if (o.dist != null) { // place fighters facing each other on the z axis
       P.pos.x = 0; P.pos.z = -o.dist / 2; P.facing = 0;

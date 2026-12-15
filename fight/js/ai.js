@@ -19,6 +19,13 @@ const STRINGS = [
   { s: ['e_over'], w: 0.8, reach: 2.4, mix: true },
   { s: ['e_jab', 'e_jab', 0.22, 'e_sweep'], w: 1, reach: 1.9, mix: true },
   { s: ['e_round'], w: 1, reach: 2.4 },
+  { s: ['e_jab', 'e_upper'], w: 1.6, reach: 1.9 },
+  { s: ['e_lowkick', 'e_cross'], w: 1.3, reach: 2.2, mix: true },
+  { s: ['e_sbk'], w: 0.8, reach: 2.5 },
+  { s: ['e_jab', 'e_cross', 0.3, 'e_slam'], w: 0.9, reach: 1.9, mix: true },
+  { s: ['e_elbow', 'e_knee'], w: 1.3, reach: 1.6 },
+  { s: ['e_lunge', 'e_cross'], w: 1, reach: 3.6 },
+  { s: ['e_jab', 'e_elbow', 'e_hook'], w: 1.1, reach: 1.9 },
 ];
 
 const R = (a, b) => a + Math.random() * (b - a);
@@ -206,6 +213,11 @@ export class AI {
     // guard up when the player is close and we're not committed
     if (dist < 2.0 && this.guardT <= 0 && Math.random() < d.guard * 0.01) this.guardT = R(0.3, 0.8);
     if (out.block) { out.fwd *= 0.5; }
+    if (op.state === 'knockdown' && me.state === 'idle' && !this.tauntDone && op.t > 0.25) {
+      this.tauntDone = true;
+      if (Math.random() < 0.4 * d.aggression) me.emote('taunt');
+    }
+    if (op.state !== 'knockdown') this.tauntDone = false;
     if (op.state === 'knockdown' || op.state === 'ko') { out.fwd = dist > 2.6 ? 0.6 : -0.3; }
     return out;
   }

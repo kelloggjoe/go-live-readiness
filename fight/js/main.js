@@ -193,8 +193,15 @@ class Game {
     $('enemy-diff').textContent = DIFFICULTY[diff].name;
     this.mode = 'intro';
     this.introT = 0;
+    this.player.emote('intro', true);
+    this.enemy.emote('intro', true);
     this.callout('READY', 'big');
     this.audio.play('gong');
+  }
+
+  skipIntro() {
+    this.mode = 'fight';
+    for (const f of [this.player, this.enemy]) if (f.state === 'emote') f.setState('idle', 'guard', 0.12);
   }
 
   resetRound() {
@@ -362,7 +369,7 @@ class Game {
     const p = this.player, e = this.enemy;
     if (this.mode === 'intro') {
       this.introT += rdt;
-      if (this.introT > 1.1 && this.mode === 'intro') { this.mode = 'fight'; this.callout('FIGHT', 'big gold'); }
+      if (this.introT > 1.8 && this.mode === 'intro') { this.mode = 'fight'; this.callout('FIGHT', 'big gold'); }
     }
     if (this.mode === 'fight' || this.mode === 'ko') this.stats.time += dt;
     if (this.combo.t > 0) { this.combo.t -= dt; if (this.combo.t <= 0) $('combo').classList.remove('show'); }
@@ -387,7 +394,7 @@ class Game {
     if (this.mode === 'ko') {
       this.koT += rdt;
       if (this.koT > 1.4 && this.winner.state !== 'victory' && this.winner.state === 'idle') {
-        this.winner.setState('victory', 'victory', 0.3);
+        this.winner.setState('victory', Math.random() < 0.5 ? 'victory' : 'victory2', 0.3);
       }
       if (this.koT > 2.8) this.showEnd();
     }
