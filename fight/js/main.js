@@ -441,7 +441,7 @@ class Game {
     this.impactFrame();
     if (this.exhibition) this.fcall(f.opponent, 'BROKEN', 'big');
     else if (f.isPlayer) this.callout('GUARD BROKEN', 'red');
-    else { this.stats.breaks++; this.callout('STRUCTURE BROKEN', 'white'); this.subcallout('HEAVY — TAKEDOWN'); }
+    else { this.stats.breaks++; this.callout('STRUCTURE BROKEN', 'white'); this.subcallout('HEAVY: TAKEDOWN'); }
   }
 
   onFinisherStart(att, def, m) {
@@ -451,7 +451,7 @@ class Game {
       this.audio.play('block');
       if (this.exhibition) this.fcall(att, 'THROW', '');
       else if (att.isPlayer) this.subcallout('THROW');
-      else this.subcallout('GRABBED — PRESS LIGHT TO BREAK');
+      else this.subcallout('GRABBED: PRESS LIGHT TO BREAK');
       return;
     }
     this.cam.cine = { kind: 'finisher', t: 0, who: att, side: Math.random() < 0.5 ? 1 : -1 };

@@ -182,6 +182,7 @@ body.exhibition #combo.crimson { left: auto; right: 7vw; text-align: right; }
 body.exhibition #ex-ctl { display: flex; gap: 8px; pointer-events: auto; position: fixed; right: 18px; top: calc(7.5vh + 12px); z-index: 4; }
 #ex-ctl button { padding: 7px 12px; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(0, 0, 0, 0.45); }
 #ex-ctl kbd { margin-left: 4px; }
+@media (max-width: 760px) { body.exhibition #ex-ctl { top: auto; bottom: calc(7.5vh + 12px); right: 12px; } #ex-ctl kbd { display: none; } }
 body.exhibition #pause #movelist { display: none; }
 body.exhibition #pause .panel { width: min(420px, 94vw); }
 body.exhibition #pause { z-index: 5; }
