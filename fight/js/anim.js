@@ -52,26 +52,39 @@ function wrapNear(a, ref) {
 }
 
 export class Animator {
+  // Transitions use inertial blending: at a switch we record the offset between the old pose and
+  // the new clip, plus the old pose's velocity, then decay that offset with a critically damped
+  // spring. The new clip plays at full rate immediately and no velocity pop is visible.
   constructor() {
     this.clip = null;
     this.t = 0;
     this.speed = 1;
-    this.from = new Float32Array(POSE_LEN);
     this.cur = new Float32Array(POSE_LEN);
     this.out = new Float32Array(POSE_LEN);
+    this.prev = new Float32Array(POSE_LEN);
+    this.vel = new Float32Array(POSE_LEN);
+    this.x0 = new Float32Array(POSE_LEN);
+    this.v0 = new Float32Array(POSE_LEN);
     this.fade = 0;
     this.fadeT = 0;
     this.name = '';
+    this.started = false;
   }
 
   play(c, fade = 0.1, { name = '', t0 = 0, speed = 1 } = {}) {
-    this.from.set(this.out);
-    // keep rotations continuous (spins) by wrapping to the nearest equivalent of the target
-    const ref = c.keys[0].p;
-    for (let j = 3; j < POSE_LEN; j++) this.from[j] = wrapNear(this.from[j], ref[j]);
+    sampleClip(c, t0 + 1 / 120, this.prev);
+    sampleClip(c, t0, this.cur);
+    const had = this.started;
+    for (let j = 0; j < POSE_LEN; j++) {
+      // keep rotations continuous (spins) by wrapping to the nearest equivalent of the target
+      const from = j >= 3 ? wrapNear(this.out[j], this.cur[j]) : this.out[j];
+      this.x0[j] = had ? from - this.cur[j] : 0;
+      const v = had ? this.vel[j] - (this.prev[j] - this.cur[j]) * 120 : 0;
+      this.v0[j] = v > 25 ? 25 : v < -25 ? -25 : v;
+    }
     this.clip = c;
     this.t = t0;
-    this.fade = fade;
+    this.fade = Math.max(0.025, fade);
     this.fadeT = 0;
     this.speed = speed;
     this.name = name;
@@ -79,13 +92,24 @@ export class Animator {
 
   update(dt) {
     if (!this.clip) return this.out;
+    this.started = true;
     this.t += dt * this.speed;
     this.fadeT += dt;
     sampleClip(this.clip, this.t, this.cur);
-    const w = this.fade > 0 ? EASE.outCubic(Math.min(1, this.fadeT / this.fade)) : 1;
-    const o = this.out, f = this.from, c = this.cur;
-    if (w >= 1) o.set(c);
-    else for (let j = 0; j < POSE_LEN; j++) o[j] = f[j] + (c[j] - f[j]) * w;
+    const o = this.out, c = this.cur;
+    this.prev.set(o);
+    const t = this.fadeT;
+    // critically damped decay of the transition offset; ~98% settled by 'fade'
+    const lam = 4 / this.fade;
+    if (t >= this.fade * 1.6) o.set(c);
+    else {
+      const e = Math.exp(-lam * t);
+      for (let j = 0; j < POSE_LEN; j++) {
+        const x0 = this.x0[j], v0 = this.v0[j];
+        o[j] = c[j] + (x0 + (v0 + lam * x0) * t) * e;
+      }
+    }
+    if (dt > 1e-5) for (let j = 0; j < POSE_LEN; j++) this.vel[j] = (o[j] - this.prev[j]) / dt;
     return o;
   }
 }

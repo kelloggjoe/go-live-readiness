@@ -26,6 +26,13 @@ const STRINGS = [
   { s: ['e_elbow', 'e_knee'], w: 1.3, reach: 1.6 },
   { s: ['e_lunge', 'e_cross'], w: 1, reach: 3.6 },
   { s: ['e_jab', 'e_elbow', 'e_hook'], w: 1.1, reach: 1.9 },
+  { s: ['e_grab'], w: 0.5, reach: 1.7, mix: true, grab: true },
+  { s: ['e_jab', 0.2, 'e_grab'], w: 0.6, reach: 1.9, mix: true, grab: true },
+  { s: ['e_jab', 'e_cross', 'e_hook', 'e_upper'], w: 0.9, reach: 1.9 },
+  { s: ['e_lowkick', 'e_sbk'], w: 0.8, reach: 2.2 },
+  { s: ['e_cross', 'e_backfist'], w: 1, reach: 1.9 },
+  { s: ['e_round', 0.15, 'e_spinheel'], w: 0.7, reach: 2.4 },
+  { s: ['e_lunge', 'e_elbow', 'e_spinheel'], w: 0.6, reach: 3.6 },
 ];
 
 const R = (a, b) => a + Math.random() * (b - a);
@@ -63,6 +70,16 @@ export class AI {
     if (!me.alive || !op.alive || me.state === 'victory' || this.key === 'dummy') return out;
     const dist = me.dirTo(op).d;
     const free = me.state === 'idle' || me.state === 'block';
+
+    // caught in a throw: maybe break it
+    if (me.state === 'finished' && me.grabbedBy) {
+      if (this.techFor !== me.grabbedBy.attackId) {
+        this.techFor = me.grabbedBy.attackId;
+        this.techAt = Math.random() < d.parry * 1.1 + 0.05 ? this.time + d.react * R(0.7, 1.15) : Infinity;
+      }
+      if (this.time >= this.techAt) out.light = true;
+      return out;
+    }
 
     // --- bookkeeping on player attacks
     if (op.state === 'attack' && op.attackId !== this.seenAttack) {
@@ -184,6 +201,7 @@ export class AI {
     const c = STRINGS.map((s) => {
       let w = s.w;
       if (s.mix) w *= 0.4 + d.mix + (turtle ? 0.8 : 0);
+      if (s.grab && turtle) w *= 2.5;
       if (dist > 2.6 && s.reach > 3) w *= 4;
       tot += w; return w;
     });
@@ -215,7 +233,7 @@ export class AI {
     if (out.block) { out.fwd *= 0.5; }
     if (op.state === 'knockdown' && me.state === 'idle' && !this.tauntDone && op.t > 0.25) {
       this.tauntDone = true;
-      if (Math.random() < 0.4 * d.aggression) me.emote('taunt');
+      if (Math.random() < 0.4 * d.aggression) me.emote(Math.random() < 0.5 ? 'taunt' : 'taunt2');
     }
     if (op.state !== 'knockdown') this.tauntDone = false;
     if (op.state === 'knockdown' || op.state === 'ko') { out.fwd = dist > 2.6 ? 0.6 : -0.3; }

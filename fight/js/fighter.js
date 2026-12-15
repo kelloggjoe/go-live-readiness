@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Rig, JI, POSE_LEN } from './rig.js';
 import { Animator, Springs } from './anim.js';
-import { MOVES, CLIPS, TREE, DODGE_COUNTER, FIDGETS } from './moves.js';
+import { MOVES, CLIPS, TREE, DODGE_COUNTER, FIDGETS, COMBOS } from './moves.js';
 
 export const TUNE = {
   buffer: 0.2,            // input buffer window
@@ -14,7 +14,8 @@ export const TUNE = {
   dodgeDur: 0.34, dodgeIFrom: 0.02, dodgeITo: 0.24, dodgeSpeed: 9.5,
   minGap: 0.78,
   chainGrace: 0.5,        // after a string move ends, the next press still continues the combo tree within this time
-  pauseBeat: 0.1,         // a press this long after a move ends takes the tree's 'pause' branch
+  pauseBeat: 0.1,
+  throwBreak: 0.3,         // window to break a throw by pressing light         // a press this long after a move ends takes the tree's 'pause' branch
 };
 
 const S = { // springs
@@ -53,7 +54,6 @@ export class Fighter {
     this.hitFlags = [];
     this.moveConnected = false;
     this.attackId = 0;
-    this.combo = 0;           // index into the light string
     this.chainTimer = 0;
     this.buffer = null;
     this.blockHeld = false;
@@ -76,6 +76,8 @@ export class Fighter {
     this.rig.glowAmt = 0;
     this.finTarget = null;
     this.node = 'root';
+    this.seq = [];
+    this.grabbedBy = null;
     this.nodeEndT = -9;
     this.lastParryT = -9;
     this.lastDodgeEnd = -9;
@@ -104,6 +106,8 @@ export class Fighter {
 
   setState(s, clipName, fade = 0.08, dur = 0) {
     this.fidgeting = false;
+    if (clipName === 'guard' && this.hp < this.maxHp * 0.3 && this.hp > 0) clipName = 'guard_hurt';
+    if (s !== 'finished') this.grabbedBy = null;
     this.state = s;
     this.t = 0;
     this.stateDur = dur;
@@ -205,7 +209,8 @@ export class Fighter {
         break;
       case 'finisher': this.updateFinisher(dt, to); break;
       case 'finished':
-        // locked in place in front of attacker by the attacker's update
+        // locked in place in front of attacker by the attacker's update; a throw can be broken early
+        if (this.grabbedBy && this.t < TUNE.throwBreak && inp.light) this.breakThrow();
         break;
       case 'ko': case 'victory': break;
     }
@@ -278,7 +283,7 @@ export class Fighter {
       const m = this.move;
       if (kind === 'attack') return t >= m.chainAt && (m.light || this.moveConnected || t >= m.cancelRecoveryAt);
       if (kind === 'dodge') return t < m.startup * 0.5 || t >= m.startup + m.active + 0.02;
-      if (kind === 'block') return t < m.startup * 0.45 || t >= m.cancelRecoveryAt;
+      if (kind === 'block') return (!m.grab && t < m.startup * 0.45) || t >= m.cancelRecoveryAt;
     }
     if (st === 'dodge') {
       if (kind === 'attack') return t >= 0.16;
@@ -307,9 +312,12 @@ export class Fighter {
   resolveMove(b, to) {
     const g = this.game, opp = this.opponent;
     if (b.a === 'heavy' && opp.state === 'dazed' && to.d < 2.6) return 'finisher';
+    const afterParry = this.state === 'parry' || g.time - this.lastParryT < 0.45;
+    if (b.a === 'heavy' && afterParry && to.d < 1.9) return 'grab';
     if (b.a === 'light') {
       // counters: right after a parry, or out of a dodge
-      if (this.state === 'parry' || g.time - this.lastParryT < 0.45) return 'riposte';
+      if (afterParry) return 'riposte';
+      if (this.blockHeld && (this.state === 'block' || this.state === 'idle')) return TREE.root.blockLight;
       if (this.state === 'dodge' || g.time - this.lastDodgeEnd < 0.22) return DODGE_COUNTER[this.dodgeClip] ?? 'upper';
     }
     let nodeId = null;
@@ -321,8 +329,9 @@ export class Fighter {
       else if (node.heavy) return node.heavy;
     }
     const R = TREE.root;
-    if (b.a === 'light') return b.f > 0.5 && to.d > 2.3 ? R.fwdLight : R.light;
+    if (b.a === 'light') return b.f > 0.5 && to.d > 2.3 ? R.fwdLight : b.f < -0.5 ? R.backLight : R.light;
     if (b.f < -0.5) return R.backHeavy;
+    if (Math.abs(b.s ?? 0) > 0.6 && Math.abs(b.f ?? 0) < 0.4) return R.sideHeavy;
     if (b.f > 0.5 && to.d > 2.3) return R.fwdHeavy;
     return R.heavy;
   }
@@ -368,17 +377,21 @@ export class Fighter {
     this.lungeRate = this.lungeLeft / Math.max(0.05, m.startup + m.active * 0.5 - t0);
     if (m.unblockable) { this.glowTarget = 1; this.rig.glowColor.set(0xff2a1a); g.fx.warn(this); g.audio.play('warn'); }
     else if (m.id === 'chargedpalm') { this.rig.glowColor.set(0xffb020); this.glowTarget = 0.9; }
+    else if (m.grab && !this.isPlayer) { this.rig.glowColor.set(0x5c7cff); this.glowTarget = 0.85; g.audio.play('warn'); }
     else this.glowTarget = 0;
     if (m.finisher) {
       this.state = 'finisher';
       const o = this.opponent;
-      o.setState('finished', 'finished', 0.06, 1.5);
+      if (m.paired) { o.setState('finished', 'grabbed', 0.05, 2); o.grabbedBy = this; }
+      else o.setState('finished', 'finished', 0.06, 1.5);
       o.vel.x = o.vel.z = 0;
+      o.lungeLeft = 0; o.glowTarget = 0; g.fx.trailOff(o);
       this.finTarget = o;
-      g.onFinisherStart(this, o);
+      g.onFinisherStart(this, o, m);
     }
     this.whooshed = false;
     this.vel.x *= 0.3; this.vel.z *= 0.3;
+    if (m.lunge > 1.2) g.fx.dust(this.pos, 5);
   }
 
   updateAttack(dt, inp, to) {
@@ -408,6 +421,10 @@ export class Fighter {
       const h = m.hits[i];
       if (this.hitFlags[i] || this.t < h.t0 || this.t > h.t1) continue;
       if (m.finisher) { this.hitFlags[i] = true; this.resolveFinisherHit(h); continue; }
+      if (m.grab) {
+        if (this.contact(m, to) && this.grabbable(opp)) { this.hitFlags[i] = true; this.startAttack('throw_exec', to); return; }
+        continue;
+      }
       if (this.contact(m, to)) {
         if (opp.invulnerable()) continue;
         this.hitFlags[i] = true;
@@ -498,7 +515,6 @@ export class Fighter {
         this.setState('stagger', 'stagger', 0.04, m.heavy ? 0.62 : 0.5);
         this.exposed = this.stateDur;
       }
-      this.combo = 0;
       g.onParry(d, this, m);
       return;
     }
@@ -509,6 +525,7 @@ export class Fighter {
       d.addStruct(sd);
       if (d.state !== 'dazed') {
         d.setState('blockstun', m.heavy ? 'block_heavy' : 'blockstun', 0.03, m.blockstun);
+        this.seq.length = 0;
         d.springs.kick(S.chestX, -3);
       }
       kb(m.heavy ? 3.2 : 1.8);
@@ -561,6 +578,20 @@ export class Fighter {
       g.onKO(d, this);
       return;
     }
+    // a named combo is a sequence of clean hits with no long gap (pause branches and enders may let the target recover)
+    if (g.time - (this.lastSeqT ?? -9) > 0.9) this.seq.length = 0;
+    this.lastSeqT = g.time;
+    d.seq.length = 0;
+    this.seq.push(m.id);
+    if (this.seq.length > 8) this.seq.shift();
+    for (const c of COMBOS) {
+      const n = c.seq.length;
+      if (this.seq.length >= n && c.seq.every((id, i) => this.seq[this.seq.length - n + i] === id)) {
+        d.addStruct(c.bonus, true);
+        g.onNamedCombo?.(this, d, c);
+        break;
+      }
+    }
     const dazedHit = d.state === 'dazed';
     if (m.knockdown) {
       kb(m.knockback);
@@ -599,21 +630,47 @@ export class Fighter {
     g.onGuardBreak(this);
   }
 
+  // ---------------------------------------------------------------- throws
+  grabbable(o) {
+    if (o.invulnerable()) return false;
+    if (o.state === 'attack') return o.t > o.move.startup + o.move.active; // only in recovery: strikes beat grabs
+    return ['idle', 'block', 'blockstun', 'hitstun', 'stagger', 'parry', 'charge', 'emote'].includes(o.state);
+  }
+
+  breakThrow() {
+    const a = this.grabbedBy, g = this.game;
+    if (!a) return;
+    const to = this.dirTo(a);
+    this.grabbedBy = null;
+    for (const [f, sgn] of [[this, -1], [a, 1]]) {
+      f.setState('blockstun', 'throw_break', 0.04, 0.34);
+      f.vel.x = to.x * 5 * sgn; f.vel.z = to.z * 5 * sgn;
+      f.springs.kick(S.chestX, -6);
+    }
+    a.finTarget = null;
+    g.onThrowBreak(this, a);
+  }
+
   // ---------------------------------------------------------------- finisher
   updateFinisher(dt, to) {
     const m = this.move, g = this.game, o = this.finTarget;
     // hold the victim in front of us
     const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
     const tx = this.pos.x + fx * 1.0, tz = this.pos.z + fz * 1.0;
+    if (!o) return;
+    const hold = m.paired ? 0.82 : 1.0;
+    const tx2 = this.pos.x + fx * hold, tz2 = this.pos.z + fz * hold;
     const k = 1 - Math.exp(-18 * dt);
-    o.pos.x += (tx - o.pos.x) * k; o.pos.z += (tz - o.pos.z) * k;
-    o.facing = this.facing + Math.PI;
+    if (o.state === 'finished') {
+      o.pos.x += (tx2 - o.pos.x) * k; o.pos.z += (tz2 - o.pos.z) * k;
+      o.facing = this.facing + Math.PI;
+    }
     for (let i = 0; i < m.hits.length; i++) {
       const h = m.hits[i];
       if (!this.hitFlags[i] && this.t >= h.t0) { this.hitFlags[i] = true; this.resolveFinisherHit(h); }
     }
     if (this.t >= m.total) {
-      this.state = 'idle'; this.t = 0; this.combo = 0;
+      this.state = 'idle'; this.t = 0;
       this.anim.play(CLIPS.guard, 0.12, { name: 'guard' });
       g.onFinisherEnd(this, o);
     }
@@ -623,7 +680,7 @@ export class Fighter {
     const g = this.game, o = this.finTarget;
     const to = this.dirTo(o);
     let dmg = Math.min(o.hp, h.dmg);
-    if (h.final && (o.hp - dmg <= o.maxHp * 0.35)) dmg = o.hp; // lethal takedown on low health
+    if (h.final && this.move.id === 'finisher' && (o.hp - dmg <= o.maxHp * 0.35)) dmg = o.hp; // lethal takedown on low health
     o.hp = Math.max(0, o.hp - dmg);
     o.rig.flash(0xffffff, 1);
     o.springs.kick(S.headX, -14); o.springs.kick(S.chestX, h.final ? -10 : 8);
@@ -633,9 +690,15 @@ export class Fighter {
     g.onHit(this, o, { ...this.move, heavy: !!h.final, hitstop: h.final ? 0.16 : 0.08, shake: h.final ? 0.9 : 0.35,
       sfx: h.final ? 'heavy' : 'light' }, { dmg, finisher: true, at: tip.clone() });
     if (h.final) {
-      o.vel.x = to.x * 7; o.vel.z = to.z * 7;
+      const sp = h.toss ? 6 : 7;
+      o.vel.x = to.x * sp; o.vel.z = to.z * sp;
+      o.downFront = false;
       if (o.hp <= 0) { o.setState('ko', 'ko', 0.04); g.onKO(o, this); }
-      else { o.struct = 0; o.setState('knockdown', 'knockdown', 0.04, 1.2); }
+      else {
+        if (!h.toss) o.struct = 0;
+        o.setState('knockdown', 'knockdown', 0.04, h.toss ? 1.0 : 1.2);
+      }
+      if (h.toss) { g.fx.dust(o.pos, 10); g.shake(0.6); g.audio.play('thud'); }
     }
   }
 
@@ -737,6 +800,20 @@ export class Fighter {
     }
     if (this.state === 'charge') {
       p[JI.shR] += Math.sin(time * 40) * 0.01 * this.glowTarget;
+    }
+    // overlapping action: the head and arms lag behind fast body turns and vertical moves
+    if (dt > 0) {
+      const yaw = this.facing + p[JI.hips + 1] + p[JI.spine + 1] + p[JI.chest + 1];
+      let dyaw = yaw - (this.prevYaw ?? yaw); dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      this.prevYaw = yaw;
+      const dy = p[1] - (this.prevRootY ?? p[1]); this.prevRootY = p[1];
+      const ov = this.overlap ?? (this.overlap = { y: 0, vy: 0, x: 0, vx: 0 });
+      const wantY = clampAbs(-dyaw / dt * 0.035, 0.5), wantX = clampAbs(dy / dt * 0.25, 0.35);
+      ov.vy += ((wantY - ov.y) * 220 - ov.vy * 18) * dt; ov.y += ov.vy * dt;
+      ov.vx += ((wantX - ov.x) * 160 - ov.vx * 14) * dt; ov.x += ov.vx * dt;
+      p[JI.head + 1] += ov.y * 0.7; p[JI.neck + 1] += ov.y * 0.3;
+      p[JI.elL + 2] += ov.y * 0.25; p[JI.elR + 2] += ov.y * 0.25;
+      p[JI.head] += ov.x * 0.5;
     }
     // additive springs
     p[JI.chest] += sp[S.chestX] * 0.06;

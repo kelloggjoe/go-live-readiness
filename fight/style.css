@@ -54,6 +54,7 @@ kbd { display: inline-block; padding: 1px 6px; border: 1px solid rgba(243, 234, 
 .callout.red { color: var(--red); }
 .callout.blue { color: #8fe3ff; }
 .callout.white { color: #fff; }
+.callout.combo-name { font-size: 26px; font-style: italic; letter-spacing: 0.22em; color: var(--gold); text-shadow: 0 0 22px rgba(255, 190, 60, 0.6), 0 2px 2px #000; }
 @keyframes callout {
   0% { opacity: 0; transform: scale(1.6); filter: blur(4px); }
   10% { opacity: 1; transform: scale(1); filter: none; }
@@ -104,8 +105,13 @@ ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--dim); line-hei
 #end-stats span { color: var(--dim); }
 @media (max-width: 760px) { .diffs { grid-template-columns: 1fr 1fr; } .controls { grid-template-columns: 1fr; } }
 
-#movelist { margin-top: 14px; text-align: left; font-size: 12.5px; }
+#movelist { margin-top: 14px; text-align: left; font-size: 12.5px; max-height: 52vh; overflow-y: auto; padding-right: 6px; }
+#movelist h3 + table { margin-bottom: 10px; }
 #movelist h3 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .7; margin: 0 0 6px; }
 #movelist table { border-collapse: collapse; width: 100%; }
 #movelist td { padding: 3px 6px; border-top: 1px solid rgba(255,255,255,.08); vertical-align: top; }
 #movelist td:first-child { white-space: nowrap; color: #f3c969; font-weight: 600; }
+#pause .panel { width: min(760px, 94vw); max-width: none; }
+#pause .panel button { max-width: 340px; margin-left: auto; margin-right: auto; display: block; width: 100%; }
+#movelist { max-height: 46vh; }
+#movelist td:first-child { width: 38%; }

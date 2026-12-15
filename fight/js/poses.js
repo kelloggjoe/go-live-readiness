@@ -5,6 +5,7 @@
 // The fighter faces +Z; left side is +X. Orthodox stance: left (L) is the lead side.
 import { JI, POSE_LEN } from './rig.js';
 import { extendPoses } from './poses_ext.js';
+import { extendPoses3 } from './poses_ext3.js';
 
 const DEF = {
   root: [0, 0, 0],
@@ -322,6 +323,7 @@ def.victory = P(def.neutral, {
 });
 
 extendPoses(def, P, GUARD);
+extendPoses3(def, P, GUARD);
 
 export const POSES = {};
 for (const k in def) POSES[k] = makePose(def[k]);

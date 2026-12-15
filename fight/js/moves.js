@@ -23,6 +23,7 @@ function strike(id, o) {
     hits: o.hits ?? [{ t0: s, t1: s + a }], shake: o.shake ?? (o.heavy ? 0.45 : 0.22),
     sfx: o.sfx ?? (o.heavy ? 'heavy' : 'light'), react: o.react ?? (o.height === 'mid' ? 'hit_body' : 'hit_high'),
     whoosh: o.whoosh ?? (o.heavy ? 0.8 : 0.45), chargeable: !!o.chargeable, finisher: !!o.finisher,
+    grab: !!o.grab, paired: !!o.paired,
     trail: o.trail ?? 1, downFront: !!o.downFront, air: !!o.air, counterOnly: !!o.counterOnly,
   };
   // default timeline: coil -> snap to impact -> slight overshoot -> settle -> recover to guard
@@ -117,7 +118,7 @@ strike('axe', { name: 'Axe Kick', heavy: true, startup: 0.27, active: 0.08, reco
   range: 1.7, lunge: 0.5, wind: 'axe_w', pose: 'axe', limb: 'ftL', hitstun: 0.6, knockback: 2.5, knockdown: true,
   downFront: true, hitstop: 0.13, shake: 0.7, trail: 2 });
 strike('fknee', { name: 'Flying Knee', heavy: true, air: true, startup: 0.25, active: 0.09, recovery: 0.32, dmg: 12, struct: 26,
-  range: 1.6, lunge: 2.4, track: 7, wind: 'fknee_w', pose: 'fknee', limb: 'knR', height: 'mid', hitstun: 0.5,
+  range: 1.6, lunge: 2.4, track: 7, wind: 'fknee_w', pose: 'fknee', limb: 'knR', height: 'mid', hitstun: 0.5, recover: 'land',
   knockback: 5, react: 'stagger_back', hitstop: 0.11 });
 strike('upper', { name: 'Uppercut', light: true, startup: 0.1, active: 0.07, recovery: 0.24, dmg: 9, struct: 14,
   range: 1.35, lunge: 0.55, wind: 'upper_w', pose: 'upper', limb: 'haR', hitstun: 0.48, react: 'stagger_back' });
@@ -147,12 +148,47 @@ strike('e_slam', { name: 'Double Hammer', heavy: true, unblockable: true, startu
   dmg: 18, struct: 30, range: 1.7, arc: 0.9, lunge: 1.0, track: 5, wind: 'slam_w', pose: 'slam', limb: 'haL',
   hitstun: 0.6, knockback: 2.5, knockdown: true, downFront: true, hitstop: 0.14, shake: 0.8, trail: 2 });
 
+// ---------------- Iteration 3: throws, spinning enders, wide kicks ----------------
+// Grab: a short-range reach. If it connects with a fighter who is not attacking or dodging,
+// it turns into the paired 'throw_exec' (see fighter.js). Beats blocking; loses to strikes.
+strike('grab', { name: 'Grab', grab: true, startup: 0.13, active: 0.08, recovery: 0.36, dmg: 0, struct: 0,
+  range: 1.35, arc: 0.8, lunge: 0.8, wind: 'guard', pose: 'grab_reach', limb: 'haL', trail: 0, whoosh: 0.3, overshoot: 0.02 });
+strike('e_grab', { name: 'Grab', grab: true, startup: 0.3, active: 0.09, recovery: 0.45, dmg: 0, struct: 0,
+  range: 1.4, arc: 0.8, lunge: 1.1, track: 6, wind: 'guard', pose: 'grab_reach', limb: 'haL', trail: 0, whoosh: 0.3, overshoot: 0.02 });
+strike('throw_exec', { name: 'Hip Throw', paired: true, finisher: true, startup: 0.5, active: 0.05, recovery: 0.45, dmg: 0, struct: 0,
+  range: 2, arc: 3.2, lunge: 0, limb: 'haR', hitstop: 0.12,
+  hits: [{ t0: 0.6, t1: 0.65, dmg: 14, limb: 'haR', final: true, toss: true }],
+  keys: [[0, 'grab_hold'], [0.34, 'grab_hold', 'lin'], [0.5, 'throw_turn', 'inOut'], [0.62, 'throw_toss', 'snap'],
+    [0.8, 'throw_toss', 'lin'], [1.1, 'guard', 'inOut']], fadeIn: 0.05 });
+M.throw_exec.total = 1.1;
+strike('spinheel', { name: 'Spinning Heel Kick', heavy: true, startup: 0.27, active: 0.09, recovery: 0.4, dmg: 16, struct: 34,
+  range: 1.95, arc: 1.3, lunge: 0.7, limb: 'ftR', hitstun: 0.6, knockback: 4.5, knockdown: true, hitstop: 0.14, shake: 0.75,
+  react: 'hit_spin', trail: 2,
+  keys: [[0, 'spinheel_w'], [0.1, 'spinheel_w', 'outCubic'], [0.2, 'spinheel_mid', 'in'], [0.27, 'spinheel', 'snap'],
+    [0.38, 'spinheel', 'lin'], [0.56, 'guard_spin', 'inOut'], [0.76, 'guard', 'inOut']], fadeIn: 0.06 });
+strike('crescent', { name: 'Crescent Kick', heavy: true, startup: 0.2, active: 0.1, recovery: 0.32, dmg: 11, struct: 22,
+  range: 1.85, arc: 1.7, lunge: 0.5, wind: 'crescent_w', pose: 'crescent', limb: 'ftL', hitstun: 0.5, knockback: 3,
+  react: 'hit_right', hitstop: 0.1, overshoot: 0.1 });
+strike('p_lowkick', { name: 'Low Kick', light: true, startup: 0.12, active: 0.07, recovery: 0.24, dmg: 6, struct: 8,
+  range: 1.7, arc: 1.1, lunge: 0.3, wind: 'lowkick_w', pose: 'lowkick', limb: 'ftR', height: 'low', hitstun: 0.4, react: 'hit_low' });
+
+strike('e_backfist', { name: 'Spinning Backfist', heavy: true, startup: 0.32, active: 0.08, recovery: 0.36, dmg: 12, struct: 24,
+  range: 1.8, arc: 1.1, lunge: 0.7, limb: 'haL', hitstun: 0.5, knockback: 3.5, react: 'hit_spin', hitstop: 0.1,
+  keys: [[0, 'spin_w'], [0.16, 'spin_w', 'outCubic'], [0.26, 'spin_mid', 'in'], [0.32, 'spin', 'snap'], [0.44, 'spin', 'lin'],
+    [0.62, 'guard_spin', 'inOut'], [0.76, 'guard', 'inOut']], fadeIn: 0.08 });
+strike('e_spinheel', { name: 'Spinning Heel Kick', heavy: true, startup: 0.38, active: 0.09, recovery: 0.46, dmg: 15, struct: 28,
+  range: 1.95, arc: 1.2, lunge: 0.7, limb: 'ftR', hitstun: 0.6, knockback: 4.5, knockdown: true, hitstop: 0.13, shake: 0.7,
+  react: 'hit_spin', trail: 2,
+  keys: [[0, 'spinheel_w'], [0.16, 'spinheel_w', 'outCubic'], [0.3, 'spinheel_mid', 'in'], [0.38, 'spinheel', 'snap'],
+    [0.5, 'spinheel', 'lin'], [0.7, 'guard_spin', 'inOut'], [0.93, 'guard', 'inOut']], fadeIn: 0.08 });
+
 export const MOVES = M;
 
 // Player combo tree. Each node is the move just performed (or 'root').
 // light/heavy: next move; pause: next move if the light comes after a deliberate beat.
 export const TREE = {
-  root: { light: 'jab', heavy: 'palm', fwdLight: 'lunge', fwdHeavy: 'fknee', backHeavy: 'sweep' },
+  root: { light: 'jab', heavy: 'palm', fwdLight: 'lunge', fwdHeavy: 'fknee', backHeavy: 'sweep', backLight: 'p_lowkick',
+    sideHeavy: 'crescent', blockLight: 'grab' },
   jab: { light: 'cross', heavy: 'frontkick', pause: 'elbow' },
   cross: { light: 'hook', heavy: 'backfist', pause: 'elbow' },
   hook: { light: 'roundhouse', heavy: 'doublepalm', pause: 'knee' },
@@ -164,7 +200,27 @@ export const TREE = {
   riposte: { light: 'upper', heavy: 'doublepalm' },
   lunge: { light: 'cross', heavy: 'backfist' },
   fknee: { light: 'elbow', heavy: 'axe' },
+  roundhouse: { heavy: 'spinheel' },
+  backfist: { light: 'hook', heavy: 'spinheel' },
+  frontkick: { light: 'lunge', heavy: 'crescent' },
+  p_lowkick: { light: 'cross', heavy: 'spinheel' },
+  crescent: { light: 'cross', heavy: 'backfist' },
 };
+
+// Named combos: landing these sequences (clean hits, in order) earns a callout and bonus posture damage.
+export const COMBOS = [
+  { name: 'Whirlwind', seq: ['jab', 'cross', 'hook', 'roundhouse', 'spinheel'], bonus: 20 },
+  { name: 'Four Winds', seq: ['jab', 'cross', 'hook', 'roundhouse'], bonus: 10 },
+  { name: 'Tiger Rush', seq: ['jab', 'cross', 'hook', 'doublepalm'], bonus: 12 },
+  { name: 'Dragon Fang', seq: ['elbow', 'knee', 'axe'], bonus: 14 },
+  { name: 'Rising Storm', seq: ['elbow', 'knee', 'upper', 'hook'], bonus: 14 },
+  { name: 'Crane Step', seq: ['lunge', 'cross', 'backfist'], bonus: 10 },
+  { name: 'Mountain Breaker', seq: ['fknee', 'elbow', 'axe'], bonus: 16 },
+  { name: 'Turning Tide', seq: ['riposte', 'upper', 'doublepalm'], bonus: 14 },
+  { name: 'Shadow Step', seq: ['dash_elbow', 'knee', 'axe'], bonus: 14 },
+  { name: 'Low Tide', seq: ['p_lowkick', 'cross', 'hook', 'roundhouse'], bonus: 12 },
+  { name: 'Moon Arc', seq: ['frontkick', 'crescent'], bonus: 8 },
+];
 export const DODGE_COUNTER = { dodge_back: 'upper', dodge_left: 'bhook', dodge_right: 'bhook', slip: 'dash_elbow' };
 
 // Non-attack clips
@@ -200,6 +256,13 @@ export const CLIPS = {
   parry_in: clip([[0, 'parry_in'], [0.1, 'parry_in', 'lin'], [0.3, 'guard', 'inOut']]),
   knockdown_front: clip([[0, 'crumple'], [0.32, 'down_front', 'in'], [0.4, 'down_front', 'lin']]),
   getup_front: clip([[0, 'down_front'], [0.2, 'getup_front', 'inOut'], [0.38, 'getup_kneel', 'inOut'], [0.58, 'guard', 'inOut']]),
+  grabbed: clip([[0, 'grabbed'], [0.48, 'grabbed', 'lin'], [0.6, 'thrown', 'inOut'], [0.7, 'thrown', 'lin']]),
+  throw_break: clip([[0, 'block_heavy'], [0.1, 'block_heavy', 'snap'], [0.4, 'guard', 'inOut']]),
+  guard_hurt: clip([[0, 'hurt_idle']]),
+  victory3: clip([[0, 'guard'], [0.45, 'neutral', 'inOut'], [0.95, 'victory3', 'inOut'], [2.0, 'victory3']]),
+  taunt2: clip([[0, 'guard'], [0.3, 'knuckle_a', 'inOut'], [0.5, 'knuckle_b', 'snap'], [0.75, 'knuckle_a', 'inOut'],
+    [0.9, 'knuckle_b', 'snap'], [1.35, 'guard', 'inOut']]),
+  fidget_low: clip([[0, 'guard'], [0.4, 'guard_low', 'inOut'], [1.4, 'guard_low', 'lin'], [1.8, 'guard', 'inOut']]),
   ko_crumple: clip([[0, 'dazed'], [0.25, 'crumple', 'inOut'], [0.6, 'down_front', 'in'], [0.7, 'down_front', 'lin']]),
   // flavour
   intro: clip([[0, 'neutral'], [0.35, 'salute', 'inOut'], [0.7, 'bow', 'inOut'], [1.05, 'bow', 'lin'],
@@ -211,4 +274,4 @@ export const CLIPS = {
   taunt: clip([[0, 'guard'], [0.3, 'beckon_a', 'inOut'], [0.5, 'beckon_b', 'inOut'], [0.7, 'beckon_a', 'inOut'],
     [0.9, 'beckon_b', 'inOut'], [1.1, 'beckon_a', 'inOut'], [1.55, 'guard', 'inOut']]),
 };
-export const FIDGETS = ['fidget_shift', 'fidget_reset', 'fidget_roll', 'fidget_neck'];
+export const FIDGETS = ['fidget_shift', 'fidget_reset', 'fidget_roll', 'fidget_neck', 'fidget_low'];

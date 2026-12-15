@@ -39,6 +39,8 @@ class Game {
     this.hitstopT = 0;
     this.trauma = 0;
     this.fovKick = 0;
+    this.camPunch = 0;
+    this.camRoll = 0;
     this.mode = 'title';
     this.cam = { yaw: 0, pivot: new THREE.Vector3(), look: new THREE.Vector3(), dist: 5, cine: null };
     this.stats = {};
@@ -240,6 +242,8 @@ class Game {
     def.vis.shake = 0.025;
     this.shake(m.shake * (att.isPlayer ? 0.8 : 1.1));
     if (m.heavy) this.fovKick = Math.max(this.fovKick, att.isPlayer ? 3 : 2);
+    if (m.heavy || info.counter) this.camPunch = Math.max(this.camPunch, info.counter ? 0.55 : 0.35);
+    if (info.counter || m.knockdown) this.camRoll = (Math.random() < 0.5 ? -1 : 1) * (m.knockdown ? 0.035 : 0.025);
     this.audio.play(m.sfx);
     if (info.counter) { this.audio.play('light'); this.callout('COUNTER', att.isPlayer ? 'gold small' : 'red small'); }
     if (att.isPlayer) {
@@ -306,12 +310,38 @@ class Game {
     else { this.stats.breaks++; this.callout('STRUCTURE BROKEN', 'white'); this.subcallout('HEAVY — TAKEDOWN'); }
   }
 
-  onFinisherStart(att, def) {
+  onFinisherStart(att, def, m) {
+    if (m?.paired) {
+      this.cam.cine = { kind: 'throw', t: 0, who: att, side: att.isPlayer ? 1 : -1 };
+      this.slowmo(0.8, 0.5);
+      this.audio.play('block');
+      if (att.isPlayer) this.subcallout('THROW');
+      else this.subcallout('GRABBED — PRESS LIGHT TO BREAK');
+      return;
+    }
     this.cam.cine = { kind: 'finisher', t: 0, who: att, side: Math.random() < 0.5 ? 1 : -1 };
     this.slowmo(0.7, 1.2);
     if (att.isPlayer) this.stats.takedowns++;
   }
-  onFinisherEnd() { if (this.cam.cine?.kind === 'finisher') this.cam.cine = null; }
+  onFinisherEnd() { if (this.cam.cine?.kind === 'finisher' || this.cam.cine?.kind === 'throw') this.cam.cine = null; }
+
+  onThrowBreak(victim, att) {
+    if (this.cam.cine?.kind === 'throw') this.cam.cine = null;
+    this.hitstop(0.08);
+    this.shake(0.25);
+    this.audio.play('parry');
+    const at = victim.rig.joints.chest.getWorldPosition(new THREE.Vector3()).lerp(att.rig.joints.chest.getWorldPosition(new THREE.Vector3()), 0.5);
+    this.fx.burst(at, 0xffffff, 1.1, this.camera);
+    this.callout('BREAK', victim.isPlayer ? 'blue' : 'red small');
+  }
+
+  onNamedCombo(att, def, c) {
+    if (!att.isPlayer) return;
+    this.callout(c.name.toUpperCase(), 'gold combo-name');
+    this.audio.play('perfect');
+    this.stats.named = (this.stats.named ?? 0) + 1;
+    att.rig.flash(0xffd040, 0.5);
+  }
 
   onKO(loser, winner) {
     this.koT = 0;
@@ -394,7 +424,7 @@ class Game {
     if (this.mode === 'ko') {
       this.koT += rdt;
       if (this.koT > 1.4 && this.winner.state !== 'victory' && this.winner.state === 'idle') {
-        this.winner.setState('victory', Math.random() < 0.5 ? 'victory' : 'victory2', 0.3);
+        this.winner.setState('victory', ['victory', 'victory2', 'victory3'][Math.floor(Math.random() * 3)], 0.3);
       }
       if (this.koT > 2.8) this.showEnd();
     }
@@ -470,7 +500,7 @@ class Game {
     const want = Math.atan2(dirv.x, dirv.z) + 0.52;
     const k = (r) => (snap ? 1 : 1 - Math.exp(-r * dt));
     let dy = want - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    c.yaw += dy * k(2.6);
+    c.yaw += dy * k(2.6 + Math.min(4, Math.abs(dy) * 5)); // catch up faster when far off, so a sidestep never leaves the opponent occluded
     c.pivot.lerp(P.clone().lerp(E, 0.42), k(7));
     const dist = 4.3 + d * 0.62;
     c.dist += (dist - c.dist) * k(2.5);
@@ -484,6 +514,18 @@ class Game {
       c.cine.t += dt;
       const who = c.cine.who;
       if (c.cine.kind === 'finisher' && c.cine.t > 2.2) c.cine = null;
+      else if (c.cine.kind === 'throw' && c.cine.t > 1.4) c.cine = null;
+      else if (c.cine.kind === 'throw') {
+        const o = who.opponent;
+        const mid = new THREE.Vector3((who.pos.x + o.pos.x) / 2, 0, (who.pos.z + o.pos.z) / 2);
+        const ax = new THREE.Vector3(o.pos.x - who.pos.x, 0, o.pos.z - who.pos.z).normalize();
+        const side = new THREE.Vector3(ax.z, 0, -ax.x).multiplyScalar(c.cine.side);
+        const a = Math.min(1, c.cine.t * 0.9);
+        pos.copy(mid).addScaledVector(side, 4.2 - a * 0.6).addScaledVector(ax, -1.6 + a * 0.8);
+        pos.y = 1.25 + a * 0.25;
+        lookW.copy(mid); lookW.y = 0.95;
+        fov = 46;
+      }
       else if (c.cine.kind === 'finisher') {
         const o = who.opponent;
         const mid = new THREE.Vector3((who.pos.x + o.pos.x) / 2, 0, (who.pos.z + o.pos.z) / 2);
@@ -503,11 +545,26 @@ class Game {
       }
     }
 
+    // impact punch-in: briefly pull the camera toward what it is looking at
+    if (this.camPunch > 0.001) pos.lerp(lookW, this.camPunch * 0.12);
+    this.camPunch *= Math.exp(-dt * 7);
     // smooth the actual camera (cinematics blend in/out softly)
     const ck = c.cine ? k(4) : k(10);
     if (snap) { this.camera.position.copy(pos); c.look.copy(lookW); }
-    else { this.camera.position.lerp(pos, ck); c.look.lerp(lookW, ck); }
+    else {
+      // swing around the look target in an arc (angle, radius, height) so moves into and out of
+      // cinematic angles orbit the fighters instead of cutting through them
+      c.look.lerp(lookW, ck);
+      const cur = this.camera.position;
+      const ca = Math.atan2(cur.x - c.look.x, cur.z - c.look.z), cr = Math.hypot(cur.x - c.look.x, cur.z - c.look.z);
+      const wa = Math.atan2(pos.x - c.look.x, pos.z - c.look.z), wr = Math.hypot(pos.x - c.look.x, pos.z - c.look.z);
+      let da = wa - ca; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const na = ca + da * ck, nr = Math.max(1.6, cr + (wr - cr) * ck);
+      cur.set(c.look.x + Math.sin(na) * nr, cur.y + (pos.y - cur.y) * ck, c.look.z + Math.cos(na) * nr);
+    }
     this.camera.lookAt(c.look);
+    this.camera.rotation.z += this.camRoll;
+    this.camRoll *= Math.exp(-dt * 4);
     // shake
     const tr = this.trauma * this.trauma;
     if (tr > 0) {
@@ -552,7 +609,7 @@ class Game {
     if (this.debug) {
       const f = (x) => `${x.state}${x.move && x.state === 'attack' ? ':' + x.move.id : ''} t=${x.t.toFixed(2)} hp=${x.hp.toFixed(0)} st=${x.struct.toFixed(0)}`;
       $('debug').textContent = `fps ${this.fpsAvg.toFixed(0)}  scale ${this.timeScale.toFixed(2)}  hitstop ${Math.max(0, this.hitstopT).toFixed(3)}\n` +
-        `P ${f(p)}  combo#${p.combo}\nE ${f(e)}\ndist ${p.dirTo(e).d.toFixed(2)}  device ${this.input.lastDevice}`;
+        `P ${f(p)}  node ${p.node} seq ${p.seq.join('>')}\nE ${f(e)}\ndist ${p.dirTo(e).d.toFixed(2)}  device ${this.input.lastDevice}`;
     }
   }
 
