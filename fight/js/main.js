@@ -6,6 +6,9 @@ import { Audio } from './audio.js';
 import { Input, EMPTY_INPUT } from './input.js';
 
 const ARENA_R = 7.4;
+const CAM_R = 7.85; // camera must stay inside the screen walls (at ~8.37)
+// distance from p along unit vector v (xz) to the circle of radius R
+const rayRoom = (p, v, R) => { const b = p.x * v.x + p.z * v.z, c = p.x * p.x + p.z * p.z - R * R; return Math.max(0, -b + Math.sqrt(Math.max(0, b * b - c))); };
 const STEP = 1 / 120;
 const $ = (id) => document.getElementById(id);
 
@@ -497,18 +500,35 @@ class Game {
     const dirv = P.clone().sub(E); const d = Math.max(0.5, dirv.length()); dirv.divideScalar(d);
     // orbit the fight's midpoint from behind the player, offset so the line between fighters
     // runs diagonally across the screen: player near-left, opponent far-right, never occluded
-    const want = Math.atan2(dirv.x, dirv.z) + 0.52;
+    let want = Math.atan2(dirv.x, dirv.z) + 0.52;
     const k = (r) => (snap ? 1 : 1 - Math.exp(-r * dt));
+    // near the wall, swing the camera toward the arena's centre so it never ends up behind the
+    // screens; the closer to the wall the fight is, the further it swings
+    const dist = 4.3 + d * 0.62;
+    {
+      const pv = c.pivot, wv = { x: Math.sin(want), z: Math.cos(want) };
+      const short = Math.min(1, Math.max(0, (dist - rayRoom(pv, wv, CAM_R)) / dist));
+      if (short > 0) {
+        // swing toward whichever side-on view has more room (never past side-on, so the
+        // opponent can't end up between camera and player)
+        const base = want - 0.52, room = (a) => rayRoom(pv, { x: Math.sin(a), z: Math.cos(a) }, CAM_R);
+        const sideA = room(base + 1.45) >= room(base - 1.45) ? base + 1.45 : base - 1.45;
+        let dc = sideA - want; dc = Math.atan2(Math.sin(dc), Math.cos(dc));
+        want += dc * Math.min(1, short * 1.6);
+      }
+    }
     let dy = want - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     c.yaw += dy * k(2.6 + Math.min(4, Math.abs(dy) * 5)); // catch up faster when far off, so a sidestep never leaves the opponent occluded
     c.pivot.lerp(P.clone().lerp(E, 0.42), k(7));
-    const dist = 4.3 + d * 0.62;
     c.dist += (dist - c.dist) * k(2.5);
     const yawv = new THREE.Vector3(Math.sin(c.yaw), 0, Math.cos(c.yaw));
-    const pos = c.pivot.clone().addScaledVector(yawv, c.dist);
-    pos.y = 2.05 + d * 0.14;
+    // pull in to stay inside the walls, rising and widening a little to keep both fighters framed
+    const room = Math.max(2.2, rayRoom(c.pivot, yawv, CAM_R) - 0.1);
+    const pull = Math.max(0, c.dist - room);
+    const pos = c.pivot.clone().addScaledVector(yawv, c.dist - pull);
+    pos.y = 2.05 + d * 0.14 + pull * 0.3;
     const lookW = c.pivot.clone(); lookW.y = 0.95;
-    let fov = 50;
+    let fov = 50 + Math.min(10, pull * 3);
 
     if (c.cine) {
       c.cine.t += dt;
@@ -562,6 +582,8 @@ class Game {
       const na = ca + da * ck, nr = Math.max(1.6, cr + (wr - cr) * ck);
       cur.set(c.look.x + Math.sin(na) * nr, cur.y + (pos.y - cur.y) * ck, c.look.z + Math.cos(na) * nr);
     }
+    // hard limit for every camera mode (cinematics included): never behind the walls
+    { const cp = this.camera.position, r = Math.hypot(cp.x, cp.z); if (r > CAM_R) { cp.x *= CAM_R / r; cp.z *= CAM_R / r; } }
     this.camera.lookAt(c.look);
     this.camera.rotation.z += this.camRoll;
     this.camRoll *= Math.exp(-dt * 4);
