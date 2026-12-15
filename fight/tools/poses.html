@@ -1,0 +1,41 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pose gallery</title>
+<style>body{margin:0;background:#111;color:#ccc;font:12px sans-serif}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.min.js"}}</script></head><body>
+<script type="module">
+import * as THREE from '../vendor/three.module.min.js';
+import { Rig } from '../js/rig.js';
+import { POSES, POSE_NAMES } from '../js/poses.js';
+const q = new URLSearchParams(location.search);
+const names = q.get('only') ? q.get('only').split(',') : POSE_NAMES;
+const yaw = parseFloat(q.get('yaw') ?? '0.9');
+const cols = 6, cw = 260, ch = 300;
+const rows = Math.ceil(names.length / cols);
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(cols * cw, rows * ch); r.setScissorTest(true);
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x222428);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.2));
+const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 5, 4); scene.add(d);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial({ color: 0x444444 }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const grid = new THREE.GridHelper(4, 8, 0x888888, 0x555555); scene.add(grid);
+const rig = new Rig({ body: 0xe8e2d6, accent: 0x1fa39a, trim: 0x2b2f36 });
+scene.add(rig.root);
+const target = new THREE.Mesh(new THREE.SphereGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0xff3333 }));
+target.position.set(0, 1.5, 1.2); scene.add(target);
+const cam = new THREE.PerspectiveCamera(35, cw / ch, 0.1, 50);
+const labels = [];
+names.forEach((n, i) => {
+  const p = POSES[n]; rig.apply(p);
+  const low = rig.lowestFootY();
+  if (!['down','ko','fall','getup_sit'].includes(n)) rig.joints.hips.position.y -= (low - 0.035);
+  rig.root.updateMatrixWorld(true);
+  const x = (i % cols) * cw, y = (rows - 1 - Math.floor(i / cols)) * ch;
+  cam.position.set(Math.sin(yaw) * 4.2, 1.5, Math.cos(yaw) * 4.2); cam.lookAt(0, 0.9, 0.2);
+  r.setViewport(x, y, cw, ch); r.setScissor(x, y, cw, ch); r.render(scene, cam);
+  const l = document.createElement('div'); l.textContent = n;
+  l.style.cssText = `position:absolute;left:${x + 6}px;top:${(Math.floor(i / cols)) * ch + 4}px;color:#fff;font-weight:bold`;
+  document.body.appendChild(l);
+});
+window.done = true;
+</script></body></html>
