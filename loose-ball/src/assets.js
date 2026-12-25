@@ -22,6 +22,7 @@ export const ASSETS = {
   ball: {},                // equirectangular (2:1), like a globe
   jersey: {}, shorts: {}, socks: {}, boots: {}, skin: {}, hair: {},
   keeperJersey: {}, gloves: {},
+  refJersey: {}, hat: {}
 };
 
 export const DETAIL = {

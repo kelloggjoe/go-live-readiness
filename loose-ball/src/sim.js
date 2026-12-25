@@ -13,6 +13,22 @@ export const REACH = 1.05;
 const KEEPER_REACH = 1.2;
 const WAKE = 0.8; // defenders stand still for this long after the whistle
 
+// What a referee can do to you. stadium.js and main.js read the colours and names.
+export const SPELLS = {
+  reverse: { name: 'Wrong way', hint: 'Steering is reversed', color: '#c65bff', secs: 3 },
+  heavy: { name: 'Lead ball', hint: 'Slow, no burst, no hop', color: '#ff9326', secs: 2.6 },
+  ice: { name: 'Ice ball', hint: 'Hardly any grip', color: '#45dcff', secs: 3.4 },
+};
+export const REF_RANGE = 7;
+const REF_CAST = 1.1; // seconds to get out of range once a cast starts
+
+// Holes are wobbly ellipses. Below 1 is inside. The shader in stadium.js uses
+// the same formula, so what you see is exactly what you can fall down.
+export function holeAt(h, x, z, pad = 0) {
+  const u = (x - h.x) / (h.rx + pad), v = (z - h.z) / (h.rz + pad), a = Math.atan2(v, u), s = h.x * 1.7 + h.z;
+  return Math.hypot(u, v) / (1 + 0.1 * Math.sin(3 * a + s) + 0.06 * Math.sin(7 * a + 2 * s));
+}
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -30,6 +46,13 @@ export class Sim {
     this.nutmegs = 0;
     this.events = [];
     this.ball = { x: level.ball.x, y: BALL.r, z: level.ball.z, vx: 0, vy: 0, vz: 0, grounded: true };
+    // open runs 0 to 1. Holes with an 'opens' time crack first, then give way.
+    this.holes = (level.holes ?? []).map((h) => ({ ...h, open: h.opens ? 0 : 1, warn: 0 }));
+    this.spot = { x: level.ball.x, z: level.ball.z }; // where to come back after a fall
+    this.falling = false;
+    this.spell = null;
+    this.tilting = level.tilt ?? null; // { power, period }
+    this.slope = { x: 0, z: 0 }; this.slopeTo = { x: 0, z: 0 }; this.slopeNext = 2; this.slopeLast = -1;
     this.press = level.press ?? 2;
     this.defenders = level.defenders.map((d) => ({
       ...d, vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
@@ -47,11 +70,64 @@ export class Sim {
     this.phaseTime += dt;
     if (this.phase === 'play' || this.phase === 'kicked') this.time += dt;
     this.safe = Math.max(0, this.safe - dt);
+    this.moveGround(dt);
     this.moveBall(dt, input);
     this.pickPressers();
     for (const d of this.defenders) this.moveDefender(d, dt);
     this.separate();
+    if (this.holes.length) for (const d of this.defenders) this.footing(d, dt);
     if (this.phase === 'play' || (this.phase === 'kicked' && this.phaseTime > 0.4)) for (const d of this.defenders) this.collide(d);
+  }
+
+  inHole(x, z, pad = 0) {
+    for (const h of this.holes) if (h.open > 0 && Math.abs(x - h.x) < h.rx * 1.2 + pad && Math.abs(z - h.z) < h.rz * 1.2 + pad && holeAt(h, x, z, pad) < h.open) return true;
+    return false;
+  }
+
+  moveGround(dt) {
+    for (const h of this.holes) if (h.opens && h.open < 1) {
+      if (!h.warn && this.time > h.opens - 1.8) this.emit('crack');
+      h.warn = clamp((this.time - h.opens + 1.8) / 0.4, 0, 1);
+      if (!h.open && this.time > h.opens) this.emit('collapse', { x: h.x, z: h.z });
+      if (this.time > h.opens) h.open = Math.min(1, h.open + dt / 0.7);
+    }
+    if (this.tilting) {
+      if (this.time > this.slopeNext) {
+        let i; do i = Math.floor(this.random() * 4); while (i === this.slopeLast);
+        this.slopeLast = i; this.slopeNext = this.time + this.tilting.period;
+        const [x, z, name] = [[-1, 0, 'left'], [1, 0, 'right'], [0, 1, 'back'], [0, -1, 'forward']][i];
+        this.slopeTo = { x: x * this.tilting.power, z: z * this.tilting.power }; this.emit('tilt', { name });
+      }
+      const k = 1 - Math.exp(-2.2 * dt);
+      this.slope.x += (this.slopeTo.x - this.slope.x) * k; this.slope.z += (this.slopeTo.z - this.slope.z) * k;
+    }
+    if (this.spell && (this.spell.t -= dt) <= 0) this.spell = null;
+  }
+
+  // Nobody walks into a hole. A slide tackle can carry them over the edge, and
+  // so can the ground opening up beneath them.
+  footing(d, dt) {
+    if (d.state === 'fallen') { d.vy -= BALL.gravity * dt; d.y += d.vy * dt; d.x += d.vx * dt; d.z += d.vz * dt; return; }
+    if (!this.inHole(d.x, d.z, 0.15)) return;
+    if ((d.state === 'slide' && this.inHole(d.x, d.z)) || this.inHole(d.px, d.pz)) {
+      d.state = 'fallen'; d.t = 0; d.y = 0; d.vy = 0; d.vx *= 0.4; d.vz *= 0.4; d.pressing = d.under = false; this.emit('dropped'); return;
+    }
+    if (d.state === 'slide') return;
+    if (!this.inHole(d.x, d.pz, 0.15)) d.z = d.pz;
+    else if (!this.inHole(d.px, d.z, 0.15)) d.x = d.px;
+    else { d.x = d.px; d.z = d.pz; }
+  }
+
+  // Turns a wanted velocity aside if it leads into a hole, or stops at the edge.
+  avoid(d, x, z) {
+    const s = Math.hypot(x, z); if (s < 0.2) return [x, z];
+    const clear = (a, b) => !this.inHole(d.x + (a / s) * 0.9, d.z + (b / s) * 0.9, 0.35) && !this.inHole(d.x + (a / s) * 2, d.z + (b / s) * 2, 0.35);
+    if (clear(x, z)) { d.turn = 0; return [x, z]; }
+    for (const a of [0.5, 1, 1.5, 2]) for (const side of d.turn ? [d.turn, -d.turn] : [1, -1]) {
+      const c = Math.cos(a * side), n = Math.sin(a * side), p = x * c - z * n, q = x * n + z * c;
+      if (clear(p, q)) { d.turn = side; return [p, q]; }
+    }
+    return [0, 0];
   }
 
   // Chasers always go for the ball. Of the rest, only the nearest few do, and
@@ -60,6 +136,7 @@ export class Sim {
     const b = this.ball, near = [];
     for (const d of this.defenders) {
       d.pressing = d.role === 'chase';
+      if (d.state === 'fallen') { d.pressing = false; continue; }
       if (d.role !== 'hold') continue;
       d.gap = Math.hypot(b.x - d.x, b.z - d.z);
       if (d.gap < PRESS_RANGE) near.push(d);
@@ -72,6 +149,7 @@ export class Sim {
     const all = this.defenders, min = BODY * 2 + 0.1;
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const p = all[i], q = all[j], x = q.x - p.x, z = q.z - p.z;
+      if (p.state === 'fallen' || q.state === 'fallen') continue;
       if (Math.abs(x) >= min || Math.abs(z) >= min) continue;
       const l = Math.hypot(x, z) || 1e-6, push = (min - l) / 2;
       if (push <= 0) continue;
@@ -82,6 +160,7 @@ export class Sim {
   // The ball bounces off bodies. The one way through is a nutmeg: along the
   // ground, straight between the feet, while the player is standing.
   collide(d) {
+    if (d.state === 'fallen') return;
     const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = Math.hypot(x, z) || 1e-6;
     if (this.phase === 'play' && d.under) {
       if (l < 0.95 && b.y < 0.6) return;
@@ -100,7 +179,9 @@ export class Sim {
   }
 
   moveBall(dt, input) {
-    const b = this.ball, playing = this.phase === 'play';
+    const b = this.ball, playing = this.phase === 'play' && !this.falling, curse = playing && this.spell?.kind, slope = this.slope;
+    if (curse === 'reverse') input = { ...input, x: -input.x, z: -input.z };
+    if (curse === 'heavy') input = { ...input, boost: false, hop: false };
     const push = playing ? Math.min(1, Math.hypot(input.x, input.z)) : 0;
 
     // An emptied tank has to recover a little before it can be used again.
@@ -110,22 +191,31 @@ export class Sim {
     this.boost = clamp(this.boost + (this.bursting ? -BURST.drain : BURST.refill) * dt, 0, 1);
 
     if (push > 0.05) {
-      const top = (this.bursting ? BALL.burst : BALL.roll) * push, len = Math.hypot(input.x, input.z);
-      const dx = (input.x / len) * top - b.vx, dz = (input.z / len) * top - b.vz;
-      const gap = Math.hypot(dx, dz), grip = (b.grounded ? (this.bursting ? 30 : 19) : 6) * dt;
+      const top = (this.bursting ? BALL.burst : BALL.roll) * push * (curse === 'heavy' ? 0.6 : 1), len = Math.hypot(input.x, input.z);
+      const dx = (input.x / len) * top + slope.x * 0.62 - b.vx, dz = (input.z / len) * top + slope.z * 0.62 - b.vz;
+      const gap = Math.hypot(dx, dz), grip = (b.grounded ? (this.bursting ? 30 : 19) * (curse === 'ice' ? 0.2 : 1) : 6) * dt;
       const k = gap > grip ? grip / gap : 1;
       b.vx += dx * k; b.vz += dz * k;
     } else if (b.grounded) {
-      const s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (this.phase === 'goal' ? 12 : 3.5) * dt) / s : 0;
+      const s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (this.phase === 'goal' ? 12 : curse === 'ice' ? 0.5 : this.tilting ? 1.2 : 3.5) * dt) / s : 0;
       b.vx *= k; b.vz *= k;
+      if (playing) { b.vx += slope.x * dt; b.vz += slope.z * dt; }
     }
 
     if (playing && input.hop && b.grounded) { b.vy = BALL.hop; b.grounded = false; this.emit('hop'); }
 
-    const pz = b.z;
+    const px = b.x, pz = b.z;
     b.vy -= BALL.gravity * dt;
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-    if (b.y <= BALL.r) {
+    if (this.falling || (b.y <= BALL.r && this.holes.length && this.inHole(b.x, b.z))) {
+      b.grounded = false;
+      if (!this.falling && b.y < BALL.r - 0.13) { this.falling = true; this.emit('fall'); }
+      if (this.falling) {
+        if (!this.inHole(b.x, b.z)) { b.x = px; b.z = pz; b.vx *= -0.3; b.vz *= -0.3; }
+        if (b.y < -7) this.climbOut();
+        return;
+      }
+    } else if (b.y <= BALL.r) {
       b.y = BALL.r;
       if (b.vy < -2.2) { this.emit('bounce', { power: -b.vy }); b.vy *= -0.45; b.grounded = false; }
       else { b.vy = 0; b.grounded = true; }
@@ -136,10 +226,21 @@ export class Sim {
       else { this.setPhase('play'); this.safe = 1.2; }
     }
 
+    if (this.phase === 'play' && b.grounded && !this.holes.some((h) => holeAt(h, b.x, b.z, 2.2) < 1)) { this.spot.x = b.x; this.spot.z = b.z; }
     this.goalFrame(pz);
     const wx = PITCH.halfW + PITCH.margin - BALL.r, wz = PITCH.halfL + PITCH.margin - BALL.r;
     if (Math.abs(b.x) > wx) { b.x = Math.sign(b.x) * wx; this.wallHit(b.vx); b.vx *= -0.55; }
     if (Math.abs(b.z) > wz) { b.z = Math.sign(b.z) * wz; this.wallHit(b.vz); b.vz *= -0.55; }
+  }
+
+  // A fall costs a life, unless a kick that already cost one sent you down there.
+  climbOut() {
+    const b = this.ball;
+    if (this.phase === 'play') this.kicksLeft--;
+    this.falling = false; this.spell = null;
+    if (this.kicksLeft <= 0) { b.vx = b.vy = b.vz = 0; b.y = BALL.r; b.x = this.spot.x; b.z = this.spot.z; this.setPhase('lost'); this.emit('lost'); return; }
+    Object.assign(b, { x: this.spot.x, y: 1.4, z: this.spot.z, vx: 0, vy: 0, vz: 0, grounded: false });
+    this.setPhase('play'); this.safe = 1.6; this.emit('respawn');
   }
 
   wallHit(v) { if (Math.abs(v) > 2) this.emit('wall', { power: Math.abs(v) }); }
@@ -175,7 +276,7 @@ export class Sim {
 
   kick(d) {
     const b = this.ball;
-    this.kicksLeft--;
+    this.kicksLeft--; this.spell = null;
     const side = (this.random() - 0.5) * 0.9 - clamp(b.x / PITCH.halfW, -1, 1) * 0.4;
     const dx = Math.sin(d.heading) * 0.35 + side, dz = 1.1, l = Math.hypot(dx, dz);
     b.vx = (dx / l) * 12; b.vz = (dz / l) * 12; b.vy = 7.2;
@@ -185,16 +286,32 @@ export class Sim {
   }
 
   moveDefender(d, dt) {
+    if (d.state === 'fallen') return;
     const b = this.ball;
+    d.px = d.x; d.pz = d.z;
     d.t += dt;
     d.cooldown = Math.max(0, d.cooldown - dt);
     let tx = 0, tz = 0, accel = 13, face = null; // wanted velocity, and where to look
     const dx = b.x - d.x, dz = b.z - d.z, dist = Math.hypot(dx, dz) || 1e-6;
-    const live = this.phase === 'play' && this.safe <= 0;
+    const live = this.phase === 'play' && this.safe <= 0 && !this.falling;
 
     if (this.phase === 'goal' || this.phase === 'lost') {
       d.state = this.phase === 'goal' ? 'gutted' : 'cheer';
       face = Math.atan2(dx, dz);
+    } else if (d.role === 'ref') {
+      // Referees amble around their patch and curse you if you stay in range.
+      if (dist < 16) face = Math.atan2(dx, dz);
+      if (d.state === 'cast') {
+        if (!live || dist > REF_RANGE) { d.state = 'run'; d.cooldown = 0.6; }
+        else if (d.t >= REF_CAST) {
+          d.state = 'run'; d.cooldown = 4.5;
+          this.spell = { kind: d.spell, t: SPELLS[d.spell].secs, secs: SPELLS[d.spell].secs }; this.emit('spell', { kind: d.spell });
+        }
+      } else if (this.time > WAKE) {
+        const gx = d.homeX + clamp(b.x - d.homeX, -5, 5) - d.x, gz = d.homeZ + clamp(b.z - d.homeZ, -3, 3) - d.z, l = Math.hypot(gx, gz) || 1, s = Math.min(d.speed, l);
+        tx = (gx / l) * s; tz = (gz / l) * s;
+        if (live && d.cooldown <= 0 && !this.spell && dist < REF_RANGE - 0.4) { d.state = 'cast'; d.t = 0; this.emit('cast'); }
+      }
     } else if (d.state === 'windup') {
       face = Math.atan2(dx, dz);
       tx = Math.sin(d.heading) * d.speed * 0.4; tz = Math.cos(d.heading) * d.speed * 0.4;
@@ -225,6 +342,8 @@ export class Sim {
       if (live && d.cooldown <= 0) this.chooseTackle(d, dx, dz, dist);
     }
 
+    if (this.tilting && d.state !== 'slide') { tx += this.slope.x * 0.22; tz += this.slope.z * 0.22; }
+    if (this.holes.length && d.state !== 'slide') [tx, tz] = this.avoid(d, tx, tz);
     const ax = tx - d.vx, az = tz - d.vz, gap = Math.hypot(ax, az), k = gap > accel * dt ? (accel * dt) / gap : 1;
     d.vx += ax * k; d.vz += az * k;
     d.x = clamp(d.x + d.vx * dt, -PITCH.halfW - 3, PITCH.halfW + 3);
@@ -258,7 +377,7 @@ export class Sim {
     x = (x / l) * s; z = (z / l) * s;
     if (d.role !== 'keeper') for (const o of this.defenders) { // do not bunch up
       const ox = d.x - o.x, oz = d.z - o.z;
-      if (o === d || Math.abs(ox) > 2 || Math.abs(oz) > 2) continue;
+      if (o === d || o.state === 'fallen' || Math.abs(ox) > 2 || Math.abs(oz) > 2) continue;
       const q = Math.hypot(ox, oz);
       if (q < 2 && q > 0) { x += (ox / q) * (2 - q) * 3; z += (oz / q) * (2 - q) * 3; }
     }

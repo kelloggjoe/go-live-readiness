@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { surface, canvasTexture } from './materials.js';
+import { SPELLS } from './sim.js';
 
 // A 1.82 m footballer built from simple parts and posed in code.
 // To use a rigged model instead, return the same shape from createFootballer():
@@ -11,7 +12,7 @@ const G = {
   hair: new THREE.SphereGeometry(0.136, 20, 10, 0, Math.PI * 2, 0, 1.45), bun: new THREE.SphereGeometry(0.06, 12, 10),
   neck: new THREE.CylinderGeometry(0.055, 0.06, 0.12, 10), sleeve: cap(0.068, 0.15), arm: cap(0.046, 0.24), hand: new THREE.SphereGeometry(0.055, 10, 8),
   glove: new THREE.SphereGeometry(0.085, 10, 8), short: cap(0.105, 0.2), thigh: cap(0.075, 0.28), shin: cap(0.062, 0.3),
-  boot: cap(0.055, 0.17), eye: new THREE.SphereGeometry(0.017, 8, 6), brow: new THREE.BoxGeometry(0.05, 0.012, 0.02), number: new THREE.PlaneGeometry(0.26, 0.26),
+  boot: cap(0.055, 0.17), eye: new THREE.SphereGeometry(0.017, 8, 6), hat: new THREE.ConeGeometry(0.12, 0.36, 16), brim: new THREE.CylinderGeometry(0.21, 0.22, 0.02, 24), brow: new THREE.BoxGeometry(0.05, 0.012, 0.02), number: new THREE.PlaneGeometry(0.26, 0.26),
 };
 const SKIN = ['#8d5a3b', '#f0c3a0', '#5c3a28', '#d79f74', '#b97b52', '#f3cfb4', '#6f452e'];
 const HAIR = ['#1c1512', '#6b3f1f', '#15110f', '#d9a441', '#2a1c14', '#a5481f', '#111'];
@@ -48,17 +49,17 @@ function mergeRig(shape, group, parts, bones, mats) {
 }
 
 export function createFootballer(def, index) {
-  const keeper = def.role === 'keeper', mats = [];
+  const keeper = def.role === 'keeper', ref = def.role === 'ref', magic = ref ? SPELLS[def.spell].color : '#fff', mats = [];
   const mat = (slot, opts) => { const m = surface(slot, { transparent: true, ...opts }); mats.push(m); return m; };
   const M = {
-    top: mat(keeper ? 'keeperJersey' : 'jersey', { color: keeper ? '#f2c414' : '#e23a3a' }),
-    shorts: mat('shorts', { color: keeper ? '#1f2430' : '#fff' }), socks: mat('socks', { color: keeper ? '#f2c414' : '#e23a3a' }),
+    top: mat(keeper ? 'keeperJersey' : ref ? 'refJersey' : 'jersey', { color: keeper ? '#f2c414' : ref ? '#17171c' : '#e23a3a' }),
+    shorts: mat('shorts', { color: keeper ? '#1f2430' : ref ? '#17171c' : '#fff' }), socks: mat('socks', { color: keeper ? '#f2c414' : ref ? '#17171c' : '#e23a3a' }),
     boots: mat('boots', { color: ['#16181d', '#f4f4f4', '#2bd1c2'][index % 3], roughness: 0.4 }),
     skin: mat('skin', { color: SKIN[index % 7], roughness: 0.65 }), hair: mat('hair', { color: HAIR[index % 7] }),
-    gloves: mat('gloves', { color: '#fff' }), eyes: mat('eyes', { color: '#111', roughness: 0.2 }),
+    gloves: mat('gloves', { color: magic, ...(ref && { emissive: magic, emissiveIntensity: 0.6 }) }), hat: mat('hat', { color: '#2a1a4a' }), eyes: mat('eyes', { color: '#111', roughness: 0.2 }),
     number: mat('number', { map: canvasTexture(128, 128, (c) => {
       c.fillStyle = keeper ? '#1f2430' : '#fff'; c.font = '700 108px "Barlow Condensed", Impact, sans-serif';
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keeper ? 1 : index + 2, 64, 70);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ref ? '' : keeper ? 1 : index + 2, 64, 70);
     }), alphaTest: 0.4 }),
   };
   // Parts are only placeholders for building the shape. mergeRig() then joins them
@@ -79,6 +80,7 @@ export function createFootballer(def, index) {
   part(head, G.head, M.skin).scale.set(0.92, 1.12, 1);
   part(head, G.hair, M.hair, 0, 0.022, -0.014).rotation.x = -0.35;
   if (index % 3 === 1) part(head, G.bun, M.hair, 0, 0.1, -0.13);
+  if (ref) { part(head, G.brim, M.hat, 0, 0.09, -0.01); part(head, G.hat, M.hat, 0, 0.27, -0.02).rotation.x = -0.12; part(head, G.brim, M.gloves, 0, 0.115, -0.01).scale.set(0.58, 1.6, 0.58); }
   for (const s of [-1, 1]) {
     part(head, G.eye, M.eyes, s * 0.045, 0.012, 0.115);
     part(head, G.brow, M.hair, s * 0.047, 0.048, 0.116).rotation.z = s * 0.3;
@@ -86,14 +88,14 @@ export function createFootballer(def, index) {
   const limb = (s) => {
     const shoulder = joint(chest, s * 0.235, 0.5), elbow = joint(shoulder, 0, -0.27);
     part(shoulder, G.sleeve, M.top, 0, -0.09); part(shoulder, G.arm, M.skin, 0, -0.17); part(elbow, G.arm, M.skin, 0, -0.12);
-    part(elbow, keeper ? G.glove : G.hand, keeper ? M.gloves : M.skin, 0, -0.29);
+    part(elbow, keeper || ref ? G.glove : G.hand, keeper || ref ? M.gloves : M.skin, 0, -0.29);
     const hip = joint(body, s * 0.12, -0.02), knee = joint(hip, 0, -0.43);
     part(hip, G.short, M.shorts, 0, -0.12); part(hip, G.thigh, M.skin, 0, -0.24); part(knee, G.shin, M.socks, 0, -0.2);
     part(knee, G.boot, M.boots, 0, -0.4, 0.06).rotation.x = Math.PI / 2;
     return { s, shoulder, elbow, hip, knee };
   };
   const L = limb(1), R = limb(-1);
-  const mesh = mergeRig(`${keeper}${index % 3 === 1}`, group, parts, bones, mats);
+  const mesh = mergeRig(`${def.role === 'keeper' || ref ? def.role : 'player'}${index % 3 === 1}`, group, parts, bones, mats);
 
   // Pose values ease toward their targets, so states blend into each other.
   const pose = { lean: 0, drop: 0, tilt: 0, lh: 0, lk: 0, rh: 0, rk: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, el: -0.6, nod: 0, sp: 0 };
@@ -124,9 +126,12 @@ export function createFootballer(def, index) {
     else if (d.state === 'gutted') { ease = 6; set({ lean: 0.5, drop: -0.06, lh: -0.1, lk: 0.2, rh: -0.1, rk: 0.2, la: -2.7, ra: -2.7, lo: 0.35, ro: 0.35, el: -2.0, nod: 0.5 }); }
     else if (d.state === 'cheer') { const j = Math.abs(Math.sin(stride * 3)); set({ lean: -0.1, drop: j * 0.25, la: -2.9, ra: -2.9, lo: 0.4, ro: 0.4, el: -0.2, lk: j * 0.9, rk: j * 0.9, lh: -j * 0.4, rh: -j * 0.4, nod: -0.2 }); }
 
+    else if (d.state === 'cast') { const w = Math.sin(d.t * 16) * 0.15; set({ lean: -0.12, la: -2.1 + w, ra: -2.1 - w, lo: 0.3, ro: 0.3, el: -0.35, nod: 0.1 }); M.gloves.emissiveIntensity = 0.6 + d.t * 2.5; }
+    else if (d.state === 'fallen') { const w = Math.sin(d.t * 22) * 0.6; set({ lean: 0.2, la: -2.6 + w, ra: -2.6 - w, lo: 0.6, ro: 0.6, el: -0.3, lh: w, rh: -w, lk: 0.8, rk: 0.8, nod: -0.4 }); }
+    if (ref && d.state !== 'cast') M.gloves.emissiveIntensity = 0.6;
     const k = 1 - Math.exp(-ease * dt);
     for (const key in pose) pose[key] += (p[key] - pose[key]) * k;
-    group.position.set(d.x, 0, d.z); group.rotation.y = d.heading;
+    group.position.set(d.x, d.y || 0, d.z); group.visible = !(d.y < -7.5); group.rotation.y = d.heading;
     body.position.y = 0.92 + pose.drop; body.rotation.x = pose.tilt;
     chest.rotation.x = pose.lean; chest.rotation.y = -a * 0.12 * run; head.rotation.x = pose.nod - pose.lean * 0.6;
     L.hip.rotation.z = pose.sp; R.hip.rotation.z = -pose.sp;

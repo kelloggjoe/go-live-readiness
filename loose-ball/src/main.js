@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { Sim, GOAL, PITCH, BALL, MAX_KICKS } from './sim.js';
-import { LEVELS } from './levels.js';
+import { Sim, GOAL, PITCH, BALL, MAX_KICKS, SPELLS, REF_RANGE } from './sim.js';
+import { LEVELS, CHAPTERS } from './levels.js';
 import { DETAIL } from './assets.js';
 import { createStadium } from './stadium.js';
 import { createFootballer } from './footballer.js';
+import { cutHoles } from './holes.js';
 import { createBall } from './ball.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
 import { startAudio, setMuted, sound } from './audio.js';
@@ -25,8 +26,12 @@ const stadium = createStadium(scene), ball = createBall(); scene.add(ball.mesh);
 
 // Red ring: the reach of a kick that is about to land.
 const ringGeo = new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), discGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
-const ringMat = new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.95, depthWrite: false });
-const discMat = new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.4, depthWrite: false });
+const flat = (color, opacity) => cutHoles(new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false }));
+const ringMat = flat('#ff2a2a', 0.95);
+const discMat = flat('#ff2a2a', 0.4);
+// Referees show their range all the time, in the colour of their spell.
+const zoneGeo = new THREE.RingGeometry(0.975, 1, 96).rotateX(-Math.PI / 2);
+const zoneMats = Object.fromEntries(Object.entries(SPELLS).map(([k, s]) => [k, [flat(s.color, 0.85), flat(s.color, 0.22)]]));
 
 // Turf thrown up by kicks and slides.
 const BITS = 70, bits = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.035), new THREE.MeshStandardMaterial({ color: '#4fae4a' }), BITS);
@@ -37,7 +42,7 @@ function turf(x, z, n, power = 1) {
 }
 
 let mode = 'menu'; // menu | game | paused | over
-let level = 0, sim, players = [], yaw = 0, shake = 0, excitement = 0, clock = 0, bannerTimer = 0;
+let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
 const best = store.get('best-v2', {}), eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
 
 function load(i) {
@@ -45,10 +50,11 @@ function load(i) {
   for (const p of players) { scene.remove(p.view.group, p.ring); p.view.dispose(); }
   players = sim.defenders.map((d, n) => {
     const view = createFootballer(d, n), ring = new THREE.Group();
-    ring.add(new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)); ring.position.y = 0.03; ring.visible = false;
+    ring.add(...(d.role === 'ref' ? [new THREE.Mesh(zoneGeo, zoneMats[d.spell][0]), new THREE.Mesh(discGeo, zoneMats[d.spell][1])] : [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)])); ring.position.y = 0.03; ring.visible = false;
     scene.add(view.group, ring); return { view, ring };
   });
-  stadium.setSky(LEVELS[i].sky); excitement = 0;
+  stadium.setSky(LEVELS[i].sky); stadium.holes.set(sim.holes); roll = 0;
+  $('slope').hidden = !sim.tilting; excitement = 0;
   yaw = Math.atan2(sim.ball.x, sim.ball.z - GOAL.z + 8);
   aimCamera(); eye.copy(want); look.copy(wantLook);
   $('levelName').textContent = LEVELS[i].name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS);
@@ -62,14 +68,17 @@ function play(i) {
 function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = title; $('bannerSub').textContent = sub; $('banner').classList.add('on'); bannerTimer = secs; }
 
 function menu() {
+  const chapter = LEVELS[level].chapter;
   load(level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); document.body.dataset.mode = 'menu';
-  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}"><b>${l.name}</b><span>${l.defenders.length} players${best[i] ? `, ${best[i].toFixed(1)} s` : ''}</span></button>`).join('');
+  $('chapters').innerHTML = CHAPTERS.map((c, i) => `<button id="chapter${i}" data-c="${i}" aria-pressed="${i === chapter}">${c}</button>`).join('');
+  $('levels').innerHTML = LEVELS.map((l, i) => l.chapter !== chapter ? '' : `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}"><b>${l.name}</b><span>${l.defenders.length} players${best[i] ? `, ${best[i].toFixed(1)} s` : ''}</span></button>`).join('');
   resize();
 }
 // Title picture: the first few defenders bearing down on the ball.
 function pose() {
+  const refs = sim.defenders.filter((d) => d.role === 'ref'), cast = [...refs.slice(0, 1), ...sim.defenders.filter((d) => d.role === 'chase' || d.role === 'hold')];
   [[1.15, -2.7], [2.9, -5.6], [-1.6, -7.5], [5.5, -9]].forEach(([x, z], i) => {
-    const d = sim.defenders[i]; if (!d || d.role === 'keeper') return;
+    const d = cast[i]; if (!d) return;
     const c = Math.cos(yaw), s = Math.sin(yaw); d.x = sim.ball.x + x * c + z * s; d.z = sim.ball.z - x * s + z * c;
     d.heading = Math.atan2(sim.ball.x - d.x, sim.ball.z - d.z); d.vx = Math.sin(d.heading) * 3.4; d.vz = Math.cos(d.heading) * 3.4;
   });
@@ -84,8 +93,8 @@ function finish() {
   if (sim.phase === 'goal') {
     const t = sim.time, record = !best[level] || t < best[level]; if (record) { best[level] = t; store.set('best-v2', best); }
     const last = level === LEVELS.length - 1;
-    card(last ? 'Cup winners' : 'Goal!', `${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${best[level].toFixed(1)}`}. Kicked ${MAX_KICKS - sim.kicksLeft} times, ${sim.nutmegs} nutmegs.`, last ? 'Back to menu' : `Next: ${LEVELS[level + 1].name}`, last ? menu : () => play(level + 1));
-  } else card('Cleared', 'They kicked you away three times. Change direction once a red ring appears, or hop over a slide.', 'Try again', retry);
+    card(last ? 'Cup winners' : 'Goal!', `${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${best[level].toFixed(1)}`}. Lives lost: ${MAX_KICKS - sim.kicksLeft}. Nutmegs: ${sim.nutmegs}.`, last ? 'Back to menu' : `Next: ${LEVELS[level + 1].name}`, last ? menu : () => play(level + 1));
+  } else card('Out of lives', LEVELS[level].tip, 'Try again', retry);
 }
 function pause(on) {
   if (on && mode === 'game') { mode = 'paused'; document.body.dataset.mode = 'paused'; releaseAll(); $('resume').focus({ preventScroll: true }); }
@@ -97,6 +106,7 @@ function mute(m) { muted = m; setMuted(m); store.set('muted', m); $('mute').text
 mute(muted);
 
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { level = +b.dataset.i; menu(); $('level' + level).focus(); } });
+$('chapters').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.findIndex((l) => l.chapter === +b.dataset.c); menu(); $('chapter' + b.dataset.c).focus(); } });
 $('play').onclick = () => play(level); $('retry').onclick = retry; $('resume').onclick = () => pause(false); $('pauseRetry').onclick = retry;
 $('pause').onclick = () => pause(true); $('mute').onclick = () => mute(!muted);
 for (const b of document.querySelectorAll('[data-menu]')) b.onclick = menu;
@@ -126,14 +136,20 @@ const HANDLERS = {
   goal() { excitement = 1; banner('Goal!', '', 1.8); },
   post() { shake = 0.3; banner('Off the post!', '', 0.9); },
   hop() { hopUsed(); },
+  fall() { banner('Down you go!', '', 1.2); },
+  respawn() { banner('Back on the pitch', `${sim.kicksLeft} ${sim.kicksLeft === 1 ? 'life' : 'lives'} left`, 1.2); },
+  dropped() { banner('Man down!', 'One fewer to dodge', 1); },
+  collapse(e) { shake = Math.max(shake, 0.55); turf(e.x, e.z, 20, 1.6); },
+  spell(e) { banner(SPELLS[e.kind].name, SPELLS[e.kind].hint, 1.4); },
+
 };
 
 const EDGE_X = PITCH.halfW + PITCH.margin - 0.3, EDGE_Z = PITCH.halfL + PITCH.margin - 0.3;
 function aimCamera() {
-  const b = sim.ball, menuView = mode === 'menu', dist = menuView ? 2.1 : 3.3, a = yaw + (menuView ? Math.sin(clock * 0.25) * 0.12 : 0);
-  want.set(b.x + Math.sin(a) * dist, (menuView ? 0.5 : 1.25) + b.y * 0.55, b.z + Math.cos(a) * dist);
+  const b = sim.ball, y = Math.max(-0.4, b.y), menuView = mode === 'menu', dist = menuView ? 2.1 : 3.3, a = yaw + (menuView ? Math.sin(clock * 0.25) * 0.12 : 0);
+  want.set(b.x + Math.sin(a) * dist, (menuView ? 0.5 : 1.25) + y * 0.55, b.z + Math.cos(a) * dist);
   want.x = THREE.MathUtils.clamp(want.x, -EDGE_X, EDGE_X); want.z = Math.min(want.z, EDGE_Z); // stay inside the boards
-  wantLook.set(b.x - Math.sin(a) * 4, (menuView ? 0.7 : 0.55) + b.y * 0.5, b.z - Math.cos(a) * 4);
+  wantLook.set(b.x - Math.sin(a) * 4, (menuView ? 0.7 : 0.55) + y * 0.5, b.z - Math.cos(a) * 4);
 }
 
 function follow(dt) {
@@ -142,6 +158,10 @@ function follow(dt) {
   const k = 1 - Math.exp(-(sim.phase === 'kicked' ? 5 : 14) * dt); eye.lerp(want, k); look.lerp(wantLook, k);
   shake = Math.max(0, shake - dt * 2.4); const s = calm ? 0 : shake * shake * 0.12;
   camera.position.set(eye.x + (Math.random() - 0.5) * s, eye.y + (Math.random() - 0.5) * s, eye.z); camera.lookAt(look);
+  // Tipping the camera one way looks just like tipping the stadium the other.
+  const sx = sim.slope.x, sz = sim.slope.z, side = sx * Math.cos(yaw) - sz * Math.sin(yaw), back = sx * Math.sin(yaw) + sz * Math.cos(yaw);
+  if (sim.tilting) { roll += (side * 0.036 - roll) * (1 - Math.exp(-5 * dt)); if (!calm) { camera.rotateZ(roll); camera.rotateX(back * 0.012); }
+    $('slopeDot').style.transform = `translate(${side * 4.4}px,${back * 4.4}px)`; }
   const fov = (camera.aspect < 0.8 ? 74 : 62) + (sim.bursting && !calm ? 9 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-8 * dt)); camera.updateProjectionMatrix(); }
 }
@@ -150,6 +170,7 @@ const arrows = $('arrows'), local = new THREE.Vector3();
 function warn() { // arrows for defenders the camera cannot see
   const show = mode === 'game' && sim.phase === 'play'; let html = '';
   if (show) for (const d of sim.defenders) {
+    if (d.state === 'fallen') continue;
     const dist = Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z); if (dist > 10) continue;
     local.set(d.x, 1, d.z).project(camera); const inView = local.z < 1 && Math.abs(local.x) < 1.02; if (inView) continue;
     const rx = d.x - sim.ball.x, rz = d.z - sim.ball.z, x = rx * Math.cos(yaw) - rz * Math.sin(yaw), y = rx * Math.sin(yaw) + rz * Math.cos(yaw);
@@ -162,7 +183,10 @@ function warn() { // arrows for defenders the camera cannot see
 function hud() {
   const pips = $('kicks').children; for (let i = 0; i < pips.length; i++) pips[i].className = i < sim.kicksLeft ? '' : 'gone';
   $('distance').textContent = Math.max(0, sim.ball.z - GOAL.z).toFixed(0); $('time').textContent = sim.time.toFixed(1);
-  $('boostFill').style.transform = `scaleX(${sim.boost})`; $('boost').classList.toggle('winded', sim.winded);
+  $('boostFill').style.transform = `scaleX(${sim.boost})`; $('boost').classList.toggle('winded', sim.winded || sim.spell?.kind === 'heavy');
+  const s = sim.spell; $('curse').hidden = !s;
+  if (s) { $('curse').style.setProperty('--c', SPELLS[s.kind].color); $('curseName').textContent = SPELLS[s.kind].name; $('curseFill').style.transform = `scaleX(${Math.max(0, s.t / s.secs)})`; }
+  const m = ball.mesh.material; if (s) { m.emissive.set(SPELLS[s.kind].color); m.emissiveIntensity = 0.55; } else m.emissiveIntensity = 0;
 }
 
 function advance(dt) {
@@ -190,11 +214,15 @@ function frame(now) {
 }
 
 function draw(dt) {
-  ball.update(sim.ball, dt); follow(dt);
+  ball.update(sim.ball, dt); follow(dt); stadium.holes.update(sim.holes);
   sim.defenders.forEach((d, i) => {
     const { view, ring } = players[i]; view.update(d, dt);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
     if (winding) { ring.position.set(d.x, 0.03, d.z); ring.scale.setScalar(d.reach); ring.children[1].scale.setScalar(Math.min(1, d.t / (d.state === 'crouch' ? 0.34 : d.windup))); }
+    if (d.role === 'ref') {
+      const casting = d.state === 'cast'; ring.visible = d.state !== 'fallen'; ring.position.set(d.x, 0.025, d.z); ring.scale.setScalar(REF_RANGE);
+      ring.children[1].visible = casting; ring.children[1].scale.setScalar(Math.min(1, d.t / 1.1) || 0.01);
+    }
     if (d.state === 'slide' && Math.random() < 0.5) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);

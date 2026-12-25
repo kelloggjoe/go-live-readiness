@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PITCH, GOAL } from './sim.js';
 import { surface, canvasTexture, metreUVs } from './materials.js';
 import { DETAIL } from './assets.js';
+import { cutHoles, patchHoles, createHoles } from './holes.js';
 
 const GRASS = '#3f9a45', STRIPE = 5.25; // mown stripes, metres
 const W = PITCH.halfW + PITCH.margin, L = PITCH.halfL + PITCH.margin;
@@ -23,10 +24,10 @@ function pitch(root) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, surface('grass', { color: GRASS, vertexColors: true, roughness: 1 }));
+  const m = new THREE.Mesh(g, cutHoles(surface('grass', { color: GRASS, vertexColors: true, roughness: 1 })));
   m.receiveShadow = true; root.add(m);
 
-  const paint = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const paint = cutHoles(new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const flat = (geo, x, z) => { const o = new THREE.Mesh(geo, paint); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.006, z); o.receiveShadow = true; root.add(o); };
   const t = 0.12, line = (x, z, w, d) => flat(new THREE.PlaneGeometry(w, d), x, z);
   const w = PITCH.halfW, l = PITCH.halfL;
@@ -69,6 +70,7 @@ function blades(root) {
         shade = (mod(floor(cell.y / ${STRIPE}), 2.) > .5 ? .8 : 1.) * (.95 + .4 * position.y * seed.w);`);
     s.fragmentShader = 'varying float shade;\n' + s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= shade;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+    patchHoles(s);
   };
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true; root.add(o);
   return (x, z) => at.value.set(x, z);
@@ -141,7 +143,7 @@ function stands(root) {
 export function createStadium(scene) {
   const root = new THREE.Group(); scene.add(root);
   pitch(root); goal(root, -1); goal(root, 1); boards(root);
-  const moveBlades = blades(root), fans = stands(root);
+  const holes = createHoles(root), moveBlades = blades(root), fans = stands(root);
 
   const marker = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.9, 4), new THREE.MeshBasicMaterial({ color: '#ffd21f', fog: false }));
   marker.rotation.x = Math.PI; root.add(marker); // points down at the goal
@@ -168,6 +170,7 @@ export function createStadium(scene) {
   scene.add(sun, sun.target, fill);
 
   return {
+    holes,
     setSky(s) {
       sky.material.uniforms.top.value.set(s.top); sky.material.uniforms.low.value.set(s.horizon); scene.fog.color.set(s.horizon);
       sun.color.set(s.sun); sun.intensity = s.sunPower; fill.intensity = s.ambient; fill.color.set(s.horizon).lerp(new THREE.Color('#fff'), 0.5);
