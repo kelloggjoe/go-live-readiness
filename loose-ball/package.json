@@ -1,0 +1,1 @@
+{"type":"module","private":true,"scripts":{"start":"npx http-server -c-1 .","test":"node test/balance.js"}}
