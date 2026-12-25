@@ -144,11 +144,11 @@ const HANDLERS = {
 
 };
 
-const EDGE_X = PITCH.halfW + PITCH.margin - 0.3, EDGE_Z = PITCH.halfL + PITCH.margin - 0.3;
+const EDGE_X = PITCH.halfW + PITCH.apron - 0.3, EDGE_Z = PITCH.halfL + PITCH.apron - 0.3;
 function aimCamera() {
   const b = sim.ball, y = Math.max(-0.4, b.y), menuView = mode === 'menu', dist = menuView ? 2.1 : 3.3, a = yaw + (menuView ? Math.sin(clock * 0.25) * 0.12 : 0);
   want.set(b.x + Math.sin(a) * dist, (menuView ? 0.5 : 1.25) + y * 0.55, b.z + Math.cos(a) * dist);
-  want.x = THREE.MathUtils.clamp(want.x, -EDGE_X, EDGE_X); want.z = Math.min(want.z, EDGE_Z); // stay inside the boards
+  want.x = THREE.MathUtils.clamp(want.x, -EDGE_X, EDGE_X); want.z = Math.min(want.z, EDGE_Z); // stay out of the stands
   wantLook.set(b.x - Math.sin(a) * 4, (menuView ? 0.7 : 0.55) + y * 0.5, b.z - Math.cos(a) * 4);
 }
 

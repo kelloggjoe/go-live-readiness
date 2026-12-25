@@ -1,7 +1,9 @@
 // The rules of the game, with no rendering in it. Units are metres and seconds.
 // main.js calls step() at a fixed rate and draws whatever state it finds here.
 
-export const PITCH = { halfW: 34, halfL: 52.5, margin: 3.5 };
+// margin: gap from the lines to the boards, which keep everything in play.
+// apron: how far the grass carries on behind the boards.
+export const PITCH = { halfW: 34, halfL: 52.5, margin: 0.3, apron: 3.5 };
 export const GOAL = { halfW: 3.66, height: 2.44, depth: 2, z: -52.5 };
 export const BALL = { r: 0.14, roll: 7.5, burst: 10.5, hop: 4.3, gravity: 10 };
 export const MAX_KICKS = 3;
@@ -228,6 +230,7 @@ export class Sim {
 
     if (this.phase === 'play' && b.grounded && !this.holes.some((h) => holeAt(h, b.x, b.z, 2.2) < 1)) { this.spot.x = b.x; this.spot.z = b.z; }
     this.goalFrame(pz);
+    if (this.phase === 'goal') return; // the net has it now
     const wx = PITCH.halfW + PITCH.margin - BALL.r, wz = PITCH.halfL + PITCH.margin - BALL.r;
     if (Math.abs(b.x) > wx) { b.x = Math.sign(b.x) * wx; this.wallHit(b.vx); b.vx *= -0.55; }
     if (Math.abs(b.z) > wz) { b.z = Math.sign(b.z) * wz; this.wallHit(b.vz); b.vz *= -0.55; }
@@ -346,8 +349,8 @@ export class Sim {
     if (this.holes.length && d.state !== 'slide') [tx, tz] = this.avoid(d, tx, tz);
     const ax = tx - d.vx, az = tz - d.vz, gap = Math.hypot(ax, az), k = gap > accel * dt ? (accel * dt) / gap : 1;
     d.vx += ax * k; d.vz += az * k;
-    d.x = clamp(d.x + d.vx * dt, -PITCH.halfW - 3, PITCH.halfW + 3);
-    d.z = clamp(d.z + d.vz * dt, GOAL.z + 0.5, PITCH.halfL + 3);
+    d.x = clamp(d.x + d.vx * dt, -PITCH.halfW, PITCH.halfW);
+    d.z = clamp(d.z + d.vz * dt, GOAL.z + 0.5, PITCH.halfL);
 
     if (face === null && d.state === 'run' && Math.hypot(d.vx, d.vz) > 0.4) face = Math.atan2(d.vx, d.vz);
     if (face !== null) {

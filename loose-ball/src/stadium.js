@@ -5,17 +5,17 @@ import { DETAIL } from './assets.js';
 import { cutHoles, patchHoles, createHoles } from './holes.js';
 
 const GRASS = '#3f9a45', STRIPE = 5.25; // mown stripes, metres
-const W = PITCH.halfW + PITCH.margin, L = PITCH.halfL + PITCH.margin;
+const W = PITCH.halfW + PITCH.apron, L = PITCH.halfL + PITCH.apron;
 const box = (w, h, d) => metreUVs(new THREE.BoxGeometry(w, h, d));
 
 function pitch(root) {
   // Vertex colours carry the stripes, so they still show through an HD grass map.
   const rows = [];
-  for (let z = -L - 1; z < L + 1;) { const n = Math.min(L + 1, (Math.floor(z / STRIPE + 1e-6) + 1) * STRIPE); rows.push([z, n]); z = n; }
+  for (let z = -L - 3; z < L + 3;) { const n = Math.min(L + 3, (Math.floor(z / STRIPE + 1e-6) + 1) * STRIPE); rows.push([z, n]); z = n; }
   const pos = [], uv = [], col = [], idx = [];
   for (const [a, b] of rows) {
     const i = pos.length / 3, c = Math.floor((a + 0.01) / STRIPE) & 1 ? 0.8 : 1;
-    for (const [x, z] of [[-W - 1, a], [W + 1, a], [-W - 1, b], [W + 1, b]]) { pos.push(x, 0, z); uv.push(x, z); col.push(c, c, c); }
+    for (const [x, z] of [[-W - 3, a], [W + 3, a], [-W - 3, b], [W + 3, b]]) { pos.push(x, 0, z); uv.push(x, z); col.push(c, c, c); }
     idx.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
   }
   const g = new THREE.BufferGeometry();
@@ -102,11 +102,15 @@ function boards(root) {
     c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = ink; c.font = '700 64px "Barlow Condensed", Impact, sans-serif';
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w * 0.27, h / 2 + 4); c.fillText(text, w * 0.75, h / 2 + 4);
   }) }));
+  const W = PITCH.halfW + PITCH.margin, L = PITCH.halfL + PITCH.margin; // right on the lines
+  // From behind, a board turns to glass, so it never hides the ball.
+  const glass = new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.28, side: THREE.BackSide, depthWrite: false });
   const run = (len, place) => {
     const n = Math.round(len / 12), w = len / n;
-    for (let i = 0; i < n; i++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.94), mats[i % mats.length]); o.position.y = 0.47; place(o, -len / 2 + (i + 0.5) * w); root.add(o); }
+    for (let i = 0; i < n; i++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.94), mats[i % mats.length]); o.add(new THREE.Mesh(o.geometry, glass)); o.position.y = 0.47; place(o, -len / 2 + (i + 0.5) * w); root.add(o); }
   };
-  run(W * 2, (o, t) => { o.position.x = t; o.position.z = -L; });
+  const gap = GOAL.halfW + 0.08, end = W - gap; // leave the goal you attack open
+  for (const s of [-1, 1]) run(end, (o, t) => { o.position.x = s * (gap + end / 2) + t; o.position.z = -L; });
   run(W * 2, (o, t) => { o.position.x = t; o.position.z = L; o.rotation.y = Math.PI; });
   run(L * 2, (o, t) => { o.position.z = t; o.position.x = -W; o.rotation.y = Math.PI / 2; });
   run(L * 2, (o, t) => { o.position.z = t; o.position.x = W; o.rotation.y = -Math.PI / 2; });

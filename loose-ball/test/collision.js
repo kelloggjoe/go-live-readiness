@@ -43,4 +43,18 @@ s = ref('reverse'); run(s, 2.3); const z0 = s.ball.z; run(s, 0.5, { ...hush, z: 
 
 s = new Sim({ ...empty, tilt: { power: 5, period: 9 } }, () => 0.3); run(s, 5);
 assert.ok(s.ball.x > 3, 'the ball rolls downhill by itself');
+
+// Nothing gets out of bounds: burst and hop at every edge, then try to score.
+for (let i = 0; i < 48; i++) {
+  const a = (i / 48) * Math.PI * 2, input = { x: Math.sin(a), z: Math.cos(a), boost: true, hop: true };
+  for (const x of [-30, 0, 30]) for (const z of [-45, 0, 45]) {
+    s = new Sim({ ball: { x, z }, defenders: [] });
+    for (let t = 0; t < 6 && s.phase === 'play'; t += 1 / 120) {
+      s.step(1 / 120, input);
+      if (s.phase === 'play') assert.ok(Math.abs(s.ball.x) < 34.2 && Math.abs(s.ball.z) < 52.7, `out of bounds at ${s.ball.x.toFixed(1)}, ${s.ball.z.toFixed(1)}`);
+    }
+  }
+}
+s = run(new Sim({ ball: { x: 0, z: -45 }, defenders: [] }), 3, north);
+assert.equal(s.phase, 'goal', 'the goal is still open'); assert.ok(s.ball.z < -53, 'and the ball ends up in the net');
 console.log('Rule checks passed');

@@ -22,6 +22,7 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 | Pause, restart, mute | P, R, M | Pause button | |
 
 - A red ring means a kick is coming, and its edge is the kick's reach. Change direction or get out.
+- The boards on the lines keep you in play. There is no way round the outside.
 - Hop over slide tackles.
 - Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off.
 
