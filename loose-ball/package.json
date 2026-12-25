@@ -1,1 +1,1 @@
-{"type":"module","private":true,"scripts":{"start":"npx http-server -c-1 .","test":"node test/balance.js"}}
+{"type":"module","private":true,"scripts":{"start":"npx http-server -c-1 .","test":"node test/collision.js && node test/balance.js"}}

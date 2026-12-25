@@ -16,6 +16,37 @@ const G = {
 const SKIN = ['#8d5a3b', '#f0c3a0', '#5c3a28', '#d79f74', '#b97b52', '#f3cfb4', '#6f452e'];
 const HAIR = ['#1c1512', '#6b3f1f', '#15110f', '#d9a441', '#2a1c14', '#a5481f', '#111'];
 
+const merged = new Map(); // shape -> geometry, shared by every player with that shape
+
+function mergeRig(shape, group, parts, bones, mats) {
+  group.updateMatrixWorld(true);
+  if (!merged.has(shape)) {
+    const pos = [], nor = [], uv = [], skin = [], weight = [], idx = [], geo = new THREE.BufferGeometry(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    mats.forEach((mat, mi) => {
+      const start = idx.length;
+      for (const p of parts) {
+        if (p.material !== mat) continue;
+        const a = p.geometry.attributes, base = pos.length / 3, bone = bones.indexOf(p.parent); nm.getNormalMatrix(p.matrixWorld);
+        for (let i = 0; i < a.position.count; i++) {
+          pos.push(...v.fromBufferAttribute(a.position, i).applyMatrix4(p.matrixWorld)); nor.push(...v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize());
+          uv.push(a.uv.getX(i), a.uv.getY(i)); skin.push(bone, 0, 0, 0); weight.push(1, 0, 0, 0);
+        }
+        for (let i = 0; i < p.geometry.index.count; i++) idx.push(base + p.geometry.index.getX(i));
+      }
+      if (idx.length > start) geo.addGroup(start, idx.length - start, mi);
+    });
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4));
+    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skin, 4)); geo.setIndex(idx);
+    merged.set(shape, geo);
+  }
+  for (const p of parts) p.removeFromParent();
+  const mesh = new THREE.SkinnedMesh(merged.get(shape), mats);
+  mesh.castShadow = true; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.7); // covers every pose
+  group.add(mesh); group.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
+  return mesh;
+}
+
 export function createFootballer(def, index) {
   const keeper = def.role === 'keeper', mats = [];
   const mat = (slot, opts) => { const m = surface(slot, { transparent: true, ...opts }); mats.push(m); return m; };
@@ -27,13 +58,16 @@ export function createFootballer(def, index) {
     gloves: mat('gloves', { color: '#fff' }), eyes: mat('eyes', { color: '#111', roughness: 0.2 }),
     number: mat('number', { map: canvasTexture(128, 128, (c) => {
       c.fillStyle = keeper ? '#1f2430' : '#fff'; c.font = '700 108px "Barlow Condensed", Impact, sans-serif';
-      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keeper ? 1 : [4, 5, 8, 2, 6, 3, 10][index % 7], 64, 70);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(keeper ? 1 : index + 2, 64, 70);
     }), alphaTest: 0.4 }),
   };
+  // Parts are only placeholders for building the shape. mergeRig() then joins them
+  // into one skinned mesh, which is far cheaper to draw with a full pitch.
+  const parts = [], bones = [];
   const part = (parent, geo, m, x = 0, y = 0, z = 0) => {
-    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = m !== M.number; parent.add(o); return o;
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); parts.push(o); return o;
   };
-  const joint = (parent, x, y, z = 0) => { const o = new THREE.Group(); o.position.set(x, y, z); parent.add(o); return o; };
+  const joint = (parent, x, y, z = 0) => { const o = new THREE.Bone(); bones.push(o); o.position.set(x, y, z); parent.add(o); return o; };
 
   const group = new THREE.Group(), body = joint(group, 0, 0.92);
   const chest = joint(body, 0, 0.06);
@@ -59,9 +93,10 @@ export function createFootballer(def, index) {
     return { s, shoulder, elbow, hip, knee };
   };
   const L = limb(1), R = limb(-1);
+  const mesh = mergeRig(`${keeper}${index % 3 === 1}`, group, parts, bones, mats);
 
   // Pose values ease toward their targets, so states blend into each other.
-  const pose = { lean: 0, drop: 0, tilt: 0, lh: 0, lk: 0, rh: 0, rk: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, el: -0.6, nod: 0 };
+  const pose = { lean: 0, drop: 0, tilt: 0, lh: 0, lk: 0, rh: 0, rk: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, el: -0.6, nod: 0, sp: 0 };
   let stride = index, ghost = false;
 
   function update(d, dt) {
@@ -72,7 +107,7 @@ export function createFootballer(def, index) {
       lean: 0.08 + run * 0.16, drop: -0.03 * run + Math.abs(Math.cos(stride)) * 0.05 * run - still * 0.05, tilt: 0,
       lh: -a * 0.85 * run - 0.2 * run - still * 0.25, lk: (0.35 + Math.max(0, Math.cos(stride)) * 1.25) * run + still * 0.45,
       rh: a * 0.85 * run - 0.2 * run - still * 0.25, rk: (0.35 + Math.max(0, -Math.cos(stride)) * 1.25) * run + still * 0.45,
-      la: a * 0.8 * run + breathe, ra: -a * 0.8 * run - breathe, lo: 0.15 + still * 0.3, ro: 0.15 + still * 0.3, el: -0.5 - run * 0.9, nod: 0.1 + still * 0.2,
+      la: a * 0.8 * run + breathe, ra: -a * 0.8 * run - breathe, lo: 0.15 + still * 0.3, ro: 0.15 + still * 0.3, el: -0.5 - run * 0.9, nod: 0.1 + still * 0.2, sp: d.under ? 0.4 : still * 0.12,
     };
     let ease = 18;
     const set = (o) => { p = { ...p, ...o }; };
@@ -94,6 +129,7 @@ export function createFootballer(def, index) {
     group.position.set(d.x, 0, d.z); group.rotation.y = d.heading;
     body.position.y = 0.92 + pose.drop; body.rotation.x = pose.tilt;
     chest.rotation.x = pose.lean; chest.rotation.y = -a * 0.12 * run; head.rotation.x = pose.nod - pose.lean * 0.6;
+    L.hip.rotation.z = pose.sp; R.hip.rotation.z = -pose.sp;
     L.hip.rotation.x = pose.lh; L.knee.rotation.x = pose.lk; R.hip.rotation.x = pose.rh; R.knee.rotation.x = pose.rk;
     L.shoulder.rotation.set(pose.la, 0, pose.lo); R.shoulder.rotation.set(pose.ra, 0, -pose.ro);
     L.elbow.rotation.x = R.elbow.rotation.x = pose.el;
@@ -103,6 +139,6 @@ export function createFootballer(def, index) {
     group, update,
     // See-through when standing between the camera and the ball.
     setGhost(on) { if (on !== ghost) { ghost = on; for (const m of mats) { m.opacity = on ? 0.2 : 1; m.alphaTest = on ? 0 : m === M.number ? 0.4 : 0; m.needsUpdate = true; } } },
-    dispose() { for (const m of mats) m.dispose(); M.number.map.dispose(); },
+    dispose() { for (const m of mats) m.dispose(); M.number.map.dispose(); mesh.skeleton.dispose(); },
   };
 }

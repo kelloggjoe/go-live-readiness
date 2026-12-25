@@ -36,6 +36,7 @@ const SOUNDS = {
   hop: () => tone('sine', 180, 420, 0.14, 0.3),
   bounce: () => tone('sine', 150, 70, 0.12, 0.4),
   wall: () => tone('triangle', 130, 60, 0.18, 0.5),
+  bump: () => tone('sine', 120, 55, 0.13, 0.55),
   post: () => { tone('triangle', 920, 860, 0.7, 0.35); roar(0.2, 0.4); },
   windup: () => tone('square', 660, 880, 0.09, 0.07),
   swing: () => hiss(900, 0.18, 0.5),

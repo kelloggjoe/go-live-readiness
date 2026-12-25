@@ -3,8 +3,12 @@
 
 export const PITCH = { halfW: 34, halfL: 52.5, margin: 3.5 };
 export const GOAL = { halfW: 3.66, height: 2.44, depth: 2, z: -52.5 };
-export const BALL = { r: 0.14, roll: 7.5, burst: 12, hop: 4.3, gravity: 10 };
+export const BALL = { r: 0.14, roll: 7.5, burst: 10.5, hop: 4.3, gravity: 10 };
 export const MAX_KICKS = 3;
+// Burst tank: seconds-worth used and regained per second, and the nutmeg reward.
+const BURST = { drain: 0.9, refill: 0.08, nutmeg: 0.35 };
+const BODY = 0.25; // radius of a footballer the ball can bounce off
+const PRESS_RANGE = 9; // how close the ball must be before a 'hold' player goes for it
 export const REACH = 1.05;
 const KEEPER_REACH = 1.2;
 const WAKE = 0.8; // defenders stand still for this long after the whistle
@@ -26,8 +30,9 @@ export class Sim {
     this.nutmegs = 0;
     this.events = [];
     this.ball = { x: level.ball.x, y: BALL.r, z: level.ball.z, vx: 0, vy: 0, vz: 0, grounded: true };
+    this.press = level.press ?? 2;
     this.defenders = level.defenders.map((d) => ({
-      ...d, vx: 0, vz: 0,
+      ...d, vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
       heading: Math.atan2(level.ball.x - d.x, level.ball.z - d.z),
       state: 'run', t: 0, cooldown: 0, under: false,
       reach: d.role === 'keeper' ? KEEPER_REACH : REACH,
@@ -43,7 +48,55 @@ export class Sim {
     if (this.phase === 'play' || this.phase === 'kicked') this.time += dt;
     this.safe = Math.max(0, this.safe - dt);
     this.moveBall(dt, input);
+    this.pickPressers();
     for (const d of this.defenders) this.moveDefender(d, dt);
+    this.separate();
+    if (this.phase === 'play' || (this.phase === 'kicked' && this.phaseTime > 0.4)) for (const d of this.defenders) this.collide(d);
+  }
+
+  // Chasers always go for the ball. Of the rest, only the nearest few do, and
+  // the others keep their shape. level.press sets how many.
+  pickPressers() {
+    const b = this.ball, near = [];
+    for (const d of this.defenders) {
+      d.pressing = d.role === 'chase';
+      if (d.role !== 'hold') continue;
+      d.gap = Math.hypot(b.x - d.x, b.z - d.z);
+      if (d.gap < PRESS_RANGE) near.push(d);
+    }
+    near.sort((p, q) => p.gap - q.gap).slice(0, this.press).forEach((d) => { d.pressing = true; });
+  }
+
+  // Footballers cannot overlap each other.
+  separate() {
+    const all = this.defenders, min = BODY * 2 + 0.1;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const p = all[i], q = all[j], x = q.x - p.x, z = q.z - p.z;
+      if (Math.abs(x) >= min || Math.abs(z) >= min) continue;
+      const l = Math.hypot(x, z) || 1e-6, push = (min - l) / 2;
+      if (push <= 0) continue;
+      p.x -= (x / l) * push; p.z -= (z / l) * push; q.x += (x / l) * push; q.z += (z / l) * push;
+    }
+  }
+
+  // The ball bounces off bodies. The one way through is a nutmeg: along the
+  // ground, straight between the feet, while the player is standing.
+  collide(d) {
+    const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = Math.hypot(x, z) || 1e-6;
+    if (this.phase === 'play' && d.under) {
+      if (l < 0.95 && b.y < 0.6) return;
+      d.under = false;
+      if (l >= 0.95) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.emit('nutmeg'); return; }
+    }
+    d.under = false;
+    const min = BODY + BALL.r, down = d.state === 'slide' || d.state === 'getup';
+    if (l >= min || b.y - BALL.r > (d.state === 'slide' ? 0.42 : d.state === 'getup' ? 0.7 : 1.8)) return;
+    const rx = b.vx - d.vx, rz = b.vz - d.vz, speed = Math.hypot(rx, rz) || 1e-6;
+    const fx = Math.sin(d.heading), fz = Math.cos(d.heading);
+    if (!down && this.phase === 'play' && b.y < 0.35 && Math.abs(x * fz - z * fx) < 0.13 && Math.abs(rx * fx + rz * fz) / speed > 0.85) { d.under = true; return; }
+    const nx = x / l, nz = z / l, vn = rx * nx + rz * nz;
+    b.x = d.x + nx * min; b.z = d.z + nz * min;
+    if (vn < 0) { b.vx -= 1.45 * vn * nx; b.vz -= 1.45 * vn * nz; if (vn < -2.5) this.emit('bump'); }
   }
 
   moveBall(dt, input) {
@@ -54,7 +107,7 @@ export class Sim {
     if (this.boost <= 0) this.winded = true;
     if (this.winded && (this.boost > 0.25 || !input.boost)) this.winded = false;
     this.bursting = playing && input.boost && push > 0.1 && this.boost > 0 && !this.winded;
-    this.boost = clamp(this.boost + (this.bursting ? -0.6 : 0.17) * dt, 0, 1);
+    this.boost = clamp(this.boost + (this.bursting ? -BURST.drain : BURST.refill) * dt, 0, 1);
 
     if (push > 0.05) {
       const top = (this.bursting ? BALL.burst : BALL.roll) * push, len = Math.hypot(input.x, input.z);
@@ -182,13 +235,6 @@ export class Sim {
       const rate = (d.state === 'windup' ? 3 : 8) * dt;
       d.heading = wrap(d.heading + clamp(wrap(face - d.heading), -rate, rate));
     }
-
-    // Nutmeg: the ball went under them and came out the other side unkicked.
-    if (this.phase !== 'play') d.under = false;
-    else if (dist < 0.38 && b.y < 0.6 && d.state !== 'slide' && d.state !== 'getup') d.under = true;
-    else if (d.under && dist > 0.95) {
-      d.under = false; this.nutmegs++; this.boost = Math.min(1, this.boost + 0.5); this.emit('nutmeg');
-    }
   }
 
   steer(d, dist) {
@@ -199,10 +245,10 @@ export class Sim {
       const f = clamp((GOAL.z + 1 - (GOAL.z - 2.5)) / Math.max(1, b.z - (GOAL.z - 2.5)), 0, 1);
       gx = clamp(b.x * f, -3, 3); gz = GOAL.z + 0.9;
       face = Math.atan2(b.x - d.x, b.z - d.z);
-    } else if (this.phase === 'kicked' || (d.role === 'cover' && dist > 10)) {
-      // Drop back between the ball and the goal.
-      const f = this.phase === 'kicked' ? 0.5 : 0.62;
-      gx = b.x * (1 - f) + d.x * 0.35; gz = b.z + (GOAL.z - b.z) * f; speed *= 0.75;
+    } else if (this.phase === 'kicked' || !d.pressing) {
+      // Get back into formation, with the whole shape sliding toward the ball.
+      gx = d.homeX * 0.8 + b.x * 0.35; gz = d.homeZ; speed *= 0.75;
+      if (dist < 16) face = Math.atan2(b.x - d.x, b.z - d.z);
     } else {
       const lead = Math.min(1.5, this.interceptTime(d));
       gx = b.x + b.vx * lead; gz = b.z + b.vz * lead;
@@ -211,8 +257,10 @@ export class Sim {
     const l = Math.hypot(x, z) || 1e-6, s = Math.min(speed, l * 4);
     x = (x / l) * s; z = (z / l) * s;
     if (d.role !== 'keeper') for (const o of this.defenders) { // do not bunch up
-      const ox = d.x - o.x, oz = d.z - o.z, q = Math.hypot(ox, oz);
-      if (o !== d && q < 2 && q > 0) { x += (ox / q) * (2 - q) * 3; z += (oz / q) * (2 - q) * 3; }
+      const ox = d.x - o.x, oz = d.z - o.z;
+      if (o === d || Math.abs(ox) > 2 || Math.abs(oz) > 2) continue;
+      const q = Math.hypot(ox, oz);
+      if (q < 2 && q > 0) { x += (ox / q) * (2 - q) * 3; z += (oz / q) * (2 - q) * 3; }
     }
     return { x, z, face };
   }

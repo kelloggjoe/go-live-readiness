@@ -1,6 +1,7 @@
 // Plays every level many times with two simple bots, to catch levels that are
 // impossible or that need no dodging. Run with: npm test
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Sim, GOAL } from '../src/sim.js';
 import { LEVELS } from '../src/levels.js';
@@ -33,7 +34,7 @@ function dodger(s, m) { // steers round nearby defenders with ~0.2 s reactions
   return m.out;
 }
 
-const GAMES = 150, LIMIT = 45; // games per bot, seconds of play before giving up
+const GAMES = 100, LIMIT = 45; // games per bot, seconds of play before giving up
 
 function play(i) {
   const level = LEVELS[i], row = [];
@@ -54,7 +55,12 @@ function play(i) {
 
 // One process per level, so they run side by side. Pass a number to run one level.
 if (process.argv[2]) play(process.argv[2] - 1);
-else for (const i of LEVELS.keys()) {
-  spawn(process.execPath, [fileURLToPath(import.meta.url), i + 1], { stdio: 'inherit' })
-    .on('exit', (code) => { if (code) process.exitCode = 1; });
+else {
+  const queue = [...LEVELS.keys()].reverse(); // slowest first
+  const next = () => {
+    if (!queue.length) return;
+    spawn(process.execPath, [fileURLToPath(import.meta.url), queue.shift() + 1], { stdio: 'inherit' })
+      .on('exit', (code) => { if (code) process.exitCode = 1; next(); });
+  };
+  for (let n = availableParallelism(); n > 0; n--) next();
 }

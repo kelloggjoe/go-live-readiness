@@ -23,11 +23,11 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 
 - A red ring means a kick is coming, and its edge is the kick's reach. Change direction or get out.
 - Hop over slide tackles.
-- Rolling between a defender's legs is a nutmeg, which refills half your burst.
+- Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off.
 
 ## Change it
 
-- `src/levels.js`: levels as plain data (defender positions, speed, warning time, slides, sky). Add an entry and it appears in the menu.
+- `src/levels.js`: levels as plain data (rows of defenders, how many press at once, speed, warning time, slides, sky). Add an entry and it appears in the menu.
 - `src/assets.js`: HD texture slots. Put a PBR set in `textures/`, name the files in the slot, reload. Also holds grass density and shadow size.
 - `src/footballer.js`: the placeholder players. To use rigged models, return the same `{ group, update, setGhost, dispose }` from `createFootballer()`.
 - `src/sim.js`: all rules and physics, with no rendering.

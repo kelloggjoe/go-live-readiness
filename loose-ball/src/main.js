@@ -38,7 +38,7 @@ function turf(x, z, n, power = 1) {
 
 let mode = 'menu'; // menu | game | paused | over
 let level = 0, sim, players = [], yaw = 0, shake = 0, excitement = 0, clock = 0, bannerTimer = 0;
-const best = store.get('best', {}), eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
+const best = store.get('best-v2', {}), eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
 
 function load(i) {
   level = i; sim = new Sim(LEVELS[i]);
@@ -63,7 +63,7 @@ function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = ti
 
 function menu() {
   load(level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); document.body.dataset.mode = 'menu';
-  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}"><b>${l.name}</b><span>${best[i] ? best[i].toFixed(1) + ' s' : 'Not beaten'}</span></button>`).join('');
+  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}"><b>${l.name}</b><span>${l.defenders.length} players${best[i] ? `, ${best[i].toFixed(1)} s` : ''}</span></button>`).join('');
   resize();
 }
 // Title picture: the first few defenders bearing down on the ball.
@@ -82,7 +82,7 @@ function card(title, text, primary, action) {
 const retry = () => play(level);
 function finish() {
   if (sim.phase === 'goal') {
-    const t = sim.time, record = !best[level] || t < best[level]; if (record) { best[level] = t; store.set('best', best); }
+    const t = sim.time, record = !best[level] || t < best[level]; if (record) { best[level] = t; store.set('best-v2', best); }
     const last = level === LEVELS.length - 1;
     card(last ? 'Cup winners' : 'Goal!', `${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${best[level].toFixed(1)}`}. Kicked ${MAX_KICKS - sim.kicksLeft} times, ${sim.nutmegs} nutmegs.`, last ? 'Back to menu' : `Next: ${LEVELS[level + 1].name}`, last ? menu : () => play(level + 1));
   } else card('Cleared', 'They kicked you away three times. Change direction once a red ring appears, or hop over a slide.', 'Try again', retry);
@@ -150,7 +150,7 @@ const arrows = $('arrows'), local = new THREE.Vector3();
 function warn() { // arrows for defenders the camera cannot see
   const show = mode === 'game' && sim.phase === 'play'; let html = '';
   if (show) for (const d of sim.defenders) {
-    const dist = Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z); if (dist > 13) continue;
+    const dist = Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z); if (dist > 10) continue;
     local.set(d.x, 1, d.z).project(camera); const inView = local.z < 1 && Math.abs(local.x) < 1.02; if (inView) continue;
     const rx = d.x - sim.ball.x, rz = d.z - sim.ball.z, x = rx * Math.cos(yaw) - rz * Math.sin(yaw), y = rx * Math.sin(yaw) + rz * Math.cos(yaw);
     const l = Math.hypot(x, y) || 1, a = Math.atan2(y, x);
@@ -208,6 +208,7 @@ function draw(dt) {
 }
 
 // Keep the chosen level when a new version of the page is published.
+// (best-v2: times from the first five-level version are for different layouts.)
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ level }));
 const begin = (d) => { level = LEVELS[d?.level] ? d.level : Math.min(LEVELS.length - 1, Object.keys(best).length); menu(); $('play').disabled = false; $('play').textContent = 'Kick off'; requestAnimationFrame(frame); };
 if (hot?.ready) hot.ready(begin); else begin();

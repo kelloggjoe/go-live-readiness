@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Loose Ball</title>
-<meta name="claude:search" content="A 3D browser game where you are the soccer ball. Roll, burst and hop past human-sized defenders who try to kick you away, and get yourself into the goal. Five levels from a two-player kickabout to a cup final under floodlights, with a low camera behind the ball. A football dodging and chase game for keyboard, touch or gamepad.">
+<meta name="claude:search" content="A 3D browser game where you are the soccer ball. Roll, burst and hop past human-sized defenders who try to kick you away, and get yourself into the goal. Ten levels from a small kickabout to a pitch full of players under floodlights, with a low camera behind the ball. A football dodging and chase game for keyboard, touch or gamepad.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
 <style>
@@ -51,7 +51,7 @@ body[data-mode=menu] #menu{display:flex}
 .row p b{color:var(--sun)}
 #mute{background:none;color:#fff;border:2px solid #ffffff70;font-size:17px;margin-left:auto}
 .byTouch{display:none}
-@media(max-width:640px){#menu h1+p{max-width:13em}#levels{grid-template-columns:repeat(2,minmax(0,1fr))}#levels button{min-height:44px;padding:6px 10px}.foot{gap:12px}}
+@media(max-width:640px){#menu h1+p{max-width:13em}#levels{grid-template-columns:repeat(2,minmax(0,1fr))}#levels{gap:6px}#levels button{min-height:44px;padding:4px 10px;font-size:18px}#levels span{font-size:15px}.foot{gap:12px}}
 @media(max-height:480px){#levels span{display:none}#menu h1{font-size:56px}}
 
 /* Not quite opaque on purpose: Chromium can drop the canvas under a fully opaque layer. */
