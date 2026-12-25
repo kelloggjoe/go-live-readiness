@@ -44,6 +44,23 @@ s = ref('reverse'); run(s, 2.3); const z0 = s.ball.z; run(s, 0.5, { ...hush, z: 
 s = new Sim({ ...empty, tilt: { power: 5, period: 9 } }, () => 0.3); run(s, 5);
 assert.ok(s.ball.x > 3, 'the ball rolls downhill by itself');
 
+s = new Sim({ ...empty, pads: [[0, -3]], defenders: [{ role: 'hold', x: 0, z: -8, speed: 0, windup: 9 }] }); let top = 0;
+for (let i = 0; i < 230; i++) { s.step(1 / 120, north); top = Math.max(top, s.ball.y); }
+assert.ok(top > 3.5 && s.ball.z < -10, 'a trampoline clears a standing player');
+assert.ok(run(new Sim({ ...empty, holes: [{ x: 0, z: -10, rx: 60, rz: 4 }], pads: [[0, -3]] }), 2.6, north).ball.z < -15, 'and a gap too wide to hop');
+
+s = run(new Sim({ ...empty, portals: [[0, -3, 20, -30]] }), 0.9, north);
+assert.ok(s.ball.x > 19 && s.ball.z < -29, 'a portal moves you'); assert.ok(run(s, 0.5, north).ball.x > 19, 'without bouncing you back');
+
+s = new Sim({ ...empty, mowers: [[-9, 0, 9, 0, 9]], defenders: [{ role: 'hold', x: -5, z: 0, speed: 0, windup: 9 }] }); run(s, 0.6);
+assert.equal(s.defenders[0].state, 'getup', 'mowers flatten defenders'); run(s, 0.6); assert.equal(s.kicksLeft, 2, 'and you');
+
+s = new Sim({ ...empty, decoys: [[0, -8]], defenders: [{ role: 'chase', x: 0, z: -14, speed: 6, windup: 0.5 }] }); run(s, 1);
+assert.ok(s.defenders[0].mark, 'the nearer decoy fools them');
+
+const torch = (heading) => { const t = new Sim({ ...empty, dark: true, defenders: [{ role: 'hold', x: 0, z: -8, speed: 6, windup: 0.4 }] }); t.defenders[0].heading = heading; t.step(1 / 120, hush); return t.defenders[0].alert > 0; };
+assert.ok(torch(0), 'seen in the beam'); assert.ok(!torch(Math.PI), 'not seen from behind');
+
 // Nothing gets out of bounds: burst and hop at every edge, then try to score.
 for (let i = 0; i < 48; i++) {
   const a = (i / 48) * Math.PI * 2, input = { x: Math.sin(a), z: Math.cos(a), boost: true, hop: true };

@@ -19,10 +19,11 @@ export const ASSETS = {
   concrete: { tile: 3 },   // stands
   boards: {},              // advertising boards, one image per 12 m board
   goalFrame: {},
+  football: {},            // x goes round the ball, y runs from tip to tip
   ball: {},                // equirectangular (2:1), like a globe
   jersey: {}, shorts: {}, socks: {}, boots: {}, skin: {}, hair: {},
   keeperJersey: {}, gloves: {},
-  refJersey: {}, hat: {}
+  refJersey: {}, hat: {}, helmet: {}, mower: {},
 };
 
 export const DETAIL = {

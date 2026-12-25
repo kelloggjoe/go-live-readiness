@@ -12,11 +12,12 @@ const G = {
   hair: new THREE.SphereGeometry(0.136, 20, 10, 0, Math.PI * 2, 0, 1.45), bun: new THREE.SphereGeometry(0.06, 12, 10),
   neck: new THREE.CylinderGeometry(0.055, 0.06, 0.12, 10), sleeve: cap(0.068, 0.15), arm: cap(0.046, 0.24), hand: new THREE.SphereGeometry(0.055, 10, 8),
   glove: new THREE.SphereGeometry(0.085, 10, 8), short: cap(0.105, 0.2), thigh: cap(0.075, 0.28), shin: cap(0.062, 0.3),
-  boot: cap(0.055, 0.17), eye: new THREE.SphereGeometry(0.017, 8, 6), hat: new THREE.ConeGeometry(0.12, 0.36, 16), brim: new THREE.CylinderGeometry(0.21, 0.22, 0.02, 24), brow: new THREE.BoxGeometry(0.05, 0.012, 0.02), number: new THREE.PlaneGeometry(0.26, 0.26),
+  boot: cap(0.055, 0.17), eye: new THREE.SphereGeometry(0.017, 8, 6), helmet: new THREE.SphereGeometry(0.172, 22, 16, 0, Math.PI * 2, 0, 1.95), bar: new THREE.TorusGeometry(0.155, 0.011, 6, 18, Math.PI), pad: new THREE.SphereGeometry(0.15, 14, 10), hat: new THREE.ConeGeometry(0.12, 0.36, 16), brim: new THREE.CylinderGeometry(0.21, 0.22, 0.02, 24), brow: new THREE.BoxGeometry(0.05, 0.012, 0.02), number: new THREE.PlaneGeometry(0.26, 0.26),
 };
 const SKIN = ['#8d5a3b', '#f0c3a0', '#5c3a28', '#d79f74', '#b97b52', '#f3cfb4', '#6f452e'];
 const HAIR = ['#1c1512', '#6b3f1f', '#15110f', '#d9a441', '#2a1c14', '#a5481f', '#111'];
 
+let zebra; const stripes = () => (zebra ??= canvasTexture(256, 8, (c) => { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#fff' : '#111'; c.fillRect(i * 16, 0, 16, 8); } }));
 const merged = new Map(); // shape -> geometry, shared by every player with that shape
 
 function mergeRig(shape, group, parts, bones, mats) {
@@ -48,15 +49,16 @@ function mergeRig(shape, group, parts, bones, mats) {
   return mesh;
 }
 
-export function createFootballer(def, index) {
+export function createFootballer(def, index, game = 'soccer') {
+  const grid = game === 'football'; // helmet, pads and different colours
   const keeper = def.role === 'keeper', ref = def.role === 'ref', magic = ref ? SPELLS[def.spell].color : '#fff', mats = [];
   const mat = (slot, opts) => { const m = surface(slot, { transparent: true, ...opts }); mats.push(m); return m; };
   const M = {
-    top: mat(keeper ? 'keeperJersey' : ref ? 'refJersey' : 'jersey', { color: keeper ? '#f2c414' : ref ? '#17171c' : '#e23a3a' }),
-    shorts: mat('shorts', { color: keeper ? '#1f2430' : ref ? '#17171c' : '#fff' }), socks: mat('socks', { color: keeper ? '#f2c414' : ref ? '#17171c' : '#e23a3a' }),
+    top: mat(keeper ? 'keeperJersey' : ref ? 'refJersey' : 'jersey', { color: keeper ? '#f2c414' : ref ? '#17171c' : grid ? '#1d3a8f' : '#e23a3a', ...(ref && grid && { map: stripes(), color: '#fff' }) }),
+    shorts: mat('shorts', { color: keeper ? '#1f2430' : ref ? '#17171c' : grid ? '#c9cfda' : '#fff' }), helmet: mat('helmet', { color: '#f0b429', roughness: 0.25 }), socks: mat('socks', { color: keeper ? '#f2c414' : ref ? '#17171c' : grid ? '#1d3a8f' : '#e23a3a' }),
     boots: mat('boots', { color: ['#16181d', '#f4f4f4', '#2bd1c2'][index % 3], roughness: 0.4 }),
     skin: mat('skin', { color: SKIN[index % 7], roughness: 0.65 }), hair: mat('hair', { color: HAIR[index % 7] }),
-    gloves: mat('gloves', { color: magic, ...(ref && { emissive: magic, emissiveIntensity: 0.6 }) }), hat: mat('hat', { color: '#2a1a4a' }), eyes: mat('eyes', { color: '#111', roughness: 0.2 }),
+    gloves: mat('gloves', { color: magic, ...(ref && { emissive: magic, emissiveIntensity: 0.6 }) }), hat: mat('hat', { color: '#2a1a4a' }), numberless: mat('facemask', { color: '#e8ebf0', roughness: 0.3 }), eyes: mat('eyes', { color: '#111', roughness: 0.2 }),
     number: mat('number', { map: canvasTexture(128, 128, (c) => {
       c.fillStyle = keeper ? '#1f2430' : '#fff'; c.font = '700 108px "Barlow Condensed", Impact, sans-serif';
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ref ? '' : keeper ? 1 : index + 2, 64, 70);
@@ -80,6 +82,11 @@ export function createFootballer(def, index) {
   part(head, G.head, M.skin).scale.set(0.92, 1.12, 1);
   part(head, G.hair, M.hair, 0, 0.022, -0.014).rotation.x = -0.35;
   if (index % 3 === 1) part(head, G.bun, M.hair, 0, 0.1, -0.13);
+  if (grid && !ref) {
+    part(head, G.helmet, M.helmet, 0, 0.03, -0.02).rotation.x = -0.5;
+    for (const y of [-0.035, -0.09]) part(head, G.bar, M.numberless, 0, y, 0.03).rotation.x = Math.PI / 2;
+    for (const s of [-1, 1]) part(chest, G.pad, M.top, s * 0.2, 0.56).scale.set(1.15, 0.8, 1.1);
+  }
   if (ref) { part(head, G.brim, M.hat, 0, 0.09, -0.01); part(head, G.hat, M.hat, 0, 0.27, -0.02).rotation.x = -0.12; part(head, G.brim, M.gloves, 0, 0.115, -0.01).scale.set(0.58, 1.6, 0.58); }
   for (const s of [-1, 1]) {
     part(head, G.eye, M.eyes, s * 0.045, 0.012, 0.115);
@@ -95,7 +102,7 @@ export function createFootballer(def, index) {
     return { s, shoulder, elbow, hip, knee };
   };
   const L = limb(1), R = limb(-1);
-  const mesh = mergeRig(`${def.role === 'keeper' || ref ? def.role : 'player'}${index % 3 === 1}`, group, parts, bones, mats);
+  const mesh = mergeRig(`${game}${def.role === 'keeper' || ref ? def.role : 'player'}${index % 3 === 1}`, group, parts, bones, mats);
 
   // Pose values ease toward their targets, so states blend into each other.
   const pose = { lean: 0, drop: 0, tilt: 0, lh: 0, lk: 0, rh: 0, rk: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, el: -0.6, nod: 0, sp: 0 };

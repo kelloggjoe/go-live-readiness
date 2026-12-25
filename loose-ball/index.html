@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Loose Ball</title>
-<meta name="claude:search" content="A 3D browser game where you are the soccer ball. Roll, burst and hop past human-sized defenders who try to kick you away, and get yourself into the goal. 21 levels in four chapters: a normal season, a pitch full of sinkholes, wizard referees who curse you, and a stadium that tips from side to side, with a low camera behind the ball. A football dodging and chase game for keyboard, touch or gamepad.">
+<meta name="claude:search" content="A 3D browser game where you are the soccer ball. Roll, burst and hop past human-sized defenders who try to kick you away, and get yourself into the goal or the end zone. Choose soccer, or American football with a wobbling oval ball. Each has 36 levels in nine chapters, with sinkholes, wizard referees, a tipping stadium, trampolines, decoy balls, wormholes, mowers and stealth in the dark, with a low camera behind the ball. A football dodging and chase game for keyboard, touch or gamepad.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
 <style>
@@ -40,16 +40,18 @@ body[data-mode=game] #hud,body[data-mode=paused] #hud{display:block}
 
 #menu{position:fixed;inset:0;overflow:auto;touch-action:pan-y;padding:clamp(18px,4vw,44px);flex-direction:column;justify-content:space-between;gap:24px}
 body[data-mode=menu] #menu{display:flex}
-#menu h1{font-size:clamp(60px,12vw,124px);line-height:.84;font-weight:700;letter-spacing:-.015em;text-shadow:0 2px 0 #12265055}
-#menu h1+p{font-size:clamp(19px,2.6vw,24px);font-weight:600;max-width:19em;margin-top:14px;text-shadow:0 1px 4px #0009}
-.foot{background:var(--navy);margin:0 calc(-1*clamp(18px,4vw,44px)) calc(-1*clamp(18px,4vw,44px));padding:18px clamp(18px,4vw,44px) 22px;display:grid;gap:16px}
+#menu h1{font-size:clamp(54px,min(12vw,17vh),124px);line-height:.84;font-weight:700;letter-spacing:-.015em;text-shadow:0 2px 0 #12265055}
+#menu h1+p{font-size:clamp(19px,2.6vw,24px);font-weight:600;max-width:19em;margin-top:10px;text-shadow:0 1px 4px #0009}
+.foot{background:var(--navy);margin:0 calc(-1*clamp(18px,4vw,44px)) calc(-1*clamp(18px,4vw,44px));padding:12px clamp(18px,4vw,44px) 16px;display:grid;gap:12px}
 #slope{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600}
 #slope i{width:56px;height:56px;border:3px solid #fff;border-radius:50%;background:#0b1530a6;display:grid;place-items:center}
 #slope b{width:16px;height:16px;border-radius:50%;background:var(--sun)}
 #curse{position:absolute;left:50%;bottom:78px;transform:translateX(-50%);background:#0b1530d9;border:3px solid var(--c);border-radius:8px;padding:6px 14px 10px;min-width:150px;text-align:center;font-size:21px}
 #curse>div{height:7px;background:#fff3;border-radius:4px;margin-top:4px;overflow:hidden}#curseFill{height:100%;background:var(--c);transform-origin:left}
-#chapters{display:flex;flex-wrap:wrap;gap:4px 6px}
-#chapters button{background:none;color:#d5e0f7;padding:6px 12px;min-height:44px;border-bottom:4px solid transparent;border-radius:0}
+#games{display:inline-flex;gap:4px;margin-top:10px;padding:3px;background:#122650d9;border-radius:9px}
+#games button{background:none;color:#fff;min-width:104px}#games [aria-pressed=true]{background:var(--sun);color:var(--navy)}
+#chapters{display:flex;flex-wrap:wrap;gap:0 2px}
+#chapters button{background:none;color:#d5e0f7;padding:6px 8px;min-height:44px;font-size:17.5px;border-bottom:4px solid transparent;border-radius:0}
 #chapters button:hover{color:#fff}#chapters [aria-pressed=true]{color:#fff;border-color:var(--sun)}
 #levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 #levels button{text-align:left;background:#22417d;color:#fff;padding:9px 12px;line-height:1.15}
@@ -59,7 +61,7 @@ body[data-mode=menu] #menu{display:flex}
 .row p b{color:var(--sun)}
 #mute{background:none;color:#fff;border:2px solid #ffffff70;font-size:17px;margin-left:auto}
 .byTouch{display:none}
-@media(max-width:640px){#menu h1+p{max-width:13em}#levels{grid-template-columns:repeat(2,minmax(0,1fr))}#chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px}#chapters button{padding:4px;font-size:18px}#levels{gap:6px}#levels button{min-height:44px;padding:4px 10px;font-size:18px}#levels span{font-size:15px}.foot{gap:12px}}
+@media(max-width:640px){#menu h1+p{max-width:13em}#levels{grid-template-columns:repeat(2,minmax(0,1fr))}#chapters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 4px}#chapters button{padding:2px;font-size:17px}#levels{gap:6px}#levels button{min-height:44px;padding:4px 10px;font-size:18px}#levels span{font-size:15px}.foot{gap:12px}}
 @media(max-height:480px){#levels span{display:none}#menu h1{font-size:56px}}
 
 /* Not quite opaque on purpose: Chromium can drop the canvas under a fully opaque layer. */
@@ -77,7 +79,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
   #hop{right:22px;bottom:122px}#boostBtn{right:98px;bottom:30px;background:var(--sun)}
   #boost{bottom:auto;top:104px;width:150px}#boost span{display:none}
   #curse{bottom:auto;top:132px}
-  .byTouch{display:block}.byKeys{display:none}
+  .byTouch{display:block;order:3}.byKeys{display:none}
 }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
@@ -88,7 +90,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
 <div id="hud">
   <header>
     <div><div id="levelName"></div><div id="kicks" aria-label="Lives left"></div><div id="slope" hidden><i><b id="slopeDot"></b></i>Downhill</div></div>
-    <div><span id="distance">0</span><div>m to goal</div></div>
+    <div><span id="distance">0</span><div id="unit">m to goal</div></div>
     <div><button id="pause">Pause</button><div><span id="time">0.0</span> s</div></div>
   </header>
   <div id="arrows"></div>
@@ -103,7 +105,8 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
 <button id="boostBtn" class="touch">Burst</button>
 
 <main id="menu">
-  <div><h1>Loose Ball</h1><p>You are the ball. Get yourself into the goal before somebody boots you back up the pitch.</p></div>
+  <div><h1>Loose Ball</h1><p id="tagline">You are the ball. Get yourself into the goal before somebody boots you back up the pitch.</p>
+    <div id="games" role="group" aria-label="Choose a game"><button id="soccer" aria-pressed="true">Soccer</button><button id="football" aria-pressed="false">Football</button></div></div>
   <div class="foot">
     <div id="chapters" role="group" aria-label="Choose a chapter"></div>
     <div id="levels" role="group" aria-label="Choose a level"></div>

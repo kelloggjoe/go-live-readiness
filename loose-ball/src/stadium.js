@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PITCH, GOAL } from './sim.js';
+import { PITCH, GOAL, TD_LINE } from './sim.js';
 import { surface, canvasTexture, metreUVs } from './materials.js';
 import { DETAIL } from './assets.js';
 import { cutHoles, patchHoles, createHoles } from './holes.js';
@@ -8,7 +8,7 @@ const GRASS = '#3f9a45', STRIPE = 5.25; // mown stripes, metres
 const W = PITCH.halfW + PITCH.apron, L = PITCH.halfL + PITCH.apron;
 const box = (w, h, d) => metreUVs(new THREE.BoxGeometry(w, h, d));
 
-function pitch(root) {
+function pitch(root, soccer) {
   // Vertex colours carry the stripes, so they still show through an HD grass map.
   const rows = [];
   for (let z = -L - 3; z < L + 3;) { const n = Math.min(L + 3, (Math.floor(z / STRIPE + 1e-6) + 1) * STRIPE); rows.push([z, n]); z = n; }
@@ -28,7 +28,7 @@ function pitch(root) {
   m.receiveShadow = true; root.add(m);
 
   const paint = cutHoles(new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const flat = (geo, x, z) => { const o = new THREE.Mesh(geo, paint); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.006, z); o.receiveShadow = true; root.add(o); };
+  const flat = (geo, x, z) => { const o = new THREE.Mesh(geo, paint); o.rotation.x = -Math.PI / 2; o.position.set(x, 0.006, z); o.receiveShadow = true; soccer.add(o); };
   const t = 0.12, line = (x, z, w, d) => flat(new THREE.PlaneGeometry(w, d), x, z);
   const w = PITCH.halfW, l = PITCH.halfL;
   for (const s of [-1, 1]) {
@@ -43,6 +43,27 @@ function pitch(root) {
   }
   line(0, 0, w * 2, t);
   flat(new THREE.RingGeometry(9.09, 9.21, 80), 0, 0); flat(new THREE.CircleGeometry(0.16, 20), 0, 0);
+}
+
+// An American football field on the same ground. Goal lines sit at +-43.5 m, which
+// makes a painted yard 0.87 m.
+function gridiron(root) {
+  const O = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, white = cutHoles(new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, ...O }));
+  const lay = (w, d, x, z, mat = white, turn = 0) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat); o.position.set(x, 0.006, z); o.rotation.y = turn; o.receiveShadow = true; root.add(o); return o; };
+  const w = PITCH.halfW, l = PITCH.halfL, g = -TD_LINE, yard = g / 50;
+  const letters = (text, ink, back, W = 1024, H = 144) => cutHoles(new THREE.MeshStandardMaterial({ roughness: 1, ...O, map: canvasTexture(W, H, (c) => { if (back) { c.fillStyle = back; c.fillRect(0, 0, W, H); } c.fillStyle = ink; c.font = `700 ${H * 0.86}px "Barlow Condensed", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, W / 2, H * 0.54); }) }));
+  for (const s of [-1, 1]) {
+    lay(w * 2, l - g, 0, s * (g + l) / 2, letters('LOOSE BALL', '#ffffff', s < 0 ? '#1d3a8f' : '#a8332b'), s > 0 ? Math.PI : 0);
+    lay(0.16, l * 2, s * w, 0); lay(w * 2, 0.16, 0, s * l);
+    lay(w * 2, 0.34, 0, s * g, s < 0 ? cutHoles(new THREE.MeshStandardMaterial({ color: '#ffd21f', emissive: '#ffd21f', emissiveIntensity: 0.4, ...O })) : white);
+  }
+  for (let y = 5; y < 100; y += 5) lay(w * 2, 0.12, 0, g - y * yard);
+  const ticks = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.1, 0.6).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), white, 4 * 99), m = new THREE.Matrix4(); let n = 0;
+  for (let y = 1; y < 100; y++) for (const x of [-w + 0.7, -6, 6, w - 0.7]) ticks.setMatrixAt(n++, m.makeTranslation(x, 0.006, g - y * yard)); ticks.frustumCulled = false; root.add(ticks);
+  for (let y = 10; y < 100; y += 10) { const mat = letters(String(y > 50 ? 100 - y : y).split('').join(' '), '#fff', null, 256, 160); for (const s of [-1, 1]) lay(4.4, 2.75, s * 20, g - y * yard, mat); }
+  const yellow = surface('goalFrame', { color: '#ffd21f', roughness: 0.4 });
+  const bar = (r, len, x, y, z, side) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), yellow); o.position.set(x, y, z); if (side) o.rotation.z = Math.PI / 2; o.castShadow = true; root.add(o); };
+  for (const s of [-1, 1]) { const z = s * (l + 1.4); bar(0.12, 3.05, 0, 1.52, z); bar(0.08, 5.64, 0, 3.05, z, true); for (const e of [-1, 1]) bar(0.06, 6.5, e * 2.82, 6.3, z); }
 }
 
 // Blades live in a patch that follows the ball. The shader wraps each blade to
@@ -96,7 +117,7 @@ function goal(root, s) {
   for (const e of [-1, 1]) { const o = net(G.depth, G.height); o.rotation.y = Math.PI / 2; o.position.set(e * G.halfW, G.height / 2, z + s * G.depth / 2); root.add(o); }
 }
 
-function boards(root) {
+function boards(root, football) {
   const ads = [['Loose Ball', '#123c8c', '#fff'], ['Mind the boots', '#fff', '#d42f2f'], ['Hop to it', '#ffd21f', '#17213a'], ['Keep rolling', '#d42f2f', '#fff']];
   const mats = ads.map(([text, bg, ink]) => surface('boards', { roughness: 0.6, map: canvasTexture(1024, 80, (c, w, h) => {
     c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = ink; c.font = '700 64px "Barlow Condensed", Impact, sans-serif';
@@ -111,6 +132,7 @@ function boards(root) {
   };
   const gap = GOAL.halfW + 0.08, end = W - gap; // leave the goal you attack open
   for (const s of [-1, 1]) run(end, (o, t) => { o.position.x = s * (gap + end / 2) + t; o.position.z = -L; });
+  { const o = new THREE.Mesh(new THREE.PlaneGeometry(gap * 2, 0.94), mats[2]); o.position.set(0, 0.47, -L); football.add(o); }
   run(W * 2, (o, t) => { o.position.x = t; o.position.z = L; o.rotation.y = Math.PI; });
   run(L * 2, (o, t) => { o.position.z = t; o.position.x = -W; o.rotation.y = Math.PI / 2; });
   run(L * 2, (o, t) => { o.position.z = t; o.position.x = W; o.rotation.y = -Math.PI / 2; });
@@ -146,11 +168,12 @@ function stands(root) {
 
 export function createStadium(scene) {
   const root = new THREE.Group(); scene.add(root);
-  pitch(root); goal(root, -1); goal(root, 1); boards(root);
+  const soccer = new THREE.Group(), football = new THREE.Group(); root.add(soccer, football);
+  pitch(root, soccer); goal(soccer, -1); goal(soccer, 1); gridiron(football); boards(root, football);
   const holes = createHoles(root), moveBlades = blades(root), fans = stands(root);
 
   const marker = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.9, 4), new THREE.MeshBasicMaterial({ color: '#ffd21f', fog: false }));
-  marker.rotation.x = Math.PI; root.add(marker); // points down at the goal
+  marker.rotation.x = Math.PI; soccer.add(marker); // points down at the goal
 
   const lampMat = new THREE.MeshBasicMaterial({ color: '#fff' }), pole = new THREE.MeshStandardMaterial({ color: '#7d8694' });
   for (const x of [-1, 1]) for (const z of [-1, 1]) {
@@ -175,6 +198,7 @@ export function createStadium(scene) {
 
   return {
     holes,
+    setGame(g) { soccer.visible = g === 'soccer'; football.visible = g === 'football'; },
     setSky(s) {
       sky.material.uniforms.top.value.set(s.top); sky.material.uniforms.low.value.set(s.horizon); scene.fog.color.set(s.horizon);
       sun.color.set(s.sun); sun.intensity = s.sunPower; fill.intensity = s.ambient; fill.color.set(s.horizon).lerp(new THREE.Color('#fff'), 0.5);
