@@ -39,6 +39,7 @@ const SOUNDS = {
   bump: () => tone('sine', 120, 55, 0.13, 0.55),
   post: () => { tone('triangle', 920, 860, 0.7, 0.35); roar(0.2, 0.4); },
   windup: () => tone('square', 660, 880, 0.09, 0.07),
+  sprint: () => { for (let i = 0; i < 6; i++) tone('sine', 130 + i * 12, 60, 0.07, 0.35, i * 0.1); tone('triangle', 700, 1050, 0.16, 0.12); },
   swing: () => hiss(900, 0.18, 0.5),
   slide: () => hiss(420, 0.55, 0.7),
   kicked: () => { tone('sine', 190, 45, 0.22, 1); hiss(1500, 0.08, 0.7); roar(0.22, 0.8); },

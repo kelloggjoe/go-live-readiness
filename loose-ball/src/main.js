@@ -148,10 +148,11 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 const HANDLERS = {
-  kicked(e) { shake = 1; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : game === 'football' ? 'Punted!' : 'Kicked away!', sim.kicksLeft ? `${sim.kicksLeft} ${sim.kicksLeft === 1 ? 'life' : 'lives'} left` : ''); },
+  kicked(e) { shake = 1; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', sim.kicksLeft ? `${sim.kicksLeft} ${sim.kicksLeft === 1 ? 'life' : 'lives'} left` : ''); },
   nutmeg() { banner('Nutmeg!', 'Burst refilled', 1); },
   goal() { excitement = 1; banner(game === 'football' ? 'Touchdown!' : 'Goal!', '', 1.8); },
   squash(e) { turf(e.x, e.z, 14); },
+  sprint() { if (bannerTimer <= 0) banner('Sprinter!', '', 0.7); },
   spotted() { if (bannerTimer <= 0) banner('Spotted!', '', 0.7); },
   post() { shake = 0.3; banner('Off the post!', '', 0.9); },
   hop() { hopUsed(); },
@@ -198,7 +199,7 @@ function warn() { // arrows for defenders the camera cannot see
     local.set(d.x, 1, d.z).project(camera); const inView = local.z < 1 && Math.abs(local.x) < 1.02; if (inView) continue;
     const rx = d.x - sim.ball.x, rz = d.z - sim.ball.z, x = rx * Math.cos(yaw) - rz * Math.sin(yaw), y = rx * Math.sin(yaw) + rz * Math.cos(yaw);
     const l = Math.hypot(x, y) || 1, a = Math.atan2(y, x);
-    html += `<i class="${dist < 5 ? 'near' : ''}" style="left:${50 + (x / l) * 44}%;top:${50 + (y / l) * 36}%;transform:rotate(${a}rad) scale(${1.5 - dist / 18})"></i>`;
+    html += `<i class="${d.dash > 0 ? 'fast' : dist < 5 ? 'near' : ''}" style="left:${50 + (x / l) * 44}%;top:${50 + (y / l) * 36}%;transform:rotate(${a}rad) scale(${1.5 - dist / 18})"></i>`;
   }
   if (arrows.innerHTML !== html) arrows.innerHTML = html;
 }
@@ -246,6 +247,7 @@ function draw(dt) {
       const casting = d.state === 'cast'; ring.visible = d.state !== 'fallen'; ring.position.set(d.x, 0.025, d.z); ring.scale.setScalar(REF_RANGE);
       ring.children[1].visible = casting; ring.children[1].scale.setScalar(Math.min(1, d.t / 1.1) || 0.01);
     }
+    if (d.dash > 0 && Math.random() < 0.25) turf(d.x, d.z, 1, 0.6);
     if (d.state === 'slide' && Math.random() < 0.5) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);

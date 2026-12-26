@@ -16,6 +16,9 @@ const BODY = 0.25; // radius of a footballer the ball can bounce off
 const PRESS_RANGE = 9; // how close the ball must be before a 'hold' player goes for it
 export const REACH = 1.05;
 const KEEPER_REACH = 1.2;
+// Sprinters: once you are past one they can run this fast for a while. That beats
+// your roll but not your burst. range is how close they must be to try it.
+export const SPRINT = { speed: 9.3, secs: 2.2, rest: 5, range: 6 };
 const WAKE = 0.8; // defenders stand still for this long after the whistle
 
 // What a referee can do to you. stadium.js and main.js read the colours and names.
@@ -76,7 +79,7 @@ export class Sim {
     this.defenders = level.defenders.map((d) => ({
       ...d, vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
       heading: Math.atan2(level.ball.x - d.x, level.ball.z - d.z),
-      state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false,
+      state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, dash: 0, breath: 0, hook: false,
       reach: d.role === 'keeper' ? KEEPER_REACH : REACH,
     }));
   }
@@ -196,9 +199,11 @@ export class Sim {
       if (this.dark && d.role !== 'keeper' && d.role !== 'ref') { this.look(d, dt); d.pressing = d.alert > 0 && d.state !== 'fallen'; continue; }
       d.pressing = d.role === 'chase';
       if (d.state === 'fallen') { d.pressing = false; continue; }
+      if (d.dash > 0) { d.pressing = true; continue; }
       if (d.role !== 'hold') continue;
       d.gap = Math.hypot(this.ball.x - d.x, this.ball.z - d.z);
-      if (d.gap < PRESS_RANGE) near.push(d);
+      if (d.sprint && d.breath <= 0 && d.gap < SPRINT.range && this.behind(d)) d.pressing = true;
+      else if (d.gap < PRESS_RANGE) near.push(d);
     }
     near.sort((p, q) => p.gap - q.gap).slice(0, this.press).forEach((d) => { d.pressing = true; });
   }
@@ -346,16 +351,21 @@ export class Sim {
     else { b.z = back - r; b.vz *= -0.3; }
   }
 
+  // Is this player on your own side of the ball, so that a kick would help you?
+  behind(d) { return d.role !== 'keeper' && d.z > this.ball.z + 0.2; }
+
+  // From behind, or facing the wrong way, they cannot kick you backwards, so they hook a foot round the
+  // front and drag you back instead. It is shorter and lower than a kick.
   kick(d) {
-    const b = this.ball;
+    const b = this.ball, drag = d.role !== 'keeper' && (this.behind(d) || Math.cos(d.heading) < -0.2);
     this.kicksLeft--; this.spell = null;
     const side = (this.random() - 0.5) * 0.9 - clamp(b.x / PITCH.halfW, -1, 1) * 0.4;
     const dx = Math.sin(d.heading) * 0.35 + side, dz = 1.1, l = Math.hypot(dx, dz);
-    b.vx = (dx / l) * 12; b.vz = (dz / l) * 12; b.vy = 7.2;
+    const v = drag ? 9.5 : 12; b.vx = (dx / l) * v; b.vz = (dz / l) * v; b.vy = drag ? 4.6 : 7.2; d.dash = 0; d.hook = drag;
     b.y = Math.max(b.y, BALL.r + 0.05); b.grounded = false;
     if (this.egg) { b.air = 1; const s = 9 + this.random() * 9; b.w = [(b.vz / 12) * s, (this.random() - 0.5) * 6, (-b.vx / 12) * s]; }
     this.setPhase('kicked');
-    this.emit('kicked', { x: b.x, y: b.y, z: b.z, by: d.role });
+    this.emit('kicked', { x: b.x, y: b.y, z: b.z, by: d.role, drag });
   }
 
   moveDefender(d, dt) {
@@ -363,7 +373,7 @@ export class Sim {
     const b = this.ball;
     d.px = d.x; d.pz = d.z;
     d.t += dt;
-    d.cooldown = Math.max(0, d.cooldown - dt);
+    d.cooldown = Math.max(0, d.cooldown - dt); d.breath = Math.max(0, d.breath - dt); d.dash = Math.max(0, d.dash - dt);
     let tx = 0, tz = 0, accel = 13, face = null; // wanted velocity, and where to look
     const dx = b.x - d.x, dz = b.z - d.z, dist = Math.hypot(dx, dz) || 1e-6;
     const live = this.phase === 'play' && this.safe <= 0 && !this.falling;
@@ -388,6 +398,10 @@ export class Sim {
     } else if (d.state === 'windup') {
       face = Math.atan2(dx, dz);
       tx = Math.sin(d.heading) * d.speed * 0.4; tz = Math.cos(d.heading) * d.speed * 0.4;
+      if (d.hook) { // run alongside, a stride off the ball, ready to reach round it
+        const top = d.dash > 0 ? d.sprint : d.speed, x = b.vx + (dx / dist) * (dist - 0.7) * 5, z = b.vz + (dz / dist) * (dist - 0.7) * 5, k = Math.min(1, top / (Math.hypot(x, z) || 1));
+        tx = x * k; tz = z * k; accel = 6; // flat out, so a sharp swerve loses them
+      }
       if (d.role === 'keeper') { tx = clamp(dx * 4, -d.speed, d.speed); tz = 0; }
       if (d.t >= d.windup) {
         d.state = 'swing'; d.t = 0; this.emit('swing');
@@ -415,6 +429,9 @@ export class Sim {
       const gx = d.homeX + Math.sin(d.walk * 0.45) * 5 - d.x, gz = d.homeZ + Math.sin(d.walk * 0.31 + 1) * 3 - d.z, l = Math.hypot(gx, gz) || 1, s = Math.min(1.8, l);
       tx = (gx / l) * s; tz = (gz / l) * s; face = Math.sin(d.walk * 0.7) * 1.9;
     } else if (this.time > WAKE) {
+      if (d.sprint && live && d.breath <= 0 && d.pressing && dist > 1.4 && dist < SPRINT.range && this.behind(d) && b.vz < -3 && !this.defenders.some((o) => o.dash > 0)) {
+        d.dash = SPRINT.secs; d.breath = SPRINT.secs + SPRINT.rest; this.emit('sprint');
+      }
       const go = this.steer(d, dist); tx = go.x; tz = go.z; face = go.face;
       if (live && d.cooldown <= 0) this.chooseTackle(d, dx, dz, dist);
     }
@@ -435,7 +452,7 @@ export class Sim {
 
   steer(d, dist) {
     const b = this.ball;
-    let gx, gz, speed = d.speed, face = null;
+    let gx, gz, speed = d.dash > 0 ? d.sprint : d.speed, face = null;
     if (d.role === 'keeper') {
       // Stand on the line from the ball to the centre of the goal.
       const f = clamp((GOAL.z + 1 - (GOAL.z - 2.5)) / Math.max(1, b.z - (GOAL.z - 2.5)), 0, 1);
@@ -446,7 +463,7 @@ export class Sim {
       gx = d.homeX * 0.8 + b.x * 0.35; gz = d.homeZ; speed *= 0.75;
       if (dist < 16) face = Math.atan2(b.x - d.x, b.z - d.z);
     } else {
-      const lead = Math.min(1.5, this.interceptTime(d));
+      const lead = Math.min(1.5, this.interceptTime(d, speed));
       gx = b.x + b.vx * lead; gz = b.z + b.vz * lead;
     }
     let x = gx - d.x, z = gz - d.z;
@@ -462,9 +479,9 @@ export class Sim {
   }
 
   // Soonest time a runner at full speed could meet the ball on its current path.
-  interceptTime(d) {
+  interceptTime(d, speed = d.speed) {
     const b = this.ball, x = b.x - d.x, z = b.z - d.z;
-    const A = b.vx ** 2 + b.vz ** 2 - d.speed ** 2, B = 2 * (x * b.vx + z * b.vz), C = x * x + z * z;
+    const A = b.vx ** 2 + b.vz ** 2 - speed ** 2, B = 2 * (x * b.vx + z * b.vz), C = x * x + z * z;
     if (Math.abs(A) < 0.01) return B < 0 ? -C / B : 0.5;
     const D = B * B - 4 * A * C;
     if (D < 0) return 0.5; // cannot catch it, so just give chase
@@ -473,6 +490,8 @@ export class Sim {
   }
 
   chooseTackle(d, dx, dz, dist) {
+    if (this.behind(d) && dist < 1.5) { d.state = 'windup'; d.t = 0; d.hook = true; this.emit('windup'); return; }
+    d.hook = false;
     const b = this.ball, T = d.windup, own = d.role === 'keeper' ? 0 : 0.4 * T;
     const px = dx + b.vx * T - Math.sin(d.heading) * d.speed * own, pz = dz + b.vz * T - Math.cos(d.heading) * d.speed * own;
     const facing = (Math.sin(d.heading) * dx + Math.cos(d.heading) * dz) / dist;

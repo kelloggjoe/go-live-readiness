@@ -1,6 +1,6 @@
 // Fires the ball at a standing player and checks what it does. Run by npm test.
 import assert from 'node:assert/strict';
-import { Sim } from '../src/sim.js';
+import { Sim, SPRINT } from '../src/sim.js';
 
 function fire({ offset = 0, height = 0.14, facing = 0 }) {
   const s = new Sim({ ball: { x: offset, z: 3 }, defenders: [{ role: 'hold', x: 0, z: 0, speed: 0, windup: 9 }] });
@@ -51,6 +51,23 @@ assert.ok(run(new Sim({ ...empty, holes: [{ x: 0, z: -10, rx: 60, rz: 4 }], pads
 
 s = new Sim({ ...empty, mowers: [[-9, 0, 9, 0, 9]], defenders: [{ role: 'hold', x: -5, z: 0, speed: 0, windup: 9 }] }); run(s, 0.6);
 assert.equal(s.defenders[0].state, 'getup', 'mowers flatten defenders'); run(s, 0.6); assert.equal(s.kicksLeft, 2, 'and you');
+
+// Being chased. The runner starts behind the ball with both already moving.
+const chase = (game, sprint, input) => {
+  const t = new Sim({ ball: { x: 0, z: 30 }, defenders: [{ role: 'chase', x: 0, z: 33, speed: 6.3, windup: 0.42, sprint }] }, Math.random, game), d = t.defenders[0];
+  t.time = 1; t.ball.vz = -7.5; d.vz = -6.3; d.heading = Math.PI;
+  for (let i = 0; i < 600 && t.phase === 'play'; i++) t.step(1 / 120, input(t, d));
+  return t;
+};
+for (const game of ['soccer', 'football']) {
+  assert.equal(chase(game, 0, () => north).kicksLeft, 3, `${game}: you outrun an ordinary defender`);
+  const hit = chase(game, SPRINT.speed, () => north), e = hit.events.find((q) => q.type === 'kicked');
+  assert.equal(hit.kicksLeft, 2, `${game}: a sprinter catches you`); assert.ok(e.drag && hit.ball.vz > 0, 'and drags you back');
+  assert.equal(chase(game, SPRINT.speed, (t, d) => ({ ...north, boost: d.dash > 0 })).kicksLeft, 3, `${game}: a burst gets away`);
+  assert.equal(chase(game, SPRINT.speed, (t, d) => ({ ...north, hop: d.state === 'windup' && d.t > 0.22 })).kicksLeft, 3, `${game}: so does a hop`);
+}
+s = run(new Sim({ ball: { x: 0, z: 0 }, defenders: [{ role: 'chase', x: 0, z: -6, speed: 6, windup: 0.4 }] }), 2.5);
+assert.equal(s.events.find((q) => q.type === 'kicked')?.drag, false, 'from the front it is still a kick');
 
 const torch = (heading) => { const t = new Sim({ ...empty, dark: true, defenders: [{ role: 'hold', x: 0, z: -8, speed: 6, windup: 0.4 }] }); t.defenders[0].heading = heading; t.step(1 / 120, hush); return t.defenders[0].alert > 0; };
 assert.ok(torch(0), 'seen in the beam'); assert.ok(!torch(Math.PI), 'not seen from behind');
