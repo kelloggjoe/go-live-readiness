@@ -18,6 +18,7 @@
 // refs:   spell-casting referees, as [spell, x, z]. Spells are in sim.js.
 // pads:    trampolines, as [x, z]. They throw you 4 m up and about 13 m on.
 // mowers:  as [x0, z0, x1, z1, speed]. They drive back and forth between the ends.
+// eased:   true = a gentle extra match early in the season, which football skips.
 // dark:    true = defenders patrol with torches and only chase what they see.
 // tilt:   { power, period }. The pitch tips a new way every period seconds.
 import { SPRINT, PAD, inOutline } from './sim.js';
@@ -39,6 +40,21 @@ const PLANS = [
     name: 'Sunday league', tip: 'Green boots can outrun your roll. When they come from behind, burst or hop.', sky: gold,
     ball: { x: 4, z: 0 }, press: 1, sprint: 1, speed: 5.7, windup: 0.48, keeper: 2.6,
     rows: [['chase', -20, [-5, 7]], ['hold', -31, [-15, -5, 5, 15]], ['hold', -42, [-7, 0, 7]]],
+  },
+  {
+    name: 'Midweek fixture', tip: 'Pick your gap in the line before you burst.', sky: day, eased: true,
+    ball: { x: -4, z: 0 }, press: 1, sprint: 1, speed: 5.72, windup: 0.48, keeper: 2.6,
+    rows: [['chase', -20, [-8, 6]], ['hold', -31, [-16, -6, 4, 14]], ['hold', -42, [-10, 0, 10]]],
+  },
+  {
+    name: 'Under the lights', tip: 'One of them slides. Hop over the legs.', sky: night, eased: true,
+    ball: { x: 3, z: 2 }, press: 1, sprint: 1, speed: 5.78, windup: 0.475, keeper: 2.65,
+    rows: [['chase', -18, [-7, 6]], ['hold', -28, [-17, -6, 6, 17]], ['hold', -41, [-12, -4, 4, 12], [1]]],
+  },
+  {
+    name: 'Cup replay', tip: 'When two close in, cut back the other way.', sky: dusk, eased: true,
+    ball: { x: -5, z: 3 }, press: 1, sprint: 2, speed: 5.84, windup: 0.465, keeper: 2.75,
+    rows: [['chase', -16, [-7, 6], [1]], ['hold', -27, [-17, -6, 6, 17]], ['hold', -41, [-15, -5, 5, 15], [2]]],
   },
   {
     name: 'Local derby', tip: 'Some of them slide. Hop over the legs.', sky: gold,
@@ -253,7 +269,7 @@ const FOOTBALL_TEXT = {
   9: ['Field storm', 'The whole roster is on. Good luck.'],
   16: ['Bent officials', 'Purple reverses your steering. Leave the circle to break the spell.'],
 };
-const GRIDIRON = SOCCER.map((level, i) => {
+const GRIDIRON = SOCCER.filter((l) => !l.eased).map((level, i) => {
   const [name, tip] = FOOTBALL_TEXT[i] ?? [level.name, level.tip], field = level.defenders.filter((d) => d.role !== 'keeper' && d.z > -39), { speed, windup } = level.defenders[0];
   const thin = level.dark || level.mowers || i % 10 < 5, n = thin ? 5 : 7, line = Array.from({ length: n }, (_, k) => ({ role: 'hold', x: ((k + 0.5) / n - 0.5) * 60, z: -40.5, speed, windup, slide: k % 3 === 1 }));
   // The ball is a handful, so everyone is a touch slower and easier to read.
@@ -276,7 +292,9 @@ function placeStars(level, i, last) {
   }
   return { ...level, stars: out };
 }
-export const LEVELS = SOCCER.map((l, i) => placeStars(l, i, -46));
+// i only varies the pattern. The eased matches take numbers after everyone else's, so adding them moved no other star.
+const regular = SOCCER.filter((l) => !l.eased), spare = SOCCER.filter((l) => l.eased);
+export const LEVELS = SOCCER.map((l) => placeStars(l, l.eased ? regular.length + spare.indexOf(l) : regular.indexOf(l), -46));
 export const FOOTBALL = GRIDIRON.map((l, i) => placeStars(l, i, -38));
 
 // Arcade: round 1 is one on one, and every round after it has one more defender. The same
