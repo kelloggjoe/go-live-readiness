@@ -35,8 +35,6 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - **Tipping point:** the whole pitch tips every few seconds. The dial points downhill.
 
 - **Trampolines:** throw you over heads and over gaps too wide to hop.
-- **Multiball:** defenders chase the nearest ball, and most of them are decoys.
-- **Wormholes:** rings of the same colour are joined. Only the ball fits.
 - **Mowers:** flatten you, and flatten defenders for a couple of seconds.
 - **Lights out:** defenders patrol with torches and only chase what the beam finds. Bursting is loud.
 
@@ -46,11 +44,11 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 
 ## Change it
 
-- `src/levels.js`: levels as plain data (rows of defenders, how many press at once, speed, warning time, slides, holes, referees, tilt, trampolines, decoys, portals, mowers, dark, sky). Football reuses the same list with its own names and defence.. Add an entry and it appears in the menu.
+- `src/levels.js`: levels as plain data (rows of defenders, how many press at once, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Football reuses the same list with its own names and defence. Add an entry and it appears in the menu.
 - `src/assets.js`: HD texture slots. Put a PBR set in `textures/`, name the files in the slot, reload. Also holds grass density and shadow size.
 - `src/footballer.js`: the placeholder players. To use rigged models, return the same `{ group, update, setGhost, dispose }` from `createFootballer()`.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
-- `src/gadgets.js`: draws trampolines, decoys, portals, mowers and torch beams.
+- `src/gadgets.js`: draws trampolines, mowers and torch beams.
 - `src/sim.js`: all rules and physics, with no rendering.
 
 `npm test` has two bots play every level: in both games: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
