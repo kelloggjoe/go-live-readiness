@@ -18,6 +18,7 @@ const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let calm = still;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('loose-ball:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('loose-ball:' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 
+const people = loadKit('soccer'); people.catch(() => {}); // on its way while the fonts load
 try { await Promise.race([Promise.all(['Ruckus', 'Ruckus Small', 'Ruckus Text'].map((f) => document.fonts.load(`40px "${f}"`))), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
 
 let renderer;
@@ -25,7 +26,8 @@ try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !DETAIL
 catch { $('status').textContent = 'This game needs WebGL, which this browser has turned off.'; throw new Error('WebGL is not available'); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
-await Promise.all([loadKit('soccer'), loadKit('football')]).catch((e) => { $('status').textContent = 'Could not load. Refresh the page to try again.'; throw e; });
+renderer.debug.checkShaderErrors = location.search.includes('check'); // asking about errors makes every shader wait
+await people.catch((e) => { $('status').textContent = 'Could not load. Refresh the page to try again.'; throw e; });
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 500);
 const stadium = createStadium(scene, renderer), gadgets = createGadgets(scene), lens = createLens(renderer);
@@ -53,8 +55,9 @@ function turf(x, z, n, power = 1) {
 }
 
 let mode = 'menu'; // menu | game | paused | over
-let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
-function setGame(g) {
+const gone = []; let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
+async function setGame(g) {
+  if (g === 'football') await loadKit(g); // not in the menu for now, so only fetched when asked for
   game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadBest(); stars = loadStars(); far = store.get(`arcade-${g}`, 0);
   setBall(); stadium.setGame(g); document.body.dataset.game = g;
   $('tagline').firstChild.textContent = g === 'football' ? 'You are the ball, and it is not round. Get over the goal line without getting booted.' : 'You are the ball. Get yourself into the goal before somebody boots you back up the pitch.';
@@ -86,21 +89,24 @@ const starPath = STAR.map(([x, y], i) => `${i ? 'L' : 'M'}${(12 + x * 9.5).toFix
 const starIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${starPath}"/></svg>`;
 const starRow = (n) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map((k) => `<svg viewBox="0 0 24 24" class="${k < n ? 'on' : ''}"><path d="${starPath}"/></svg>`).join('')}</span>`;
 
+let plays = 0; // goes up with every level started
 function load(i) {
+  plays++;
   level = i; plan = arcade ? arcadeRound(round, game) : LEVELS[i]; sim = new Sim(plan, Math.random, game);
-  for (const p of players) { scene.remove(p.view.group, p.ring); p.view.dispose(); }
+  for (const p of players) { scene.remove(p.view.group, p.ring); gone.push(p.view); } // thrown away after the next picture, so the new players can take over their shaders
   players = sim.defenders.map((d, n) => {
     const view = createFootballer(d, n, game), ring = new THREE.Group();
     ring.add(...(d.role === 'ref' ? [new THREE.Mesh(zoneGeo, zoneMats[d.spell][0]), new THREE.Mesh(discGeo, zoneMats[d.spell][1])] : [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)])); ring.position.y = 0.03; ring.visible = false;
     scene.add(view.group, ring); return { view, ring };
   });
-  stadium.setSky(plan.sky); stadium.holes.set(sim.holes); gadgets.set(sim); roll = 0;
+  stadium.setSky(plan.sky); stadium.holes.set(sim.holes); stadium.turf.setHoles(sim.holes.length > 0); gadgets.set(sim); roll = 0;
   $('slope').hidden = !sim.tilting; excitement = 0;
   snap();
   $('levelName').textContent = plan.name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS); $('stars').hidden = arcade; $('stars').innerHTML = starRow(0); shownBoost = 1; charge = fill = 0; $('sparks').replaceChildren(); freeze = 0; document.body.dataset.impact = ''; $('boost').classList.remove('fed'); $('boostBtn').classList.remove('fed');
 }
 
 function play(i) {
+  if (tier > pace.lowest && !pace.fixed && !pace.before) setTier(tier - 1); pace.rest = 0.6; pace.n = pace.sum = pace.before = 0;
   load(i); mode = 'game'; for (const p of pows.splice(0)) p.el.remove(); $('banner').classList.remove('on'); releaseAll(); startAudio(); sound('start');
   document.body.dataset.mode = 'game'; $('view').focus(); resize();
 }
@@ -129,7 +135,7 @@ let from = 'toSeason'; // the title button to go back to
 function go(screen, back) { sound('whoosh'); change(back ? 'back' : 'on', () => { show(screen); $(screen === 'title' ? from : focusOn[screen]).focus({ preventScroll: true }); }, still); }
 function drawShop() {
   const total = starTotal(); $('shopStars').innerHTML = `${starIcon}<b>${total}</b> of ${LEVELS.length * 3} stars`;
-  $('balls').innerHTML = BALLS.map((b, i) => { const open = unlocked(b, total), on = ball.id === b.id; return `<button data-ball="${b.id}" style="--n:${i * 0.6 + 1}" class="${open ? '' : 'shut'}" aria-pressed="${on}" ${open ? '' : 'aria-disabled="true"'} aria-label="${b.name}, ${on ? 'in use' : open ? 'unlocked' : `needs ${b.stars} stars`}"><img src="${ballPicture(renderer, scene, b.id)}" alt="" width="110" height="110"><b>${b.name}</b><span>${on ? 'In use' : open ? 'Use' : `${starIcon}${b.stars}`}</span></button>`; }).join('');
+  $('balls').innerHTML = BALLS.map((b, i) => { const open = unlocked(b, total), on = ball.id === b.id; return `<button data-ball="${b.id}" style="--n:${i * 0.6 + 1}" class="${open ? '' : 'shut'}" aria-pressed="${on}" ${open ? '' : 'aria-disabled="true"'} aria-label="${b.name}, ${on ? 'in use' : open ? 'unlocked' : `needs ${b.stars} stars`}"><img src="${ballPicture(b.id)}" alt="" width="110" height="110"><b>${b.name}</b><span>${on ? 'In use' : open ? 'Use' : `${starIcon}${b.stars}`}</span></button>`; }).join('');
 }
 $('balls').addEventListener('click', (e) => {
   const el = e.target.closest('[data-ball]'); if (!el) return; startAudio(); const b = BALLS.find((q) => q.id === el.dataset.ball);
@@ -187,27 +193,45 @@ addEventListener('keydown', (e) => {
 addEventListener('blur', () => pause(true)); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
 createInput({ pad: $('pad'), stick: $('stick'), hop: $('hop'), boost: $('boostBtn') }, () => mode === 'game');
 
-let ratio = Math.min(devicePixelRatio, DETAIL.maxPixelRatio);
+const bestLens = lens.on;
+// How finely to draw. Each step down is quicker: share of full size, smooth edges, share of the 3D grass, glow.
+const STEPS = [[1, 4, 1, 1], [0.85, 4, 1, 1], [0.75, 2, 0.8, 1], [0.62, 2, 0.6, 1], [0.52, 0, 0.45, 1], [0.5, 0, 0.3, 0]], fast = () => options.picture === 'fast';
+let tier = Math.min(STEPS.length - 1, store.get('tier', 0)), ratio = 1;
+const quality = () => { const full = Math.min(devicePixelRatio, DETAIL.maxPixelRatio, Math.sqrt(DETAIL.maxPixels / (innerWidth * innerHeight))); return Math.max(0.4, (fast() ? Math.min(1, full) : full) * STEPS[tier][0]); };
+function setTier(n) { tier = n; store.set('tier', n); const [, samples, grass, glow] = STEPS[n]; lens.samples = samples; lens.on = bestLens && !fast() && !!glow; stadium.turf.blades?.setShare(grass); resize(); }
+let dirty = 0; // pictures still to draw while nothing is moving
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); lens.resize();
+  dirty = 3;
+  const w = innerWidth, h = innerHeight; ratio = quality(); if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); lens.resize();
   camera.aspect = w / h;
   // Centre the scene in the space above whichever panel is open.
   const panel = mode === 'menu' ? document.querySelector('.foot') : mode === 'over' ? $('over') : null, cover = panel ? Math.min(panel.offsetHeight, h * 0.8) : 0;
   if (cover) camera.setViewOffset(w, h, 0, cover / 2 + (mode === 'over' ? h * 0.07 : 0), w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize);
+
+// Watches how long pictures take. A slow machine steps down within half a second. If stepping down does not
+// help, something else sets the pace (some phones hold every page to 30 a second to save power), so it goes back.
+const pace = { n: 0, sum: 0, rest: 0, lowest: 0, before: 0, from: 0, fixed: false };
+function keepPace(raw) {
+  if (pace.fixed || raw > 0.25) return; if (pace.rest > 0) { pace.rest -= raw; return; }
+  pace.n++; pace.sum += raw; if (pace.n < 24) return; const each = pace.sum / pace.n; pace.n = pace.sum = 0;
+  if (each < 1 / 52) { pace.before = 0; return; }
+  if (!pace.before) { pace.before = each; pace.from = tier; } else if (tier >= pace.from + 2 && each > pace.before * 0.93) { pace.fixed = true; setTier(pace.from); return; }
+  if (tier < STEPS.length - 1) { pace.lowest = tier + 1; pace.rest = 0.25; setTier(Math.min(STEPS.length - 1, tier + (each > 1 / 28 ? 2 : 1))); }
+}
 
 // Options, kept between visits.
-const options = { sound: store.get('muted', false) ? 'off' : 'on', shake: store.get('shake', 'on'), picture: store.get('picture', 'best') }, bestRatio = ratio, bestLens = lens.on;
-function setOption(key, v) {
+const options = { sound: store.get('muted', false) ? 'off' : 'on', shake: store.get('shake', 'on'), picture: store.get('picture', 'best') };
+function setOption(key, v, again = true) {
   options[key] = v; if (key === 'sound') store.set('muted', v === 'off'); else store.set(key, v);
   if (key === 'sound') { setMuted(v === 'off'); }
   if (key === 'shake') calm = still || v === 'off';
-  if (key === 'picture') { ratio = v === 'fast' ? Math.min(1, bestRatio) : bestRatio; lens.on = v === 'fast' ? false : bestLens; resize(); }
+  if (key === 'picture') { if (again) { pace.lowest = 0; tier = 0; } setTier(tier); } // choosing again starts over from the top
   for (const b of document.querySelectorAll(`[data-opt=${key}] button`)) b.setAttribute('aria-pressed', b.dataset.v === v);
 }
-for (const [k, v] of Object.entries(options)) setOption(k, v);
+for (const [k, v] of Object.entries(options)) setOption(k, v, false);
 $('options').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { startAudio(); setOption(b.parentElement.dataset.opt, b.dataset.v); } });
 const mute = () => setOption('sound', options.sound === 'on' ? 'off' : 'on');
 
@@ -270,7 +294,7 @@ function follow(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-8 * dt)); camera.updateProjectionMatrix(); }
 }
 
-const arrows = $('arrows'), local = new THREE.Vector3();
+let shownArrows = ''; const arrows = $('arrows'), local = new THREE.Vector3();
 function warn() { // arrows for danger the camera cannot see: a defender about to reach you, or a sprinter
   const show = mode === 'game' && sim.phase === 'play'; let html = '';
   if (show) for (const d of sim.defenders) {
@@ -281,7 +305,7 @@ function warn() { // arrows for danger the camera cannot see: a defender about t
     const l = Math.hypot(x, y) || 1, a = Math.atan2(y, x);
     html += `<i class="${d.dash > 0 ? 'fast' : 'near'}" style="left:${50 + (x / l) * 44}%;top:${50 + (y / l) * 36}%;transform:rotate(${a}rad) scale(${1.5 - dist / 18})"></i>`;
   }
-  if (arrows.innerHTML !== html) arrows.innerHTML = html;
+  if (shownArrows !== html) arrows.innerHTML = shownArrows = html;
 }
 
 // Soft dark patches where feet and the ball meet the grass, which the sun's shadow alone does not give.
@@ -290,7 +314,7 @@ const foot = new THREE.Vector3();
 function shadows() {
   let n = 0; const put = (x, y, z, size) => { if (n >= 110) return; const s = size * (1 + Math.max(0, y) * 1.6), k = Math.max(0.001, 1 - Math.max(0, y) * 2.2); dummy.position.set(x, 0.012 + n * 0.00004, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(k < 0.05 ? 0.0001 : s); dummy.updateMatrix(); touch.setMatrixAt(n++, dummy.matrix); };
   if (!sim.falling) put(sim.ball.x, sim.ball.y - BALL.r, sim.ball.z, 0.4);
-  for (const { view } of players) { if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; for (const b of view.feet) { b.getWorldPosition(foot); put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
+  for (const { view } of players) { if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
   dummy.scale.setScalar(1); touch.count = n; touch.instanceMatrix.needsUpdate = true;
 }
 
@@ -306,14 +330,16 @@ function feed(d) {
   }
   fill = still ? 0 : 0.36; wrap.classList.remove('fed'); void wrap.offsetWidth; wrap.classList.add('fed'); $('boostBtn').classList.remove('fed'); void $('boostBtn').offsetWidth; $('boostBtn').classList.add('fed');
 }
+// The page is only touched when what it says has changed.
+const said = new Map(), H = Object.fromEntries(['kicks', 'distance', 'unit', 'time', 'boostFill', 'boost', 'curse', 'curseName', 'curseFill'].map((k) => [k, $(k)])), say = (key, v, fn) => { if (said.get(key) !== v) { said.set(key, v); fn(v); } };
 function hud(dt = 0) {
   charge = Math.max(0, charge - dt * 0.9); fill = Math.max(0, fill - dt); // the bar starts filling as the sparks land
   shownBoost = sim.boost < shownBoost ? sim.boost : fill > 0 ? shownBoost : shownBoost + (sim.boost - shownBoost) * (1 - Math.exp(-11 * dt));
-  const pips = $('kicks').children; for (let i = 0; i < pips.length; i++) pips[i].className = i < sim.kicksLeft ? '' : 'gone';
-  $('distance').textContent = Math.max(0, game === 'football' ? (sim.ball.z - TD_LINE) / 0.87 : sim.ball.z - GOAL.z).toFixed(0); $('unit').textContent = game === 'football' ? 'yards to go' : 'm to goal'; $('time').textContent = sim.time.toFixed(1);
-  $('boostFill').style.transform = `scaleX(${shownBoost})`; $('boost').classList.toggle('winded', sim.winded || sim.spell?.kind === 'heavy');
-  const s = sim.spell; $('curse').hidden = !s;
-  if (s) { $('curse').style.setProperty('--c', SPELLS[s.kind].color); $('curseName').textContent = SPELLS[s.kind].name; $('curseFill').style.transform = `scaleX(${Math.max(0, s.t / s.secs)})`; }
+  say('kicks', `${plays}/${sim.kicksLeft}`, () => { const pips = H.kicks.children; for (let i = 0; i < pips.length; i++) pips[i].className = i < sim.kicksLeft ? '' : 'gone'; });
+  say('distance', Math.max(0, Math.round(game === 'football' ? (sim.ball.z - TD_LINE) / 0.87 : sim.ball.z - GOAL.z)), (v) => { H.distance.textContent = v; }); say('unit', game === 'football' ? 'yards to go' : 'm to goal', (v) => { H.unit.textContent = v; }); say('time', Math.round(sim.time * 10), (v) => { H.time.textContent = (v / 10).toFixed(1); });
+  say('fill', Math.round(shownBoost * 500), (v) => { H.boostFill.style.transform = `scaleX(${v / 500})`; }); say('winded', !!(sim.winded || sim.spell?.kind === 'heavy'), (v) => H.boost.classList.toggle('winded', v));
+  const s = sim.spell; say('curse', !s, (v) => { H.curse.hidden = v; });
+  if (s) { say('spell', s.kind, (k) => { H.curse.style.setProperty('--c', SPELLS[k].color); H.curseName.textContent = SPELLS[k].name; }); H.curseFill.style.transform = `scaleX(${Math.max(0, s.t / s.secs)})`; }
   const m = ball.mesh.material; if (s) { m.emissive.set(SPELLS[s.kind].color); m.emissiveIntensity = 0.55; } else { m.emissive.set('#fff'); m.emissiveIntensity = ball.glow || (sim.dark ? 0.14 : 0); if (charge > 0) { m.emissive.set('#39d353'); m.emissiveIntensity = Math.max(ball.glow, charge * 1.1); } }
 }
 
@@ -337,26 +363,23 @@ function advance(dt, raw = dt) {
   if (mode === 'game' && ((sim.phase === 'goal' && sim.phaseTime > 1.9) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
 
-const STEP = 1 / 120; let last = performance.now(), spare = 0, slow = 0, frames = 0;
+const STEP = 1 / 120; let last = performance.now(), spare = 0, odd = false, held = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
-  if (mode !== 'paused') {
-    clock += dt;
-    if (mode !== 'menu') {
-      advance(dt);
-    }
-    draw(dt);
-  }
-  lens.hurt += ((mode === 'game' && sim.phase === 'kicked' ? 1 : 0) - lens.hurt) * Math.min(1, dt * 6); lens.render(scene, camera, clock);
-  // Drop the resolution a step if the machine cannot keep up.
-  if (mode === 'game' && raw < 0.25) { frames++; slow += raw; if (frames === 90) { if (slow / 90 > 1 / 42) { if (ratio > 1) { ratio = Math.max(1, ratio * 0.8); resize(); } else if (lens.on && slow / 90 > 1 / 30) { lens.on = false; resize(); } else if (ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.85); resize(); } } frames = slow = 0; } }
+  // Nothing to draw while paused or behind the solid menus, and half as often behind the title.
+  const screen = document.body.dataset.screen, idle = mode === 'paused' || (mode === 'menu' && (screen === 'shop' || screen === 'options'));
+  if (idle && dirty <= 0) return; dirty--; if (mode === 'menu' && !idle && dirty < 0 && (odd = !odd)) { held += dt; return; }
+  if (mode !== 'paused') { const t = dt + held; held = 0; clock += t; if (mode !== 'menu') advance(dt); draw(t); }
+  lens.hurt += ((mode === 'game' && sim.phase === 'kicked' ? 1 : 0) - lens.hurt) * Math.min(1, dt * 6); lens.render(scene, camera, clock); for (const v of gone.splice(0)) v.dispose();
+  if (mode === 'game') keepPace(raw);
 }
 
+const eyes = new THREE.Frustum(), eyesAt = new THREE.Matrix4(), sight = { x: 0, z: 0, sees: (s) => eyes.intersectsSphere(s) };
 function draw(dt) {
-  ball.update(sim.ball, dt); follow(dt); stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
+  ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
   sim.defenders.forEach((d, i) => {
-    const { view, ring } = players[i]; view.update(d, dt, camera);
+    const { view, ring } = players[i]; view.update(d, dt, camera, sight);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
     if (winding) { ring.position.set(d.x, 0.03, d.z); ring.scale.setScalar(d.reach); ring.children[1].scale.setScalar(Math.min(1, d.t / (d.state === 'crouch' ? 0.34 : d.windup))); }
     if (d.role === 'ref') {
@@ -369,16 +392,18 @@ function draw(dt) {
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
     view.setGhost(mode !== 'menu' && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55);
   });
-  bit.forEach((p, i) => { p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.y * 9, i, p.x * 5); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); });
-  bits.instanceMatrix.needsUpdate = true;
-  stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt); shadows();
+  let flying = false; bit.forEach((p, i) => { if (p.y < -5) return; flying = true; p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.y * 9, i, p.x * 5); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); });
+  bits.visible = flying; if (flying) bits.instanceMatrix.needsUpdate = true;
+  stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt, camera); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
   hud(dt); warn(); drawPows(dt);
 }
 
 // Keep the chosen level when a new version of the page is published.
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ level, screen: document.body.dataset.screen }));
-const begin = (d) => { setGame('soccer'); level = LEVELS[d?.level] ? d.level : Math.max(0, LEVELS.findIndex((_, i) => !best[i])); show(focusOn[d?.screen] ? d.screen : 'title'); $('play').disabled = false; $('play').textContent = 'Kick off'; $('status').hidden = true; for (const b of document.querySelectorAll('#title .big')) b.disabled = false; requestAnimationFrame(frame); };
+const begin = (d) => { setGame('soccer'); level = LEVELS[d?.level] ? d.level : Math.max(0, LEVELS.findIndex((_, i) => !best[i])); show(focusOn[d?.screen] ? d.screen : 'title'); $('play').disabled = false; $('play').textContent = 'Kick off'; $('status').hidden = true; for (const b of document.querySelectorAll('#title .big')) b.disabled = false; requestAnimationFrame(frame); warmUp(); };
+// Pitches with holes use another version of the grass. Get both ready now, not on the way into a match.
+function warmUp() { stadium.turf.setHoles(true); lens.warm(scene, camera); stadium.turf.setHoles(false); }
 if (hot?.ready) hot.ready(begin); else begin();
 
 // Handy in the browser console: looseBall.sim, looseBall.play(2).

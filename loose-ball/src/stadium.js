@@ -5,7 +5,8 @@ import { DETAIL } from './assets.js';
 import { createHoles } from './holes.js';
 import { createTurf } from './turf.js';
 import { createSky } from './look.js';
-import { createCrowd, photographCrowd } from './crowd.js';
+import { SKY } from './light.js';
+import { createCrowd } from './crowd.js';
 import { Builder, sheet, between, metres } from './build.js';
 import { createGoals } from './goal.js';
 import { createProps } from './props.js';
@@ -125,21 +126,22 @@ function boards(root, football) {
   const face = ads.map(([text, bg, ink]) => canvasTexture(2048, 160, (c, w, h) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = '#ffffff12'; for (let i = -2; i < 24; i += 2) { c.beginPath(); c.moveTo(i * 100, h); c.lineTo(i * 100 + 90, 0); c.lineTo(i * 100 + 150, 0); c.lineTo(i * 100 + 60, h); c.fill(); } c.fillStyle = ink; c.font = '104px Ruckus, Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w * 0.26, h / 2 + 8); c.fillText(text, w * 0.76, h / 2 + 8); }));
   const mats = face.map((map) => { // an LED wall: light comes from rows of dots, which melt together at a distance
     const m = new THREE.MeshStandardMaterial({ color: '#0a0b0d', roughness: 0.3, emissive: '#fff', emissiveMap: map, emissiveIntensity: 1 }); m.onBeforeCompile = (s) => { s.uniforms.uLed = led; s.fragmentShader = 'uniform float uLed;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `vec4 ad = texture2D(emissiveMap, vEmissiveMapUv); vec2 dots = vEmissiveMapUv * vec2(1200., 94.), cell = fract(dots) - .5; float fine = clamp(1.6 - fwidth(dots.y) * 3., 0., 1.); totalEmissiveRadiance = ad.rgb * uLed * mix(1., 2.3 * smoothstep(.48, .2, length(cell)), fine);`); }; return m; });
-  const BW = PITCH.halfW + PITCH.margin, BL = PITCH.halfL + PITCH.margin, H = 0.94, b = { frame: new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.45, metalness: 0.5 }) }, bld = new Builder(b), fb = new Builder(b);
+  const BW = PITCH.halfW + PITCH.margin, BL = PITCH.halfL + PITCH.margin, H = 0.94, b = { frame: new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.45, metalness: 0.5 }) }, bld = new Builder(b, 0.011), fb = new Builder(b, 0.011);
   // From behind, a board turns to glass, so it never hides the ball.
   const glass = new THREE.MeshBasicMaterial({ color: '#dfe9f5', transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false });
   const run = (len, x, z, turn, to = root, bb = bld) => { const n = Math.max(1, Math.round(len / 12)), w = len / n; for (let i = 0; i < n; i++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, H - 0.06), mats[(i + (turn ? 1 : 0)) % 4]), u = -len / 2 + (i + 0.5) * w; o.add(new THREE.Mesh(o.geometry, glass)); o.position.set(x + Math.cos(turn) * u, H / 2, z - Math.sin(turn) * u); o.rotation.y = turn; to.add(o); }
     bb.at(x, 0, z, turn, () => { bb.box('frame', len, 0.045, 0.09, 0, H - 0.005, -0.02, 0.01); bb.box('frame', len, 0.03, 0.05, 0, 0.02, -0.02, 0.006); }); };
-  const gap = GOAL.halfW + 0.1, end = BW - gap; for (const s of [-1, 1]) run(end, s * (gap + end / 2), -BL, 0); run(gap * 2, 0, -BL, 0, football, fb); run(BW * 2, 0, BL, Math.PI); run(BL * 2, -BW, 0, Math.PI / 2); run(BL * 2, BW, 0, -Math.PI / 2); bld.build(root); fb.build(football);
+  const gap = GOAL.halfW + 0.1, end = BW - gap; for (const s of [-1, 1]) run(end, s * (gap + end / 2), -BL, 0); run(gap * 2, 0, -BL, 0, football, fb); run(BW * 2, 0, BL, Math.PI); run(BL * 2, -BW, 0, Math.PI / 2); run(BL * 2, BW, 0, -Math.PI / 2); bld.build(root, { receive: false }); fb.build(football, { receive: false });
 }
 const led = { value: 1 };
 
 export function createStadium(scene, renderer) {
   const root = new THREE.Group(); scene.add(root);
   const soccer = new THREE.Group(), football = new THREE.Group(); root.add(soccer, football);
-  const turf = createTurf(root), holes = createHoles(root), sky = createSky(scene, renderer), M = materials(), goals = createGoals(soccer, football), seats = []; boards(root, football);
+  const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(DETAIL.shadowMap); Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 17, bottom: -15, near: 5, far: 90 }); sun.shadow.normalBias = 0.018; sun.shadow.bias = -0.0003; sun.shadow.radius = 2.5; scene.add(sun, sun.target);
+  const turf = createTurf(root, renderer, sun.shadow), holes = createHoles(root), sky = createSky(scene, renderer), M = materials(), goals = createGoals(soccer, football), seats = []; boards(root, football);
 
-  const b = new Builder(M), LX = W * 2 + 3, LZ = L * 2 + 3, D0 = W + WALK, E0 = L + WALK; // main numbers: lengths and where the first rows start
+  const b = new Builder(M, 0.011), LX = W * 2 + 3, LZ = L * 2 + 3, D0 = W + WALK, E0 = L + WALK; // main numbers: lengths and where the first rows start
   const side = (turn, fn) => { const c = Math.cos(turn), s = Math.sin(turn); b.at(0, 0, 0, turn, () => fn((x, y, z, t) => [x * c + z * s, y, -x * s + z * c, t], turn)); };
 
   // End behind the goal you attack: one steep home bank under a pitched roof with a clock gable.
@@ -171,26 +173,28 @@ export function createStadium(scene, renderer) {
   const strip = (w, d, x, z) => b.add('paving', metres(sheet(1, 1, (u, v) => [x + (u - 0.5) * w, -0.005, z + (v - 0.5) * d]).rotateX(0))); const out = 40;
   const slab = (x0, x1, z0, z1) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, -0.004, (z0 + z1) / 2); b.add('paving', metres(g)); }; slab(-W - out, W + out, -L - out, -L); slab(-W - out, W + out, L, L + out); slab(-W - out, -W, -L, L); slab(W, W + out, -L, L);
   for (const s of [-1, 1]) { b.box('dark', 0.16, 0.1, L * 2 + 0.3, s * (W + 0.04), 0.0, 0, 0.02); b.box('dark', W * 2 + 0.3, 0.1, 0.16, 0, 0.0, s * (L + 0.04), 0.02); for (let z = -L + 0.5; z < L; z += 0.5) b.box('frame', 0.11, 0.012, 0.485, s * (W + 0.42), 0.0, z, 0.003); }
-  b.build(root); createProps(root, M, { W, L, D0, E0 });
-  const crowd = createCrowd(root, seats, photographCrowd(renderer));
+  // Blocks: each end is one, each long side is two halves plus whatever runs the whole way along.
+  b.build(root, { order: 3, receive: ['paving', 'dark', 'concrete', 'frame'], split: ({ min, max }) => { const x = (min.x + max.x) / 2, z = (min.z + max.z) / 2, side = Math.abs(z) > L && Math.abs(x) < W + 6 ? (z < 0 ? 'n' : 's') : x < 0 ? 'w' : 'e'; return 'ns'.includes(side) ? side : side + (min.z < -3 && max.z > 3 ? '' : z < 0 ? 'n' : 's'); } }); createProps(root, M, { W, L, D0, E0 });
+  const crowd = createCrowd(root, seats);
 
   const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.5, roughness: 0.3, fog: false })); marker.scale.y = 1.5; soccer.add(marker); // floats over the goal
 
   scene.fog = new THREE.Fog('#fff', 60, 420);
-  const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(DETAIL.shadowMap); Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 17, bottom: -15, near: 5, far: 90 }); sun.shadow.normalBias = 0.018; sun.shadow.bias = -0.0003; sun.shadow.radius = 2.5; scene.add(sun, sun.target);
   const from = new THREE.Vector3(), snap = 30 / DETAIL.shadowMap;
+  // Almost nothing in the stadium ever moves, so where everything is gets worked out now and not every frame.
+  root.updateMatrixWorld(true); const place = root.updateMatrixWorld; root.updateMatrixWorld = () => {}; const moving = (o) => place.call(o, true);
   return {
     holes, turf, crowd,
     setGame(g) { soccer.visible = g === 'soccer'; football.visible = g === 'football'; turf.setGame(g); },
     setSky(s) {
       sky.set(s); scene.fog.color.set(s.horizon).multiplyScalar(s.night ? 0.5 : 0.85); scene.fog.near = 50; scene.fog.far = s.night ? 420 : 520; sun.color.set(s.sun); sun.intensity = s.sunPower; from.copy(sky.dir); if (from.y < 0.42) { from.y = 0.42; from.normalize(); } // shadows never stretch right across the pitch
-      M.lamp.color.set('#fffbe8').multiplyScalar(s.lamps ? 14 : 0.7); M.strip.color.set('#fff0cc').multiplyScalar(s.lamps ? 5 : s.led ? 0.05 : 1.3); M.window.emissiveIntensity = s.lamps ? 1.6 : s.led ? 0.03 : 0.8; led.value = s.led ?? (s.lamps ? 1.05 : 0.95); M.wet.value = s.wet; turf.setWet(s.wet);
+      M.lamp.color.set('#fffbe8').multiplyScalar(s.lamps ? 14 : 0.7); M.strip.color.set('#fff0cc').multiplyScalar(s.lamps ? 5 : s.led ? 0.05 : 1.3); M.window.emissiveIntensity = s.lamps ? 1.6 : s.led ? 0.03 : 0.8; led.value = s.led ?? (s.lamps ? 1.05 : 0.95); M.wet.value = s.wet; turf.setWet(s.wet); SKY.uSunDir.value.copy(from); SKY.uSunColor.value.copy(sun.color).multiplyScalar(sun.intensity); SKY.uShadowAt.value = sun.shadow.matrix; SKY.uShadowTexel.value = 1 / DETAIL.shadowMap;
     },
-    update(b, time, excitement, dt) {
-      turf.update(b, time); goals.update(b, dt);
+    update(b, time, excitement, dt, camera) {
+      turf.update(b, time, camera); root.userData.near(camera.position); goals.update(b, dt, camera); moving(goals.struck);
       // Moves in whole texels, so shadow edges do not crawl as you roll.
       const x = Math.round(b.x / snap) * snap, z = Math.round((b.z - 5) / snap) * snap; sun.target.position.set(x, 0, z); sun.position.set(x, 0, z).addScaledVector(from, 45);
-      marker.position.set(0, GOAL.height + 1.4 + Math.sin(time * 2.4) * 0.12, GOAL.z); marker.rotation.y = time * 1.3; crowd.update(time, excitement);
+      marker.position.set(0, GOAL.height + 1.4 + Math.sin(time * 2.4) * 0.12, GOAL.z); marker.rotation.y = time * 1.3; moving(marker); crowd.update(time, excitement);
     },
     goals,
   };

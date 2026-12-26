@@ -47,6 +47,9 @@ export function createFootballer(def, index, game = 'soccer') {
   let stride = index * 0.37, lod = 1, clock = index * 1.7, last = null, yaw = 0, since = 1, before = '', plant = 0;
   const push = { x: 0, z: 0 }, target = new THREE.Vector3(), turn = new THREE.Quaternion(), tip = new THREE.Euler(0, 0, 0, 'YXZ'), at = {}, body = {}, bend = {};
 
+  // Bones are only worked out once a frame, here, and not at all for players nobody can see.
+  const place = group.updateMatrixWorld; group.updateMatrixWorld = () => {}; const body3 = new THREE.Sphere(new THREE.Vector3(), 2.1);
+
   // Height of the lowest point of a foot below the hip joint.
   const reach = (h, k, f) => { const a = pose.tilt + h, b = a + k, c = b + f, y = -(S.thigh * Math.cos(a) + S.shin * Math.cos(b)); return Math.min(y - S.ankle * Math.cos(c) + 0.07 * Math.sin(c), y - S.ankle * Math.cos(c) - 0.16 * Math.sin(c)); };
 
@@ -59,7 +62,10 @@ export function createFootballer(def, index, game = 'soccer') {
   }
   const settle = (p) => turn.setFromEuler(tip.set(p.tilt, p.py, p.sway + p.roll)).invert();
 
-  function update(d, dt, camera) {
+  // view: { sees(sphere), x, z }, where x and z are the middle of the shadow map.
+  function update(d, dt, camera, view) {
+    body3.center.set(d.x, (d.y || 0) + 1, d.z); group.visible = !(d.y < -7.5) && (!view || Math.hypot(d.x - view.x, d.z - view.z) < 24 || view.sees(body3));
+    if (!group.visible) { group.position.set(d.x, d.y || 0, d.z); if (last) { last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; } push.x = push.z = plant = 0; since = 1; before = d.state; return; }
     // How the body is really moving, in its own frame: along, sideways, turning, speeding up.
     const c = Math.cos(d.heading), n = Math.sin(d.heading), v = Math.hypot(d.vx, d.vz) / size, vs = (d.vx * c - d.vz * n) / size, vf = (d.vx * n + d.vz * c) / size;
     if (!last) last = { vx: d.vx, vz: d.vz, heading: d.heading };
@@ -124,7 +130,7 @@ export function createFootballer(def, index, game = 'soccer') {
     const k = p === running ? Math.max(1 - Math.exp(-11 * dt), smooth(0.1, 0.4, since)) : 1 - Math.exp(-ease * dt);
     for (const key in pose) pose[key] += (p[key] - pose[key]) * k;
 
-    group.position.set(d.x, d.y || 0, d.z); group.visible = !(d.y < -7.5); group.rotation.y = d.heading;
+    group.position.set(d.x, d.y || 0, d.z); group.rotation.y = d.heading;
     const planted = Math.max(-reach(pose.lh, pose.lk, pose.lf), -reach(pose.rh, pose.rk, pose.rf)) + S.drop + pose.lift + 0.012;
     const { py, cy, roll, sway } = pose, level = -(py + cy);
     B.hips.position.set(pose.x, planted * (1 - pose.air) + (S.rest + pose.low) * pose.air, pose.z); B.hips.rotation.set(pose.tilt, py, sway + roll);
@@ -140,6 +146,7 @@ export function createFootballer(def, index, game = 'soccer') {
       const far = group.position.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) / 0.6 / DETAIL.lod, close = far < (lod === 0 ? 9 : 7.5) ? 0 : far < (lod === 2 ? 27 : 31) ? 1 : 2;
       if (close !== lod) { lod = close; mesh.geometry = K.geometry(face, pieces, lod); }
     }
+    place.call(group, true);
   }
   return {
     group, update, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],

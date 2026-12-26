@@ -8,7 +8,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), M = new THREE.Matrix4(), Q = 
 // A box with its edges cut back. c is the width of the cut in metres and should suit
 // the material: a few millimetres on steel, a few centimetres on cast concrete.
 export function block(w, h, d, c = 0.02) {
-  c = Math.min(c, w * 0.45, h * 0.45, d * 0.45); const P = [], N = [], I = [], hx = w / 2, hy = h / 2, hz = d / 2, at = {}, key = (s, a) => `${s[0]}${s[1]}${s[2]}${a}`;
+  if (!c) return metres(new THREE.BoxGeometry(w, h, d)); c = Math.min(c, w * 0.45, h * 0.45, d * 0.45); const P = [], N = [], I = [], hx = w / 2, hy = h / 2, hz = d / 2, at = {}, key = (s, a) => `${s[0]}${s[1]}${s[2]}${a}`;
   for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) for (let a = 0; a < 3; a++) { at[key([x, y, z], a)] = P.length / 3; P.push(x * (hx - (a === 0 ? 0 : c)), y * (hy - (a === 1 ? 0 : c)), z * (hz - (a === 2 ? 0 : c))); N.push(a === 0 ? x : 0, a === 1 ? y : 0, a === 2 ? z : 0); }
   const face = (ids, n) => { const p = ids.map((i) => V(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])), flip = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0])).dot(n) < 0, q = flip ? ids.slice().reverse() : ids; for (let i = 1; i < q.length - 1; i++) I.push(q[0], q[i], q[i + 1]); };
   for (let a = 0; a < 3; a++) { const b = (a + 1) % 3, e = (a + 2) % 3;
@@ -41,25 +41,35 @@ export function rope(path, r, { strands = 3, twist = 14, seg = 4, closed = false
 }
 
 export class Builder {
-  constructor(mats) { this.mats = mats; this.parts = {}; this.stack = [new THREE.Matrix4()]; }
+  // Edges cut back by less than fine metres are left square, for things that are never seen close up.
+  constructor(mats, fine = 0) { this.mats = mats; this.fine = fine; this.parts = {}; this.stack = [new THREE.Matrix4()]; }
   // Everything added inside fn is moved and turned by this.
   at(x, y, z, turn, fn) { const m = this.stack[this.stack.length - 1].clone().multiply(M.makeRotationY(turn).setPosition(x, y, z)); this.stack.push(m); fn(this); this.stack.pop(); return this; }
   add(mat, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) {
     if (Array.isArray(geo)) { for (const g of geo) this.add(mat, g, x, y, z, rx, ry, rz, s); return this; }
     const m = new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(s, s, s)).premultiply(this.stack[this.stack.length - 1]); (this.parts[mat] ??= []).push([geo, m]); return this;
   }
-  box(mat, w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) { return this.add(mat, block(w, h, d, c), x, y, z, rx, ry, rz); }
+  box(mat, w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) { return this.add(mat, block(w, h, d, c < this.fine ? 0 : c), x, y, z, rx, ry, rz); }
   bar(mat, a, b, r, seg) { return this.add(mat, between(a, b, r, seg)); }
-  build(root, { cast = false, receive = true } = {}) {
-    const made = {};
-    for (const [name, list] of Object.entries(this.parts)) {
+  // receive: true, or the names of the materials that shadows can fall on. split(box) names the block a part
+  // belongs to. Each block becomes its own mesh, so blocks out of view are not drawn. order: when to draw it.
+  build(root, { cast = false, receive = true, split = null, order = 0 } = {}) {
+    const made = {}, lists = {}, box = new THREE.Box3();
+    for (const [name, list] of Object.entries(this.parts)) for (const p of list) { let key = name; if (split) { p[0].computeBoundingBox(); key += '|' + split(box.copy(p[0].boundingBox).applyMatrix4(p[1])); } (lists[key] ??= []).push(p); }
+    for (const [key, list] of Object.entries(lists)) {
+      const name = key.split('|')[0], mat = this.mats[name]; if (!mat) throw new Error('No material called ' + name);
       let nv = 0, ni = 0; for (const [g] of list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), T = new Float32Array(nv * 2), I = new Uint32Array(ni), v = V(0, 0, 0); let a = 0, b = 0;
-      for (const [g, m] of list) { const p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv; NM.getNormalMatrix(m);
-        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(P, (a + i) * 3); v.fromBufferAttribute(n, i).applyMatrix3(NM).normalize().toArray(N, (a + i) * 3); T[(a + i) * 2] = t.getX(i); T[(a + i) * 2 + 1] = t.getY(i); }
-        const c = g.index ? g.index.count : p.count; for (let i = 0; i < c; i++) I[b + i] = a + (g.index ? g.index.getX(i) : i); a += p.count; b += c; }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
-      const mesh = new THREE.Mesh(g, this.mats[name]); if (!this.mats[name]) throw new Error('No material called ' + name); mesh.castShadow = cast && !this.mats[name].transparent; mesh.receiveShadow = receive; root.add(mesh); made[name] = mesh;
+      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, b = 0;
+      for (const [g, m] of list) {
+        const p = g.attributes.position.array, n = g.attributes.normal.array, count = p.length / 3, e = m.elements, q = NM.getNormalMatrix(m).elements; T.set(g.attributes.uv.array, a * 2);
+        for (let i = 0; i < count; i++) {
+          const j = i * 3, k = (a + i) * 3, x = p[j], y = p[j + 1], z = p[j + 2], u = n[j], v = n[j + 1], w = n[j + 2]; P[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+          const X = q[0] * u + q[3] * v + q[6] * w, Y = q[1] * u + q[4] * v + q[7] * w, Z = q[2] * u + q[5] * v + q[8] * w, l = 127 / (Math.hypot(X, Y, Z) || 1), o = (a + i) * 4; N[o] = Math.round(X * l); N[o + 1] = Math.round(Y * l); N[o + 2] = Math.round(Z * l);
+        }
+        const c = g.index ? g.index.count : count, ix = g.index?.array; for (let i = 0; i < c; i++) I[b + i] = a + (ix ? ix[i] : i); a += count; b += c;
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
+      const mesh = new THREE.Mesh(g, mat); mesh.castShadow = cast && !mat.transparent; mesh.receiveShadow = receive === true || (receive && receive.includes(name)); mesh.renderOrder = order; root.add(mesh); (made[name] ??= mesh);
     }
     return made;
   }

@@ -56,7 +56,8 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 ## Change it
 
 - `src/levels.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Football reuses the same list with its own names and defence. Add an entry and it appears in the menu.
-- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine drops sharpness and effects by itself.
+- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/main.js` within about half a second, then remembers it.
+- `src/light.js`: light from the sky boiled down to one small picture, which grass and crowd look up instead of working out full lighting for every pixel.
 - `src/people.js`, `src/footballer.js`: load the player models, and animate them. `src/gait.js` is the run itself: planted feet stay locked to the grass, and the stride changes from walk to sprint with speed.
 - `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
 - `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading.
@@ -81,5 +82,8 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
     python tools/drape.py <mpfb2> <work> jersey_soccer     # also jersey_football and shorts
     python tools/players.py <mpfb2> <work> soccer models   # also football
     python tools/textures.py textures
+    node tools/pictures.mjs                                # crowd and shop ball pictures, needs playwright
 
 The body comes from the MakeHuman base mesh, which is CC0. The clothes, hair, helmets, textures and stadium were made for this game. No real team, player or sponsor is shown.
+
+Add `?check` to the address to see shader errors. Checking for them slows loading, so it is off otherwise.

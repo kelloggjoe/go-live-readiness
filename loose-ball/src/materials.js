@@ -27,7 +27,7 @@ export function surface(slot, { color = '#fff', map = null, tint = false, ...res
     waiting.push(load(spec[key]).then((source) => {
       const t = source.clone();
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
+      t.anisotropy = spec.sharp ?? 8;
       if (key === 'map') { t.colorSpace = THREE.SRGBColorSpace; if (!tint) mat.color.set('#fff'); }
       if (key === 'roughnessMap') mat.roughness = 1;
       if (key === 'metalnessMap') mat.metalness = 1;

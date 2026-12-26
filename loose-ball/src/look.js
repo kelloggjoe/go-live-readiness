@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DETAIL } from './assets.js';
+import { SKY, skyLight } from './light.js';
 
 // Sky, the light that comes from it, and what happens to the picture afterwards.
 
@@ -37,13 +38,17 @@ export function createSky(scene, renderer) {
       }`,
   }));
   const box = new THREE.Scene(); box.add(dome);
-  const seen = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 100, seen), pm = new THREE.PMREMGenerator(renderer); let env = null, last = null;
+  const seen = new THREE.WebGLCubeRenderTarget(DETAIL.sky, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 100, seen), pm = new THREE.PMREMGenerator(renderer); const light = skyLight(renderer); let env = null, last = null;
+  // Drawn last and at the very back, so only the sky you can see is ever worked out.
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sky: { value: seen.texture }, power: { value: 1 } },
+    vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww; }',
+    fragmentShader: 'uniform samplerCube sky; uniform float power; varying vec3 way; void main() { gl_FragColor = vec4(textureCube(sky, way).rgb * power, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); back.frustumCulled = false; back.renderOrder = 9; back.matrixAutoUpdate = false; scene.add(back);
   return {
     set(s) {
       if (last === s) return; last = s; const el = THREE.MathUtils.degToRad(s.sunHeight), az = s.sunTurn;
       u.top.value.set(s.top); u.low.value.set(s.horizon); u.sun.value.set(s.sun); u.dir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)); u.clouds.value = s.clouds; u.stars.value = s.night ? 1 : 0; u.disc.value = s.night ? 0 : 1; u.lamps.value = s.lamps ? 1 : 0;
       u.forLight.value = 0; eye.update(renderer, box); u.forLight.value = 1; const old = env; env = pm.fromScene(box, 0, 0.1, 100); old?.dispose();
-      scene.background = seen.texture; scene.backgroundIntensity = s.night ? 1 : 1.15; scene.environment = env.texture; scene.environmentIntensity = s.ambient;
+      back.material.uniforms.power.value = s.night ? 1 : 1.15; scene.environment = env.texture; scene.environmentIntensity = s.ambient; light(env.texture); SKY.uSkyPower.value = s.ambient;
     },
     dir: u.dir.value,
   };
@@ -53,12 +58,15 @@ const quad = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ dep
 
 // Draws the scene in high dynamic range, lets bright things glow, then grades it.
 export function createLens(renderer) {
-  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), LEVELS = 5;
-  const mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
+  // The glow needs range but not precision, so its pictures use the small 32-bit float format where there is one.
+  const small = renderer.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}, LEVELS = 5;
+  let target = null, samples = 4; const mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...small }));
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene(), plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); plane.frustumCulled = false; scene.add(plane);
-  const down = quad(`uniform sampler2D t; uniform vec2 px; uniform float first; vec3 g(vec2 o) { vec3 c = min(texture2D(t, v + o * px).rgb, 40.); if (first > .5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(.95, 2.2, l) / (1. + l * .08); } return c; }
-    void main() { vec3 c = g(vec2(0)) * .2 + (g(vec2(-1, -1)) + g(vec2(1, -1)) + g(vec2(-1, 1)) + g(vec2(1, 1))) * .125 + (g(vec2(-2, 0)) + g(vec2(2, 0)) + g(vec2(0, -2)) + g(vec2(0, 2))) * .075; gl_FragColor = vec4(c, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
-  const up = quad(`uniform sampler2D t; uniform vec2 px; void main() { vec3 c = texture2D(t, v).rgb * .25; for (int i = 0; i < 4; i++) { float a = float(i) * 1.5708; c += texture2D(t, v + vec2(cos(a), sin(a)) * px).rgb * .125 + texture2D(t, v + vec2(cos(a + .785), sin(a + .785)) * px * 1.41).rgb * .0625; } gl_FragColor = vec4(c, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
+  const first = quad(`uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o) { vec3 c = min(texture2D(t, v + o * px).rgb, 40.); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(.95, 2.2, l) / (1. + l * .08); }
+    void main() { gl_FragColor = vec4((g(vec2(-1, -1)) + g(vec2(1, -1)) + g(vec2(-1, 1)) + g(vec2(1, 1))) * .25, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
+  const down = quad(`uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o) { return texture2D(t, v + o * px).rgb; }
+    void main() { gl_FragColor = vec4(g(vec2(0)) * .2 + (g(vec2(-1, -1)) + g(vec2(1, -1)) + g(vec2(-1, 1)) + g(vec2(1, 1))) * .125 + (g(vec2(-2, 0)) + g(vec2(2, 0)) + g(vec2(0, -2)) + g(vec2(0, 2))) * .075, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
+  const up = quad(`uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o) { return texture2D(t, v + o * px).rgb; } void main() { gl_FragColor = vec4((g(vec2(-.6, -.6)) + g(vec2(.6, -.6)) + g(vec2(-.6, .6)) + g(vec2(.6, .6))) * .25, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
   const grade = quad(`uniform sampler2D t, glow; uniform vec2 px; uniform vec3 warm; uniform float time, hurt; 
     void main() {
       vec3 c = texture2D(t, v).rgb, soft = (texture2D(t, v + vec2(px.x, 0)).rgb + texture2D(t, v - vec2(px.x, 0)).rgb + texture2D(t, v + vec2(0, px.y)).rgb + texture2D(t, v - vec2(0, px.y)).rgb) * .25;
@@ -72,18 +80,22 @@ export function createLens(renderer) {
       gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
     }`, { t: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, warm: { value: new THREE.Color(0.95, 0.99, 1.07) }, time: { value: 0 }, hurt: { value: 0 } });
   const pass = (mat, to) => { plane.material = mat; renderer.setRenderTarget(to); renderer.render(scene, cam); };
+  const size = new THREE.Vector2(), read = (mat, from) => { mat.uniforms.t.value = from.texture; mat.uniforms.px.value.set(1 / from.width, 1 / from.height); return mat; };
   const lens = {
     on: DETAIL.effects, hurt: 0,
+    get samples() { return samples; }, set samples(n) { if (n !== samples) { samples = n; target?.dispose(); target = null; lens.resize(); } },
+    // Gets every shader ready for the picture it will be drawn into, without holding anything up.
+    warm(world, camera) { renderer.setRenderTarget(lens.on ? target : null); const done = renderer.compileAsync(world, camera); renderer.setRenderTarget(null); return done; },
     resize() {
-      const s = renderer.getDrawingBufferSize(new THREE.Vector2()); target.setSize(s.x, s.y); let w = s.x, h = s.y; for (const m of mips) { w = Math.max(2, w >> 1); h = Math.max(2, h >> 1); m.setSize(w, h); }
+      renderer.getDrawingBufferSize(size); const w = size.x, h = size.y; if (!lens.on) { if (target) { target.dispose(); target = null; } return; }
+      target ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false }); target.setSize(w, h); mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     },
     render(world, camera, clock) {
       if (!lens.on) { renderer.setRenderTarget(null); renderer.render(world, camera); return; }
-      const auto = renderer.autoClear; renderer.setRenderTarget(target); renderer.render(world, camera); renderer.shadowMap.autoUpdate = false;
-      let from = target; mips.forEach((m, i) => { down.uniforms.t.value = from.texture; down.uniforms.px.value.set(1 / from.width, 1 / from.height); down.uniforms.first.value = i ? 0 : 1; pass(down, m); from = m; });
-      renderer.autoClear = false;
-      for (let i = LEVELS - 1; i > 0; i--) { up.uniforms.t.value = mips[i].texture; up.uniforms.px.value.set(1 / mips[i].width, 1 / mips[i].height); pass(up, mips[i - 1]); }
-      renderer.autoClear = auto; const g = grade.uniforms; g.t.value = target.texture; g.glow.value = mips[0].texture; g.px.value.set(1 / target.width, 1 / target.height); g.time.value = (clock * 60) % 97; g.hurt.value = lens.hurt; pass(grade, null); renderer.shadowMap.autoUpdate = true;
+      const auto = renderer.autoClear; renderer.setRenderTarget(target); renderer.render(world, camera); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; // every pass covers its whole picture, so nothing needs clearing first
+      let from = target; mips.forEach((m, i) => { pass(read(i ? down : first, from), m); from = m; });
+      for (let i = LEVELS - 1; i > 0; i--) pass(read(up, mips[i]), mips[i - 1]);
+      const g = read(grade, target).uniforms; g.glow.value = mips[0].texture; g.time.value = (clock * 60) % 97; g.hurt.value = lens.hurt; pass(grade, null); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = true;
     },
   };
   return lens;
