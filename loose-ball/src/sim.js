@@ -12,7 +12,7 @@ export const TD_LINE = -43.5; // football: cross this anywhere for a touchdown
 export const MAX_KICKS = 3;
 export const STAR_REACH = 0.85; // how close the ball must pass to pick a star up
 // Burst tank: seconds-worth used and regained per second, and the nutmeg reward.
-const BURST = { drain: 0.9, refill: 0.08, nutmeg: 0.35 };
+const BURST = { drain: 0.9, refill: 0.08, nutmeg: 0.7 };
 const BODY = 0.25; // radius of a footballer the ball can bounce off
 const PRESS_RANGE = 9; // how close the ball must be before a 'hold' player goes for it
 export const REACH = 1.05;
@@ -231,7 +231,7 @@ export class Sim {
     if (this.phase === 'play' && d.under) {
       if (l < 0.95 && b.y < 0.6) return;
       d.under = false;
-      if (l >= 0.95) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.emit('nutmeg', { who: d }); return; }
+      if (l >= 0.95) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.winded = false; this.emit('nutmeg', { who: d }); return; }
     }
     d.under = false;
     const min = BODY + BALL.r, down = d.state === 'slide' || d.state === 'getup';
@@ -332,12 +332,12 @@ export class Sim {
       const w = G.halfW - r, side = Math.sign(b.x), wide = Math.abs(b.x) - w, deep = back + r - b.z;
       const give = (depth, v, most) => { // v is the speed into the net
         if (!b.netted) { b.netted = true; this.emit('net', { power: v }); }
-        b.vx *= 1 - 4 * dt; b.vy *= 1 - 4 * dt; b.vz *= 1 - 4 * dt;
+        b.vx *= 1 - 4 * dt; b.vy *= 1 - 18 * dt; b.vz *= 1 - 4 * dt;
         if (depth >= most) v = Math.min(v, 0);
-        return v > 0 ? v - (170 * depth + 5 * v) * dt : Math.max(-1.3, v - 40 * depth * dt);
+        return v > 0 ? v - (420 * depth + 5 * v) * dt : Math.max(-0.9 - 2.6 * depth, v - 60 * depth * dt);
       };
-      if (wide > 0) { b.vx = side * give(wide, side * b.vx, 0.5); b.x = side * (w + Math.min(wide, 0.5)); }
-      if (deep > 0) { b.vz = -give(deep, -b.vz, 0.95); b.z = back + r - Math.min(deep, 0.95); }
+      if (wide > 0) { b.vx = side * give(wide, side * b.vx, 1.3); b.x = side * (w + Math.min(wide, 1.3)); }
+      if (deep > 0) { b.vz = -give(deep, -b.vz, 2.5); b.z = back + r - Math.min(deep, 2.5); }
       if (b.z > G.z - r) { b.z = G.z - r; b.vz = 0; }
       if (b.y > G.height - r) { b.y = G.height - r; b.vy = Math.min(0, b.vy); }
       return;
@@ -363,8 +363,8 @@ export class Sim {
 
   // Over the line: it flies on along the line it was rolling, hard enough to bury itself in the net.
   strike() {
-    const b = this.ball, speed = clamp(Math.hypot(b.vx, b.vz) * 1.7, 15, 20), a = clamp(Math.atan2(b.vx, Math.max(0.01, -b.vz)), -1.1, 1.1);
-    b.vx = Math.sin(a) * speed; b.vz = -Math.cos(a) * speed; b.vy = Math.max(b.vy, 4.6); b.grounded = false;
+    const b = this.ball, speed = clamp(Math.hypot(b.vx, b.vz) * 5.5, 50, 62), a = clamp(Math.atan2(b.vx, Math.max(0.01, -b.vz)), -1.1, 1.1);
+    b.vx = Math.sin(a) * speed; b.vz = -Math.cos(a) * speed; b.vy = Math.max(b.vy, 16); b.grounded = false;
   }
 
   get starCount() { return this.stars.filter((s) => s.got).length; }

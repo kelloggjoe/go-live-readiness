@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Loose Ball</title>
-<meta name="claude:search" content="A 3D browser game where you are the soccer ball. Roll, burst and hop past human-sized defenders who try to kick you away, collect stars and bury yourself in the net. A 30-match season with sinkholes, wizard referees, a tipping stadium, trampolines, mowers and stealth in the dark, and an endless arcade mode that starts one on one and adds a defender after every goal. A football dodging and chase game for keyboard, touch or gamepad.">
+<meta name="claude:search" content="A 3D browser game where you are the soccer ball. Roll, burst and hop past human-sized defenders who try to kick you away, collect stars and bury yourself in the net. A 33-match season with sinkholes, wizard referees, a tipping stadium, trampolines, mowers and stealth in the dark, and an endless arcade mode that starts one on one and adds a defender after every goal. A football dodging and chase game for keyboard, touch or gamepad.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preload" href="fonts/ruckus.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="images/poster.webp" as="image">
@@ -40,6 +40,13 @@ body[data-mode=game] #hud,body[data-mode=paused] #hud{display:block}
 #boost>div{height:13px;border:2px solid #fff;background:#0006;overflow:hidden;margin-top:4px}
 #boostFill{height:100%;background:#fff;transform-origin:left}
 .winded #boostFill{background:#ff5148}
+#impact{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none}#impact path{display:none}
+body[data-impact="1"] #view{filter:grayscale(1) contrast(7) brightness(1.15)}body[data-impact="2"] #view{filter:grayscale(1) contrast(7) invert(1)}body:is([data-impact="1"],[data-impact="2"],[data-impact="3"]) #impact{display:block}
+body[data-impact="1"] #impact path:nth-child(1){display:block;fill:#090b10}body[data-impact="2"] #impact path:nth-child(2){display:block;fill:#f52232}body[data-impact="3"] #impact path:nth-child(3){display:block;fill:#fff}
+#sparks i{position:fixed;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#39d353;border:3px solid #fff}
+#boost.fed>div{animation:fed 1.25s .34s}#boost.fed #boostFill{animation:fedFill 1.25s .34s}@keyframes fed{0%{transform:none}14%{transform:scale(1.22,2.5);border-color:#fff;box-shadow:0 0 0 7px #39d353}45%{transform:scale(1.1,1.8);box-shadow:0 0 0 4px #39d353}70%{box-shadow:0 0 0 14px #39d35300}100%{transform:none;box-shadow:0 0 0 0 #39d35300}}@keyframes fedFill{0%,75%{background:#39d353}100%{background:#fff}}
+#boostBtn.fed{animation:fedBtn 1.25s .34s}@keyframes fedBtn{0%,60%{background:#39d353;color:#090b10}18%{scale:1.22}}
+@media(prefers-reduced-motion:reduce){#boost.fed>div,#boostBtn.fed{animation:none}}
 #banner{position:absolute;top:21%;left:16px;right:16px;text-align:center;opacity:0;transition:opacity .2s}
 #banner.on{opacity:1}#bannerTitle{font:400 clamp(34px,7.4vw,74px)/1 var(--fat)}#bannerSub{font-size:17px;text-wrap:balance;line-height:1.72;margin-top:9px;text-shadow:none}#bannerSub span{background:var(--club);padding:5px 10px 3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}#bannerSub span:empty{display:none}
 #arrows i{position:absolute;width:0;height:0;margin:-15px;border:15px solid transparent;border-left:24px solid #fff;border-right:0;filter:drop-shadow(0 1px 2px #0009)}
@@ -71,7 +78,7 @@ body[data-mode=menu][data-screen=season] #menu{display:flex}
 #cardStars{font-size:clamp(56px,11vw,96px);line-height:1;margin:14px 0 -6px}#cardStars .on{animation:pop .45s backwards}#cardStars .on:nth-child(2){animation-delay:.18s}#cardStars .on:nth-child(3){animation-delay:.36s}
 @keyframes pop{0%{transform:scale(0) rotate(-40deg)}65%{transform:scale(1.3)}100%{transform:none}}@media(prefers-reduced-motion:reduce){.stars .on{animation:none!important}}
 #fixture b{font:400 17px/1.2 var(--mid)}
-#levels{display:grid;grid-template:repeat(6,auto)/repeat(5,minmax(0,1fr));grid-auto-flow:column;column-gap:26px}
+#levels{display:grid;grid-template:repeat(7,auto)/repeat(5,minmax(0,1fr));grid-auto-flow:column;column-gap:26px}
 #levels button{display:flex;align-items:baseline;gap:9px;min-height:31px;padding:9px 7px 0;margin:0 -7px;font:400 15.5px/1 var(--txt);text-align:left;color:#fff;background:none;box-shadow:inset 0 -1px #ffffff47}
 #levels button:hover{background:var(--deep)}#levels i{font:400 14px/1 var(--mid);width:24px;flex:none}
 #levels b{flex:1;white-space:nowrap}#levels .stars{font-size:13px;transform:translateY(1px)}
@@ -81,11 +88,11 @@ body[data-mode=menu][data-screen=season] #menu{display:flex}
 .keys b{font-family:var(--mid);margin-left:14px}.keys b:first-child{margin-left:0}
 #back{background:var(--deep);color:#fff;margin-left:auto}#back:hover{background:#fff;color:var(--club)}
 .byTouch{display:none}
-@media(max-width:1000px){#levels{grid-template:repeat(10,auto)/repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){#levels{grid-template:repeat(11,auto)/repeat(3,minmax(0,1fr))}}
 @media(max-width:640px),(max-height:560px){.foot .row{position:sticky;bottom:0;background:var(--club);padding:8px 0 12px;margin-bottom:-14px}}
 /* On a phone the list shrinks to squad numbers. */
 @media(max-width:640px){#menu .name{font-size:14.6vw}#tagline{font-size:15px}#fixture{min-height:2.9em;font-size:15px}.foot{gap:4px}#levels{grid-template:none/repeat(6,minmax(0,1fr));grid-auto-flow:row;column-gap:0}#levels button{justify-content:center;align-items:center;min-height:44px;margin:0;padding:4px 0 0;box-shadow:none}#levels b{display:none}#levels button{flex-direction:column;gap:3px}#levels .stars{font-size:11px}#levels i{font:400 23px/1 var(--fat);width:auto}.go{font-size:26px;min-height:56px}}
-@media(max-height:480px){#menu .name{font-size:46px}#levels button{min-height:44px}#levels{grid-template:repeat(15,auto)/repeat(2,minmax(0,1fr))}}
+@media(max-height:480px){#menu .name{font-size:46px}#levels button{min-height:44px}#levels{grid-template:repeat(17,auto)/repeat(2,minmax(0,1fr))}}
 
 /* The title and the options sit inside a giant ball, with the stadium showing round the edge. Same family as Rooftop Ruckus. */
 @property --R{syntax:"<length>";inherits:false;initial-value:0px}
@@ -94,7 +101,7 @@ body[data-mode=menu][data-screen=season] #menu{display:flex}
 :root{--blue:#175cff;--red:#f52232;--green:#39d353;--navy:#101d45;--jet:#090b10;--soft:#c9d3ea;--px:0;--py:0;--spring:cubic-bezier(.3,1.7,.5,1);--out:cubic-bezier(.12,1,.3,1)}
 .veil{--R:max(45vw,64vh);position:fixed;inset:0;display:none;grid-template-columns:minmax(0,1fr);align-items:center;overflow:hidden auto;touch-action:pan-y;padding:max(24px,env(safe-area-inset-top)) clamp(20px,5vw,80px);background:radial-gradient(circle at 9vw 50vh,var(--jet) var(--R),#fff calc(var(--R) + 1px) calc(var(--R) + 14px),transparent calc(var(--R) + 15px) calc(var(--R) + 26px),var(--red) calc(var(--R) + 27px) calc(var(--R) + 62px),transparent calc(var(--R) + 63px));animation:grow .8s var(--out) backwards}@keyframes grow{from{--R:0px}}
 .veil.solid{background:radial-gradient(circle at 100% 100%,var(--blue) calc(var(--k)*24vh),var(--jet) calc(var(--k)*24vh + 1px) calc(var(--k)*29vh),var(--red) calc(var(--k)*29vh + 1px) calc(var(--k)*41vh),var(--jet) calc(var(--k)*41vh + 1px) calc(var(--k)*46vh),#fff calc(var(--k)*46vh + 1px) calc(var(--k)*48vh),transparent calc(var(--k)*48vh + 1px)),#090b10fa;animation:swell .9s var(--spring) .1s backwards}@keyframes swell{from{--k:0}}
-body[data-mode=menu][data-screen=title] #title,body[data-mode=menu][data-screen=options] #options{display:grid}
+body[data-mode=menu][data-screen=title] #title,body[data-mode=menu][data-screen=options] #options,body[data-mode=menu][data-screen=shop] #shop{display:grid}
 .stack{position:relative;max-width:560px;translate:calc(var(--px)*5px) calc(var(--py)*4px);transition:translate .5s var(--out)}
 .logo{margin:0 0 22px;font:400 clamp(60px,min(8.6vw,17vh),132px)/.93 var(--fat);width:max-content}.logo span{display:block;white-space:nowrap}.logo .two{color:var(--red);margin:.05em 0 0 .3em}
 .logo i,.solid h2 i{display:inline-block;font-style:normal}.logo i:nth-child(odd){transform:rotate(-5deg) translateY(.02em)}.logo i:nth-child(even){transform:rotate(4deg) translateY(-.03em)}
@@ -116,10 +123,15 @@ body[data-mode=menu][data-screen=title] #title,body[data-mode=menu][data-screen=
 .opt button{min-width:84px;border-radius:23px;background:var(--navy);color:#fff;transition:transform .2s var(--spring)}.opt button:hover{background:#292d35}.opt button:active,.alt:active{transform:scale(.93)}.opt [aria-pressed=true],.opt [aria-pressed=true]:hover{background:var(--blue)}
 .solid dl{margin:24px 0 26px;grid-template-columns:max-content auto;gap:7px 22px;font-size:18px}.solid dl.byKeys{display:grid}.solid dt{font-family:var(--mid)}.solid dd{margin:0;color:var(--soft)}
 .alt{min-height:58px;padding:4px 32px 0;border-radius:29px;font-size:21px;background:var(--red);color:#fff;transition:transform .22s var(--spring)}.alt:hover{background:var(--blue)}
+#shop .stack{max-width:900px;width:100%}#shop h2{margin-bottom:12px}#shopBack{box-shadow:0 0 0 6px var(--jet)}#shop svg{width:1em;height:1em;fill:currentColor;stroke:currentColor;stroke-width:3;stroke-linejoin:round;vertical-align:-.1em;margin-right:.3em}#shopStars{font-size:20px;color:var(--soft);margin-bottom:20px}#shopStars b{color:#fff;font:400 24px/1 var(--mid)}
+#balls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:22px;animation:none!important}#balls button{display:grid;justify-items:center;gap:7px;padding:14px 6px 13px;border-radius:26px;background:var(--navy);color:#fff;line-height:1;transition:transform .22s var(--spring),background .2s;animation:up .5s var(--spring) calc(.07s + var(--n)*.05s) backwards}
+#balls img{width:min(110px,72%);height:auto;aspect-ratio:1;transition:transform .35s var(--spring)}#balls b{font:400 17px/1 var(--mid)}#balls span{font:16px/1 var(--txt);color:var(--soft)}#balls button:not(.shut):hover{background:#1a2c66}#balls button:not(.shut):hover img{transform:scale(1.1) rotate(-14deg)}#balls [aria-pressed=true],#balls [aria-pressed=true]:hover{background:var(--blue)!important}#balls [aria-pressed=true] span{color:#fff}
+#balls .shut{background:#12151d;cursor:default}#balls .shut img{filter:brightness(.42) saturate(.6)}#balls .shut b{color:#9aa3b5}#balls .shut span{color:#fff}
+@media(max-width:640px){#balls{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}#balls button{padding:10px 3px 11px;border-radius:20px;gap:6px}#balls b{font-size:14px}#shopStars{margin-bottom:14px}}
 #wipe{position:fixed;inset:0;z-index:6;overflow:hidden;pointer-events:none;contain:strict}#wipe b,#wipe svg{position:absolute;left:0;top:0;width:60vmax;height:60vmax;border-radius:50%;transform:scale(0);will-change:transform}
 #wipe b:nth-child(1){background:var(--red)}#wipe b:nth-child(2){background:#fff}#wipe b:nth-child(3){background:var(--jet)}
-@media(max-width:760px) and (orientation:portrait){.veil{align-items:start;background:radial-gradient(circle at 50% 0,var(--jet) calc(var(--R)*1.02),#fff calc(var(--R)*1.02 + 1px) calc(var(--R)*1.02 + 9px),transparent calc(var(--R)*1.02 + 10px) calc(var(--R)*1.02 + 17px),var(--red) calc(var(--R)*1.02 + 18px) calc(var(--R)*1.02 + 40px),transparent calc(var(--R)*1.02 + 41px))}.logo{font-size:min(21vw,96px)}.big{min-height:68px;font-size:25px}.big svg{width:82px;height:82px}.big::before{border-radius:34px}.list{gap:13px}.poster{height:min(calc(100dvh - 428px),104vw);right:50%;margin-right:-51vw;max-width:none}#status{margin-bottom:10px}}
-@media(max-height:480px){.veil{padding-block:14px}.logo{font-size:46px;margin-bottom:14px}.big{min-height:60px;font-size:23px;padding-left:88px}.big svg{width:74px;height:74px}.list{gap:11px;width:min(340px,100%)}.solid dl{margin:12px 0}.solid h2{font-size:40px;margin-bottom:12px}.opt{margin-bottom:7px}}
+@media(max-width:760px) and (orientation:portrait){.veil{align-items:start;background:radial-gradient(circle at 50% 0,var(--jet) calc(var(--R)*1.02),#fff calc(var(--R)*1.02 + 1px) calc(var(--R)*1.02 + 9px),transparent calc(var(--R)*1.02 + 10px) calc(var(--R)*1.02 + 17px),var(--red) calc(var(--R)*1.02 + 18px) calc(var(--R)*1.02 + 40px),transparent calc(var(--R)*1.02 + 41px))}.logo{font-size:min(19vw,88px);margin-bottom:16px}.big{min-height:58px;font-size:23px;padding-left:86px}.big:is(:hover,:focus-visible):not(:disabled){padding-left:90px}.big span{font-size:15.5px}.big svg{width:70px;height:70px;left:-6px;top:-6px;border-width:6px}.big::before{border-radius:30px}.list{gap:12px}.poster{height:min(calc(100dvh - 446px),104vw);right:50%;margin-right:-51vw;max-width:none}#status{margin-bottom:10px}}
+@media(max-height:480px){.veil{padding-block:14px}.logo{font-size:42px;margin-bottom:12px}.logo span{display:inline-block}.logo .two{margin:0 0 0 .3em}.big{min-height:54px;font-size:21px;padding-left:80px}.big span{font-size:15px}.big svg{width:64px;height:64px;left:-5px;top:-5px;border-width:5px}.list{gap:9px;width:min(340px,100%)}.solid dl{margin:12px 0}.solid h2{font-size:40px;margin-bottom:12px}.opt{margin-bottom:7px}}
 @media(prefers-reduced-motion:reduce){.veil,.veil *{animation:none!important;transition:none!important}.poster,.stack{translate:none}}
 
 /* Not quite opaque on purpose: Chromium can drop the canvas under a fully opaque layer. */
@@ -152,7 +164,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
     <div><span id="distance">0</span><div id="unit">m to goal</div></div>
     <div><button id="pause">Pause</button><div><span id="time">0.0</span> s</div></div>
   </header>
-  <div id="arrows"></div><div id="pows"></div>
+  <div id="arrows"></div><div id="pows"></div><div id="sparks" aria-hidden="true"></div><svg id="impact" aria-hidden="true"></svg>
   <div id="curse" hidden><b id="curseName"></b><div><div id="curseFill"></div></div></div>
   <div id="banner" role="status"><div id="bannerTitle"></div><div id="bannerSub"><span></span></div></div>
   <div id="boost"><span>Burst</span><div><div id="boostFill"></div></div></div>
@@ -171,9 +183,17 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
   <div class="list">
     <button class="big" id="toSeason" style="--n:0;--c:var(--red)" disabled><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="40" fill="#fff"/><path d="M40 24 55 35 49.5 53 30.5 53 25 35zM28 2 52 2 40 11zM76 24 80 42 70 35zM66 70 50 79 53 66zM14 70 30 79 27 66zM4 24 0 42 10 35z" fill="#090b10" stroke="#090b10" stroke-width="4" stroke-linejoin="round"/><path d="M40 24V10M55 35 70 34M49.5 53 54 66M30.5 53 26 66M25 35 10 34" stroke="#090b10" stroke-width="4"/><circle cx="40" cy="40" r="36.5" fill="none" stroke="#fff" stroke-width="7"/></svg>Season <span id="seasonLine"></span></button>
     <button class="big" id="toArcade" style="--n:1;--c:var(--green);--t:var(--jet)" disabled><svg viewBox="0 0 80 80" aria-hidden="true"><g fill="none" stroke="#090b10" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><path d="M30 37v13l-6 14M30 50l7 14M20 45l10-7 10 7"/><path d="M58 20v14M51 27h14" stroke="#f52232"/></g><circle cx="30" cy="25" r="7.5" fill="#090b10"/></svg>Arcade <span id="arcadeLine"></span></button>
-    <button class="big" id="toOptions" style="--n:2;--c:var(--blue)" disabled><svg viewBox="0 0 80 80" aria-hidden="true"><g stroke="#175cff" stroke-width="7" stroke-linecap="round"><path d="M20 27h40M20 40h40M20 53h40"/></g><g fill="#fff" stroke="#175cff" stroke-width="6"><circle cx="50" cy="27" r="5.5"/><circle cx="30" cy="40" r="5.5"/><circle cx="45" cy="53" r="5.5"/></g></svg>Options <span>Sound, picture and controls</span></button>
+    <button class="big" id="toShop" style="--n:2;--c:#fff;--t:var(--jet)" disabled><svg viewBox="0 0 80 80" aria-hidden="true"><path d="M40 13 48 30.500 67 32.700 53 45.500 56.700 64.200 40 55 23.300 64.200 27 45.500 13 32.700 32 30.500z" fill="#f52232" stroke="#f52232" stroke-width="5" stroke-linejoin="round"/></svg>Ball shop <span id="shopLine"></span></button>
+    <button class="big" id="toOptions" style="--n:3;--c:var(--blue)" disabled><svg viewBox="0 0 80 80" aria-hidden="true"><g stroke="#175cff" stroke-width="7" stroke-linecap="round"><path d="M20 27h40M20 40h40M20 53h40"/></g><g fill="#fff" stroke="#175cff" stroke-width="6"><circle cx="50" cy="27" r="5.5"/><circle cx="30" cy="40" r="5.5"/><circle cx="45" cy="53" r="5.5"/></g></svg>Options <span>Sound, picture and controls</span></button>
   </div>
 </div></main>
+
+<section id="shop" class="veil solid"><div class="stack">
+  <h2 aria-label="Ball shop"><i style="--i:0">B</i><i style="--i:1">a</i><i style="--i:2">l</i><i style="--i:3">l</i> <i style="--i:4">s</i><i style="--i:5">h</i><i style="--i:6">o</i><i style="--i:7">p</i></h2>
+  <p id="shopStars" style="--n:1"></p>
+  <div id="balls" role="group" aria-label="Choose a ball"></div>
+  <button class="alt" id="shopBack" style="--n:7">Back</button>
+</div></section>
 
 <section id="options" class="veil solid"><div class="stack">
   <h2 aria-label="Options"><i style="--i:0">O</i><i style="--i:1">p</i><i style="--i:2">t</i><i style="--i:3">i</i><i style="--i:4">o</i><i style="--i:5">n</i><i style="--i:6">s</i></h2>

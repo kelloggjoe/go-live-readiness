@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SPELLS } from './sim.js';
 import { DETAIL } from './assets.js';
 import { kit, personMaterial, skeleton } from './people.js';
+import { strideLength, footAt, bodyAt, leg, smooth } from './gait.js';
 
 // A footballer: a real human model, dressed by role and posed in code.
 // main.js only uses { group, update(d, dt, camera), setGhost(on), dispose() }.
@@ -10,17 +11,9 @@ const LIME = '#19d65b'; // sprinters' boots and socks
 export const SKIN = ['#7a4630', '#d9a07c', '#4a2c1e', '#c08558', '#96603f', '#e0ae8d', '#5e3825'];
 export const HAIR = ['#0c0908', '#3a2212', '#090706', '#8f6430', '#16100c', '#5f2c12', '#0a0a0b'];
 const FACE = [1, 0, 1, 2, 2, 0, 1], STYLE = ['crop', 'swept', null, 'crop', 'curls', 'swept', 'curls'];
+const UP_BONES = ['hips', 'spine', 'chest', 'neck', 'head'], clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
+const KICK = [-0.15, -0.085, 0, 0.13, 0.5]; // seconds from the ball: leg back, knee through, strike, follow through, down
 const BASE = ['head', 'arms', 'legs', 'eyes', 'jersey', 'shorts', 'socks', 'boots', 'soles'];
-
-// One stride of a run, from footstrike to footstrike, in degrees. Hip is forward,
-// knee is bend, ankle is toes down. Read off sprint footage, smoothed between.
-const GAIT = { t: [0, 0.14, 0.33, 0.48, 0.62, 0.78, 0.91], hip: [27, 6, -24, -12, 26, 52, 42], knee: [18, 38, 14, 78, 106, 76, 30], ankle: [-4, -20, 30, 32, 6, -6, -6] };
-function gait(key, t) {
-  t -= Math.floor(t); const T = GAIT.t, V = GAIT[key], n = T.length; let i = n - 1; while (T[i] > t) i--;
-  const at = (k) => V[(k + n) % n], when = (k) => T[(k + n) % n] + Math.floor(k / n), span = when(i + 1) - when(i), u = (t - when(i)) / span;
-  const m0 = ((at(i + 1) - at(i - 1)) / (when(i + 1) - when(i - 1))) * span, m1 = ((at(i + 2) - at(i)) / (when(i + 2) - when(i))) * span, a = at(i), b = at(i + 1);
-  return ((2 * u ** 3 - 3 * u * u + 1) * a + (u ** 3 - 2 * u * u + u) * m0 + (3 * u * u - 2 * u ** 3) * b + (u ** 3 - u * u) * m1) * (Math.PI / 180);
-}
 
 function dress(def, index, game) {
   const keeper = def.role === 'keeper', ref = def.role === 'ref', fb = game === 'football' && !ref, K = kit(fb ? 'football' : 'soccer'), magic = ref ? SPELLS[def.spell].color : null, skin = SKIN[index % 7];
@@ -43,67 +36,113 @@ export function createFootballer(def, index, game = 'soccer') {
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.9); // covers every pose
   group.add(B.hips, mesh); group.updateMatrixWorld(true); mesh.bind(S.skeleton); group.scale.setScalar(size);
 
+  for (const n of UP_BONES) B[n].rotation.order = 'YXZ'; // turn first, then lean the way you are facing
+
   // Pose values ease toward their targets, so states blend into each other.
-  // h hip, k knee, f foot, a arm, o arm out, e elbow, l left, r right. low: how far the body is off its standing height, when the feet are not what holds it up.
-  const pose = { lean: 0, twist: 0, sway: 0, tilt: 0, lh: 0, lk: 0, lf: 0, rh: 0, rk: 0, rf: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, le: -0.6, re: -0.6, nod: 0, sp: 0, low: 0, air: 0, lift: 0 };
-  let stride = index * 0.37, lod = 1;
+  // h hip, s leg out to the side, k knee, f foot, r foot roll, a arm, o arm out, e elbow, l left, r right.
+  // low and air: height of the hips, when standing on the lower foot is not what sets it. x and z shift the hips.
+  const pose = { lean: 0, py: 0, cy: 0, roll: 0, sway: 0, tilt: 0, lh: 0, ls: 0, lk: 0, lf: 0, lr: 0, rh: 0, rs: 0, rk: 0, rf: 0, rr: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, le: -0.6, re: -0.6, nod: 0, low: 0, air: 0, lift: 0, x: 0, z: 0 };
+  // Nobody runs quite like anybody else.
+  const own = (k) => (((index * 7919 + k * 104729) % 97) / 48.5) - 1, mine = { stride: 1 + own(1) * 0.05, arms: 1 + own(2) * 0.16, elbow: own(3) * 0.14, out: own(4) * 0.05, lean: own(5) * 0.025, toes: 0.1 + own(6) * 0.06 };
+  let stride = index * 0.37, lod = 1, clock = index * 1.7, last = null, yaw = 0, since = 1, before = '', plant = 0;
+  const push = { x: 0, z: 0 }, target = new THREE.Vector3(), turn = new THREE.Quaternion(), tip = new THREE.Euler(0, 0, 0, 'YXZ'), at = {}, body = {}, bend = {};
 
   // Height of the lowest point of a foot below the hip joint.
   const reach = (h, k, f) => { const a = pose.tilt + h, b = a + k, c = b + f, y = -(S.thigh * Math.cos(a) + S.shin * Math.cos(b)); return Math.min(y - S.ankle * Math.cos(c) + 0.07 * Math.sin(c), y - S.ankle * Math.cos(c) - 0.16 * Math.sin(c)); };
 
+  // Points one leg of pose p at an ankle position in the player's own space.
+  function aim(p, side, x, y, z, pitch, grip, flex) {
+    const hip = side > 0 ? B.hipL : B.hipR, n = side > 0 ? 'l' : 'r';
+    target.set(x - p.x, y - (S.rest + p.low), z - p.z).applyQuaternion(turn).sub(hip.position); leg(target.x, target.y, target.z, S.thigh, S.shin, bend);
+    p[n + 'h'] = bend.h; p[n + 's'] = bend.s; p[n + 'k'] = bend.k; const shin = p.tilt + bend.h + bend.k;
+    p[n + 'f'] = clamp(mix(flex, pitch - shin, grip), -0.65, 1); p[n + 'r'] = -(bend.s + p.sway + p.roll) * grip;
+  }
+  const settle = (p) => turn.setFromEuler(tip.set(p.tilt, p.py, p.sway + p.roll)).invert();
+
   function update(d, dt, camera) {
-    const v = Math.hypot(d.vx, d.vz), run = Math.min(1, v / 4.2), fast = Math.min(1, v / 8);
-    stride += (v * (0.4 - 0.13 * fast) + 0.35 * (1 - run)) * dt;
-    const still = 1 - run, L = stride, R = stride + 0.5, w = Math.PI * 2 * stride, sway = Math.sin(w), breathe = Math.sin(w * 1.3) * 0.03, amp = run * (0.72 + 0.28 * fast);
-    // Ready stance: knees bent, on the toes, shifting from foot to foot.
-    const shift = Math.sin(w * 2 + index) * 0.08 * still, mix = (key, t, rest) => gait(key, t) * amp + rest * still;
+    // How the body is really moving, in its own frame: along, sideways, turning, speeding up.
+    const c = Math.cos(d.heading), n = Math.sin(d.heading), v = Math.hypot(d.vx, d.vz) / size, vs = (d.vx * c - d.vz * n) / size, vf = (d.vx * n + d.vz * c) / size;
+    if (!last) last = { vx: d.vx, vz: d.vz, heading: d.heading };
+    const h = Math.max(dt, 1e-4), near = 1 - Math.exp(-9 * dt), gx = clamp((d.vx - last.vx) / h, -14, 14), gz = clamp((d.vz - last.vz) / h, -14, 14), turning = Math.min(6, Math.abs(Math.atan2(Math.sin(d.heading - last.heading), Math.cos(d.heading - last.heading))) / h);
+    if (dt > 0) { push.x += (gx * c - gz * n - push.x) * near; push.z += (gx * n + gz * c - push.z) * near; last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; }
+    clock += dt; const shuffle = Math.min(1.5, turning * 0.45) * (1 - smooth(0.8, 2.5, v)); // small steps to turn on the spot
+    stride += (v / (strideLength(v) * mine.stride) + shuffle) * dt;
+    const go = Math.max(smooth(0.1, 1.1, v), smooth(0.2, 1, shuffle)), idle = 1 - go, breathe = Math.sin(clock * 1.9);
+
+    // Moving sideways, the hips turn toward the run while the shoulders stay on the ball. Moving back, they square up.
+    const way = v > 0.05 ? Math.atan2(vs, vf) : 0, away = Math.abs(way) > 1.9, want = (away ? clamp(way - Math.sign(way) * Math.PI, -0.45, 0.45) : clamp(way * 0.9, -0.85, 0.85)) * smooth(0.5, 2, v);
+    yaw += (want - yaw) * (1 - Math.exp(-10 * dt)); const forward = Math.cos(way - yaw), ux = v > 0.05 ? vs / v : 0, uz = v > 0.05 ? vf / v : 1;
+    bodyAt(stride, v, body); const lf = clamp(push.z / 9.8, -0.9, 0.9), ls = clamp(push.x / 9.8, -0.9, 0.9), fast = smooth(1, 4, v);
+    const reverse = away ? -0.4 : 1, front = body.front, lean = mix(0.34, body.lean * reverse + mine.lean + lf * 0.42, go);
     let p = {
-      lean: 0.12 + run * 0.1 + fast * 0.12 + still * 0.16, twist: Math.cos(w) * 0.2 * run, sway: sway * 0.05 * run + shift * 0.4, tilt: 0,
-      lh: -mix('hip', L, 0.42 + shift), lk: mix('knee', L, 0.68 + shift), lf: mix('ankle', L, -0.2), rh: -mix('hip', R, 0.42 - shift), rk: mix('knee', R, 0.68 - shift), rf: mix('ankle', R, -0.2),
-      la: Math.cos(w + 0.3) * 0.75 * amp - 0.1 - still * 0.25 + breathe, ra: -Math.cos(w + 0.3) * 0.75 * amp - 0.1 - still * 0.25 - breathe, lo: 0.2 + still * 0.28, ro: 0.2 + still * 0.28, le: -0.7 - run * 0.85, re: -0.7 - run * 0.85,
-      nod: 0.1 + still * 0.14, sp: d.under ? 0.4 : 0.02 + still * 0.16, low: 0, air: 0, lift: run * 0.045 * Math.max(0, Math.cos(w * 2 - 2.6)),
+      tilt: lean * 0.38, lean: lean * 0.62, py: yaw + body.pelvis * go, cy: -yaw + body.chest * go, roll: -ls * 0.42 * go, sway: body.drop * go + Math.sin(clock * 0.9) * 0.02 * idle,
+      la: body.la * mine.arms * go + (-0.25 + breathe * 0.02) * idle, ra: body.ra * mine.arms * go + (-0.25 - breathe * 0.02) * idle, lo: mix(0.42, 0.17 + mine.out + Math.abs(ls) * 0.35, go), ro: mix(0.42, 0.17 + mine.out + Math.abs(ls) * 0.35, go),
+      le: mix(-0.95, body.le + mine.elbow, go), re: mix(-0.95, body.re + mine.elbow, go), nod: mix(0.16, 0.04, go), air: 1, lift: 0,
+      low: mix(0.885 + breathe * 0.004, body.hip - Math.hypot(lf, ls) * 0.05, go) + S.drop - S.rest, x: ls * 0.2 * go + Math.sin(clock * 0.9) * 0.025 * idle + body.sway * go, z: lf * 0.16 * go - 0.03 * idle,
     };
+    settle(p); const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (const side of [1, -1]) {
+      footAt(stride + (side > 0 ? 0 : 0.5), v, forward, at); const wide = body.width * side + (1 - Math.abs(forward)) * side * 0.05, still = side * 0.17, q = at.f * Math.min(1, v / 0.6);
+      aim(p, side, mix(still, ux * q + fx * at.foot + fz * wide, go), mix(0.078, at.up, go), mix(side * 0.07, uz * q + fz * at.foot - fx * wide, go), at.pitch * go, mix(1, at.grip, go), at.flex);
+    }
+    const running = p, armed = d.windup || 0.4, gliding = v * dt; if (d.state !== 'windup' && d.state !== 'swing') plant = 0; else if (d.t > armed * 0.45 || d.state === 'swing') plant += gliding;
     let ease = 20;
-    const set = (o) => { p = { ...p, lift: 0, twist: 0, sway: 0, lf: 0, rf: 0, ...o }; };
+    const set = ({ twist = 0, sp = 0.02, ...o }) => { p = { ...p, lift: 0, py: twist * 0.6, cy: -twist * 1.25, sway: 0, roll: 0, tilt: 0, low: 0, air: 0, x: 0, z: 0, lf: 0, rf: 0, ls: sp, rs: -sp, lr: -sp, rr: sp, ...o }; };
     if (d.role === 'keeper' && (d.state === 'windup' || d.state === 'swing')) {
       const out = d.state === 'swing' && d.t < 0.45;
       set({ lean: out ? 1.0 : 0.6, lh: out ? -1.5 : -0.9, lk: out ? 1.9 : 1.2, rh: out ? -0.7 : -0.9, rk: out ? 1.7 : 1.2, la: -1.6, ra: -1.6, lo: 0.3, ro: 0.3, le: -0.1, re: -0.1, lf: -0.3, rf: 0.3 });
-    } else if (d.state === 'windup') set({ lean: 0.02, twist: -0.35, rh: 0.95, rk: 1.55, rf: 0.6, lh: -0.18, lk: 0.32, lf: -0.14, la: -0.9, ra: 0.8, lo: 0.8, ro: 0.55, le: -0.4, re: -0.7 });
+    } else if (d.hook && d.state === 'windup') { // flat out beside the ball, getting an arm across
+      p.lo += 0.35; p.ro += 0.35; p.lean += 0.1;
+    } else if (!d.hook && (d.state === 'windup' || (d.state === 'swing' && d.t < 0.5))) {
+      // A strike: run in, plant the left foot, draw the right leg back, whip it through the ball. The boot arrives as windup ends.
+      const q = d.state === 'windup' ? d.t - armed : d.t, w = smooth(-armed * 0.72, -armed * 0.36, q) * (1 - smooth(0.3, 0.5, q)); ease = 70;
+      const key = (...V) => { let i = 0; while (i < KICK.length - 2 && q > KICK[i + 1]) i++; const x = smooth(KICK[i], KICK[i + 1], q); return mix(V[i], V[i + 1], x); };
+      const s = { ...running, tilt: key(-0.02, 0.05, -0.1, -0.16, 0), lean: key(0.05, 0.12, 0.3, 0.32, 0.2), py: key(-0.42, -0.3, 0.2, 0.42, 0.1), cy: key(0.75, 0.6, -0.3, -0.72, -0.1), roll: key(0.12, 0.16, 0.16, 0.08, 0), sway: 0,
+        la: key(0.7, 0.55, -0.35, -0.75, -0.2), ra: key(-0.5, -0.4, 0.35, 0.7, 0.2), lo: key(1.15, 1.15, 0.8, 0.5, 0.3), ro: key(0.45, 0.5, 0.6, 0.6, 0.3), le: key(-0.35, -0.35, -0.5, -0.8, -1), re: key(-1, -0.9, -0.7, -0.6, -0.9), nod: key(0.4, 0.45, 0.45, 0.2, 0.1),
+        low: 0.9 + key(0, -0.03, -0.02, 0.03, 0) + S.drop - S.rest, air: 1, x: 0.05, z: 0 };
+      settle(s); const f = clamp(0.3 - plant, -0.42, 0.34), heel = smooth(0.12, -0.42, f) * 0.6; aim(s, 1, 0.13, 0.078 + 0.12 * Math.sin(heel), f + 0.02 * heel, heel, 1, 0);
+      s.rh = key(0.62, 0.35, -0.55, -1.3, -0.5); s.rk = key(1.5, 1.75, 0.3, 0.12, 0.7); s.rf = key(0.6, 0.7, 0.65, 0.5, 0); s.rs = key(-0.3, -0.32, -0.08, 0.16, 0); s.rr = 0;
+      p = { ...running }; for (const k in s) p[k] = mix(running[k], s[k], w);
+    }
     else if (d.state === 'swing') {
       ease = 34;
       if (d.hook) { // reach a foot round the ball, then drag it back
         if (d.t < 0.1) set({ lean: 0.1, rh: -1.45, rk: 0.1, rf: -0.4, lh: -0.5, lk: 0.95, lf: -0.4, la: 0.9, ra: -0.6, lo: 0.8, ro: 0.8, low: -0.18, air: 1 });
         else if (d.t < 0.45) set({ lean: 0.45, rh: 0.7, rk: 0.9, rf: 0.4, lh: -0.5, lk: 0.7, lf: -0.2, la: -0.8, ra: 0.6, lo: 0.8, ro: 0.8 });
-      } else if (d.t < 0.3) set({ lean: -0.22, twist: 0.4, rh: -1.4, rk: 0.12, rf: 0.5, lh: 0.1, lk: 0.12, lf: 0.05, la: 0.85, ra: -0.7, lo: 0.95, ro: 0.8, le: -0.5, re: -0.4 });
+      }
     } else if (d.state === 'crouch') set({ lean: 0.6, lh: -1.1, lk: 1.5, lf: -0.4, rh: -0.3, rk: 1.25, rf: 0.2, la: 0.8, ra: 0.8 });
     else if (d.state === 'slide') set({ lean: -0.3, tilt: -0.78, low: -0.74, air: 1, rh: -0.82, rk: 0.06, rf: 0.25, lh: -0.55, lk: 1.75, lf: 0.6, la: 0.9, ra: 0.5, lo: 0.8, ro: 1.0, nod: 0.7 });
-    else if (d.state === 'getup') { ease = 7; set({ lean: 0.55, lh: -1.45, lk: 1.75, lf: -0.3, rh: -0.05, rk: 1.75, rf: 0.7, la: -0.3, ra: -0.6 }); }
+    else if (d.state === 'getup') { ease = 7; set({ lean: 0.55, lh: -1.45, lk: 1.75, lf: -0.3, rh: -0.05, rk: 1.75, rf: 0.7, la: -0.3, ra: -0.6, low: -0.41, air: 1 }); }
     else if (d.state === 'gutted') { ease = 6; set({ lean: 0.5, lh: -0.1, lk: 0.2, lf: -0.1, rh: -0.1, rk: 0.2, rf: -0.1, la: -2.6, ra: -2.6, lo: 0.45, ro: 0.45, le: -2.1, re: -2.1, nod: 0.5 }); }
-    else if (d.state === 'cheer') { const j = Math.abs(Math.sin(w * 2.6 + index)); set({ lean: -0.1, lift: j * 0.3, la: -2.9, ra: -2.9, lo: 0.45, ro: 0.45, le: -0.25, re: -0.25, lk: 0.1 + j * 0.8, rk: 0.1 + j * 0.8, lh: -0.05 - j * 0.35, rh: -0.05 - j * 0.35, lf: j * 0.6, rf: j * 0.6, nod: -0.2 }); }
+    else if (d.state === 'cheer') { const j = Math.abs(Math.sin(clock * 5.5 + index)); set({ lean: -0.1, lift: j * 0.3, la: -2.9, ra: -2.9, lo: 0.45, ro: 0.45, le: -0.25, re: -0.25, lk: 0.1 + j * 0.8, rk: 0.1 + j * 0.8, lh: -0.05 - j * 0.35, rh: -0.05 - j * 0.35, lf: j * 0.6, rf: j * 0.6, nod: -0.2 }); }
     else if (d.state === 'cast') { const q = Math.sin(d.t * 16) * 0.12; set({ lean: -0.1, la: -2.0 + q, ra: -2.0 - q, lo: 0.4, ro: 0.4, le: -0.45, re: -0.45, nod: 0.1, lh: -0.2, lk: 0.3, lf: -0.1, rh: 0.05, rk: 0.15, rf: -0.15 }); }
     else if (d.state === 'fallen') { const q = Math.sin(d.t * 22) * 0.6; set({ lean: 0.2, la: -2.5 + q, ra: -2.5 - q, lo: 0.7, ro: 0.7, le: -0.4, re: -0.4, lh: q, rh: -q, lk: 0.8, rk: 0.8, nod: -0.4, low: 0, air: 1 }); }
     if (ref) U.uGlowing.value = d.state === 'cast' ? 0.8 + d.t * 3 : 0.6;
-    // A run is already smooth. Easing it would blunt the stride, so only changes of state are eased.
-    const k = 1 - Math.exp(-(d.state === 'run' || !d.state ? 26 : ease) * dt);
+    // Changes of state are eased. A run is already smooth, and easing it would drag the planted
+    // foot, so the easing fades out once the player is back in stride.
+    since = d.state === before ? since + dt : 0; before = d.state;
+    const k = p === running ? Math.max(1 - Math.exp(-11 * dt), smooth(0.1, 0.4, since)) : 1 - Math.exp(-ease * dt);
     for (const key in pose) pose[key] += (p[key] - pose[key]) * k;
 
     group.position.set(d.x, d.y || 0, d.z); group.visible = !(d.y < -7.5); group.rotation.y = d.heading;
     const planted = Math.max(-reach(pose.lh, pose.lk, pose.lf), -reach(pose.rh, pose.rk, pose.rf)) + S.drop + pose.lift + 0.012;
-    B.hips.position.y = planted * (1 - pose.air) + (S.rest + pose.low) * pose.air; B.hips.rotation.set(pose.tilt, pose.twist * 0.6, pose.sway);
-    B.spine.rotation.set(pose.lean * 0.4, -pose.twist * 0.5, -pose.sway * 0.8); B.chest.rotation.set(pose.lean * 0.6, -pose.twist * 0.75, -pose.sway * 0.4);
-    B.neck.rotation.set(pose.nod * 0.4 - pose.lean * 0.35, pose.twist * 0.3, 0); B.head.rotation.set(pose.nod * 0.6 - pose.lean * 0.35, pose.twist * 0.35, pose.sway * 0.3);
-    B.hipL.rotation.set(pose.lh, 0, pose.sp - pose.sway); B.hipR.rotation.set(pose.rh, 0, -pose.sp - pose.sway); B.knL.rotation.set(pose.lk, 0, -pose.sp * 0.3); B.knR.rotation.set(pose.rk, 0, pose.sp * 0.3); B.anL.rotation.set(pose.lf, 0.1, -pose.sp * 0.6); B.anR.rotation.set(pose.rf, -0.1, pose.sp * 0.6);
-    B.shL.rotation.set(pose.la, 0, pose.lo); B.shR.rotation.set(pose.ra, 0, -pose.ro); B.elL.rotation.set(pose.le, -0.35, 0); B.elR.rotation.set(pose.re, 0.35, 0); B.wrL.rotation.set(-0.12, 0, 0); B.wrR.rotation.set(-0.12, 0, 0);
+    const { py, cy, roll, sway } = pose, level = -(py + cy);
+    B.hips.position.set(pose.x, planted * (1 - pose.air) + (S.rest + pose.low) * pose.air, pose.z); B.hips.rotation.set(pose.tilt, py, sway + roll);
+    B.spine.rotation.set(pose.lean * 0.4, cy * 0.4, -sway * 0.9); B.chest.rotation.set(pose.lean * 0.6, cy * 0.6, -sway * 0.5);
+    const up = pose.nod - (pose.lean + pose.tilt) * 0.7; // eyes stay level and on the ball
+    B.neck.rotation.set(up * 0.4, level * 0.45, -roll * 0.35); B.head.rotation.set(up * 0.6, level * 0.55, sway * 0.4 - roll * 0.35);
+    B.hipL.rotation.set(pose.lh, 0, pose.ls); B.hipR.rotation.set(pose.rh, 0, pose.rs); B.knL.rotation.set(pose.lk, 0, 0); B.knR.rotation.set(pose.rk, 0, 0); B.anL.rotation.set(pose.lf, mine.toes, pose.lr); B.anR.rotation.set(pose.rf, -mine.toes, pose.rr);
+    B.shL.rotation.set(pose.la, -0.25, pose.lo); B.shR.rotation.set(pose.ra, 0.25, -pose.ro); B.elL.rotation.set(pose.le, -0.3, 0); B.elR.rotation.set(pose.re, 0.3, 0); B.wrL.rotation.set(-0.12, 0, 0); B.wrR.rotation.set(-0.12, 0, 0);
 
     // Level of detail by how big the player is on screen. The gap between the two
     // thresholds stops anyone flickering back and forth on the boundary.
     if (camera) {
-      const far = group.position.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) / 0.6 / DETAIL.lod, near = far < (lod === 0 ? 9 : 7.5) ? 0 : far < (lod === 2 ? 27 : 31) ? 1 : 2;
-      if (near !== lod) { lod = near; mesh.geometry = K.geometry(face, pieces, lod); }
+      const far = group.position.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) / 0.6 / DETAIL.lod, close = far < (lod === 0 ? 9 : 7.5) ? 0 : far < (lod === 2 ? 27 : 31) ? 1 : 2;
+      if (close !== lod) { lod = close; mesh.geometry = K.geometry(face, pieces, lod); }
     }
   }
   return {
-    group, update, feet: [B.anL, B.anR],
+    group, update, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
     // See-through when standing between the camera and the ball.
     setGhost(on) { U.uGhost.value = on ? 0.8 : 0; },
     dispose() { mat.dispose(); S.skeleton.dispose(); },

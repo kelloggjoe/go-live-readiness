@@ -77,7 +77,7 @@ const game = has('football') ? 'football' : 'soccer', arcade = has('arcade'), LE
 const LIMIT = 45; // games per bot, seconds of play before giving up
 
 function play(i) {
-  const level = { ...LEVELS[i], route: arcade ? '' : SOCCER[i].name }, row = [];
+  const level = { ...LEVELS[i], route: arcade ? '' : (game === 'football' ? SOCCER.filter((l) => !l.eased) : SOCCER)[i].name }, row = [];
   for (const p of [level.ball, ...level.defenders]) for (const h of level.holes ?? []) {
     if (!h.opens && inOutline(h, p.x, p.z, 0.4)) { console.error(`${level.name}: something starts in the hole at ${h.x}, ${h.z}`); process.exitCode = 1; }
   }

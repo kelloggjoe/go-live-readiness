@@ -21,7 +21,7 @@ function beam() { // a torch beam on the grass, bright near the player and fadin
 
 // A fat five-pointed star, used for the pick-ups on the pitch and the icons on the screens.
 export const STAR = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.53 : 1; return [Math.sin(a) * r, Math.cos(a) * r]; });
-const starGeo = () => { const R = 0.36, D = 0.1; return new THREE.ExtrudeGeometry(new THREE.Shape(STAR.map(([x, y]) => new THREE.Vector2(x * R, y * R))), { depth: D, bevelSize: 0.06, bevelThickness: 0.05, bevelSegments: 4 }).translate(0, 0, -D / 2); };
+const starGeo = () => { const R = 0.4, D = 0.03; return new THREE.ExtrudeGeometry(new THREE.Shape(STAR.map(([x, y]) => new THREE.Vector2(x * R, y * R))), { depth: D, bevelSize: 0.035, bevelThickness: 0.018, bevelSegments: 4 }).translate(0, 0, -D / 2); };
 
 export function createGadgets(scene) {
   const root = new THREE.Group(); scene.add(root);
@@ -34,7 +34,7 @@ export function createGadgets(scene) {
     alarm: cutHoles(new THREE.MeshBasicMaterial({ color: '#ff3b2b', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),
   };
   const add = (parent, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = !mat.transparent; parent.add(o); return o; };
-  const starShape = starGeo(), starMat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.3, emissive: '#fff', emissiveIntensity: 0.38 }); let stars = [];
+  const starShape = starGeo(), starMat = new THREE.MeshStandardMaterial({ color: '#ffc400', roughness: 0.3, emissive: '#ffae00', emissiveIntensity: 0.55 }); let stars = [];
   let pads = [], mowers = [], beams = [], made = [];
   const own = (geo) => { made.push(geo); return geo; };
 
@@ -95,9 +95,9 @@ export function createGadgets(scene) {
       beams = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref').map((d) => { const o = add(root, beamGeo, M.beam, 0, 0.035, 0), lamp = add(root, own(new THREE.SphereGeometry(0.07, 10, 8)), M.lamp, 0, 1, 0); return { d, o, lamp }; }) : [];
     },
     update(sim, dt, time) {
-      stars.forEach((q, i) => { // far ones are drawn a bit bigger so you can plan a route; a collected one leaps up and spins away
-        const far = Math.hypot(q.s.x - sim.ball.x, q.s.z - sim.ball.z); if (q.s.got) q.t += dt; const k = Math.min(1, q.t / 0.45), size = Math.max(1, Math.min(2.4, far / 16)) * (k < 0.3 ? 1 + k * 1.6 : 1.48 * (1 - (k - 0.3) / 0.7));
-        q.o.visible = k < 1; q.o.scale.setScalar(Math.max(0.001, size)); q.o.rotation.y = time * 1.7 + i * 2 + k * 9; q.o.position.y = 0.3 + 0.42 * Math.max(1, Math.min(2.4, far / 16)) + Math.sin(time * 2.4 + i) * 0.06 + k * 1.3;
+      stars.forEach((q, i) => { // a collected one leaps up and spins away
+        if (q.s.got) q.t += dt; const k = Math.min(1, q.t / 0.45), size = k < 0.3 ? 1 + k * 1.6 : 1.48 * (1 - (k - 0.3) / 0.7);
+        q.o.visible = k < 1; q.o.scale.setScalar(Math.max(0.001, size)); q.o.rotation.y = time * 1.7 + i * 2 + k * 9; q.o.position.y = 0.72 + Math.sin(time * 2.4 + i) * 0.06 + k * 1.3;
       });
       for (const { p, bed, rim, arrow } of pads) {
         p.hit += dt; const k = Math.exp(-p.hit * 5) * Math.cos(p.hit * 26); bed.position.y = 0.126 + k * 0.1; rim.position.y = Math.abs(k) * 0.012;

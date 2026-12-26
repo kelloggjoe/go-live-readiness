@@ -87,9 +87,9 @@ s = run(new Sim({ ball: { x: 0, z: -45 }, defenders: [] }), 3, north);
 assert.equal(s.phase, 'goal', 'the goal is still open'); assert.ok(s.ball.z < -53, 'and the ball ends up in the net');
 // It strikes the net along the line it was rolling, stretches it, and stays in the goal.
 for (const [x, vx, vz] of [[0, 0, -8], [-2, 5, -7], [2.5, 6, -5], [0, 0, -1], [3, -7, -2]]) {
-  s = new Sim({ ball: { x, z: -52.2 }, defenders: [] }); s.ball.vx = vx; s.ball.vz = vz; let deep = 0, wide = 0, lean = null;
-  for (let t = 0; t < 2.5; t += 1 / 120) { s.step(1 / 120, s.phase === 'play' ? { x: vx / 9, z: vz / 9 } : hush); if (s.phase !== 'goal') continue; lean ??= s.ball.vx; deep = Math.max(deep, -54.5 + 0.11 - s.ball.z); wide = Math.max(wide, Math.abs(s.ball.x) - 3.55); }
-  assert.equal(s.phase, 'goal'); assert.equal(Math.sign(Math.round(lean)), Math.sign(vx), 'keeps its angle'); assert.ok(Math.max(deep, wide) > 0.3, `net only gave ${Math.max(deep, wide).toFixed(2)}`);
-  assert.ok(deep < 1.1 && wide < 0.6 && s.ball.z < -52.5 && s.ball.z > -54.8 && Math.abs(s.ball.x) < 3.7, `ends in the goal: ${s.ball.x}, ${s.ball.z}`);
+  s = new Sim({ ball: { x, z: -52.2 }, defenders: [] }); s.ball.vx = vx; s.ball.vz = vz; let deep = 0, wide = 0, lean = null, hit = null;
+  for (let t = 0; t < 2.5; t += 1 / 120) { s.step(1 / 120, s.phase === 'play' ? { x: vx / 9, z: vz / 9 } : hush); if (s.phase !== 'goal') continue; lean ??= s.ball.vx; hit ??= s.events.find((e) => e.type === 'net') && s.phaseTime; deep = Math.max(deep, -54.5 + 0.11 - s.ball.z); wide = Math.max(wide, Math.abs(s.ball.x) - 3.55); }
+  assert.ok(hit < 0.2, `rockets into the net, took ${hit}`); assert.equal(s.phase, 'goal'); assert.equal(Math.sign(Math.round(lean)), Math.sign(vx), 'keeps its angle'); assert.ok(Math.max(deep, wide) > 0.3, `net only gave ${Math.max(deep, wide).toFixed(2)}`);
+  assert.ok(deep < 2.6 && wide < 1.4 && s.ball.z < -52.5 && s.ball.z > -54.8 && Math.abs(s.ball.x) < 3.7, `ends in the goal: ${s.ball.x}, ${s.ball.z}`);
 }
 console.log('Rule checks passed');

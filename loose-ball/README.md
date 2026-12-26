@@ -2,7 +2,7 @@
 
 You are the soccer ball. Get into the goal before a defender boots you back up the pitch. You have three lives, and a kick or a fall costs one.
 
-The title offers **Season**, **Arcade** and **Options**. A second game, **football**, is still in the code but off the menu for now: you are an oval ball with rigid-body physics (`src/egg.js`) and score anywhere on the goal line. In the browser console, `looseBall.setGame('football'); looseBall.play(0)` starts it.
+The title offers **Season**, **Arcade**, **Ball shop** and **Options**. A second game, **football**, is still in the code but off the menu for now: you are an oval ball with rigid-body physics (`src/egg.js`) and score anywhere on the goal line. In the browser console, `looseBall.setGame('football'); looseBall.play(0)` starts it.
 
 A 3D browser game built on three.js, with no build step.
 
@@ -26,13 +26,13 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - A red ring means a kick is coming, and its edge is the kick's reach. Change direction or get out.
 - The boards on the lines keep you in play. There is no way round the outside.
 - Hop over slide tackles.
-- You outrun most defenders, but not **sprinters** (green boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A green arrow shows one coming from behind.
+- You outrun most defenders, but not **sprinters** (green boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A green arrow shows one coming from behind, and a red one means a defender out of view is about to reach you.
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
-- Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off. A small comic-book burst marks the player you went through.
+- Rolling between a defender's legs is a nutmeg, which wins back most of your burst: green sparks fly from the player's legs into the burst bar, and the ball glows. It only works along the ground and straight between the feet: otherwise you bounce off. A small comic-book burst marks the player you went through.
 
 ## The season
 
-The season is 30 matches, and you can start at any of them. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
+The season is 33 matches, and you can start at any of them. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
@@ -45,6 +45,10 @@ The season is 30 matches, and you can start at any of them. Each has three stars
 
 Round 1 is one on one. Every goal sends on another defender, up to 30, and after that they only get faster. Three lives last the whole run, and the furthest round is kept.
 
+## Ball shop
+
+Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (90 of 99). They only change how the ball looks. Each one is a line in `BALLS` in `src/ball.js`: a name, a star count and a function that paints it.
+
 ## Football physics
 
 The ball rolls smoothly side-on, and hops when it goes end over end, which is also slower. Turning means waiting for it to come round. Holding burst in the air tightens it into a spiral.
@@ -53,7 +57,7 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 
 - `src/levels.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Football reuses the same list with its own names and defence. Add an entry and it appears in the menu.
 - `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine drops sharpness and effects by itself.
-- `src/people.js`, `src/footballer.js`: load the player models, and animate them.
+- `src/people.js`, `src/footballer.js`: load the player models, and animate them. `src/gait.js` is the run itself: planted feet stay locked to the grass, and the stride changes from walk to sprint with speed.
 - `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
 - `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
