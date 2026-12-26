@@ -43,7 +43,7 @@ const SOUNDS = {
   swing: () => hiss(900, 0.18, 0.5),
   slide: () => hiss(420, 0.55, 0.7),
   kicked: () => { tone('sine', 190, 45, 0.22, 1); hiss(1500, 0.08, 0.7); roar(0.22, 0.8); },
-  nutmeg: () => { tone('triangle', 520, 780, 0.12, 0.3); tone('triangle', 780, 1170, 0.18, 0.3, 0.1); roar(0.18, 0.6); },
+  nutmeg: () => { tone('triangle', 520, 780, 0.12, 0.3); tone('triangle', 780, 1170, 0.18, 0.3, 0.1); tone('sawtooth', 160, 900, 0.34, 0.1, 0.28); tone('triangle', 1560, 1580, 0.3, 0.26, 0.6); roar(0.18, 0.6); },
   star: () => { tone('triangle', 880, 880, 0.12, 0.28); tone('triangle', 1175, 1175, 0.12, 0.28, 0.08); tone('triangle', 1760, 1760, 0.3, 0.26, 0.16); },
   whoosh: () => hiss(800, 0.3, 0.25),
   boing: () => { tone('sine', 140, 620, 0.3, 0.5); tone('triangle', 210, 930, 0.25, 0.15); },
@@ -57,7 +57,7 @@ const SOUNDS = {
   cast: () => tone('sawtooth', 220, 660, 1, 0.05),
   spell: () => { tone('triangle', 990, 330, 0.5, 0.3); tone('triangle', 1320, 440, 0.6, 0.2, 0.06); },
   tilt: () => { tone('sawtooth', 70, 46, 1.2, 0.16); tone('sawtooth', 104, 70, 1.1, 0.09, 0.15); },
-  net: () => { hiss(2600, 0.32, 0.5); tone('sine', 120, 60, 0.12, 0.4); },
+  net: () => { hiss(2600, 0.42, 0.8); tone('sine', 150, 42, 0.3, 0.8); },
   goal: () => { hiss(1200, 0.3, 0.4); roar(0.5, 2.6); whistle(0.35, 0.2); whistle(0.62, 0.6); },
   lost: () => { whistle(0.2, 0.2); whistle(0.5, 0.2); whistle(0.8, 0.8); },
 };
