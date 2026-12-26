@@ -1,7 +1,7 @@
-// Every surface in the game has a slot here. The demo ships with none filled,
-// so each one uses a flat colour or a small generated pattern.
+// Every surface in the game has a slot here. The ones that ship filled were made by
+// tools/textures.py. The rest use a flat colour or a pattern drawn in code.
 //
-// To make a surface HD, drop image files in textures/ and name them:
+// To swap a surface, drop image files in textures/ and name them:
 //
 //   grass: { tile: 4, map: 'textures/grass_color.jpg', normalMap: 'textures/grass_normal.jpg',
 //            roughnessMap: 'textures/grass_rough.jpg', aoMap: 'textures/grass_ao.jpg' },
@@ -12,23 +12,32 @@
 //
 // tile = how many metres one repeat of the image covers. Leave it out on parts
 // whose image wraps the whole part once (the ball and the footballers).
-// Extra optional keys: metalnessMap, metalness, roughness, normalScale.
+// Extra optional keys: metalnessMap, metalness, roughness, normalScale, and packed: true
+// for our own normal maps, which keep height in the blue channel.
 
 export const ASSETS = {
-  grass: { tile: 4 },
-  concrete: { tile: 3 },   // stands
+  grass: { tile: 0.95, map: 'textures/grass_color.webp', normalMap: 'textures/grass_normal.webp', packed: true },
+  concrete: { tile: 3, map: 'textures/concrete_color.webp', normalMap: 'textures/concrete_normal.webp', packed: true }, // stands
+  paving: { tile: 2.4, map: 'textures/paving_color.webp', normalMap: 'textures/paving_normal.webp', packed: true },
+  soil: { tile: 1.5, map: 'textures/soil_color.webp', normalMap: 'textures/soil_normal.webp', packed: true }, // inside the holes
   boards: {},              // advertising boards, one image per 12 m board
   goalFrame: {},
   football: {},            // x goes round the ball, y runs from tip to tip
   ball: {},                // equirectangular (2:1), like a globe
-  jersey: {}, shorts: {}, socks: {}, boots: {}, skin: {}, hair: {},
-  keeperJersey: {}, gloves: {},
-  refJersey: {}, hat: {}, helmet: {}, mower: {},
+  mower: {},               // players have their own textures, in models/
 };
 
+const small = matchMedia('(pointer: coarse)').matches; // phones and tablets
 export const DETAIL = {
-  grassBlades: 16000,       // 3D blades around the ball. 0 turns them off
-  bladeColor: '#3f9a45',   // match this to an HD grass map
-  shadowMap: 2048,
-  maxPixelRatio: 2,
+  tufts: small ? 8000 : 20000, // clumps of 3D grass around the ball. 0 turns them off
+  shadowMap: small ? 1024 : 2048,
+  maxPixelRatio: small ? 1.75 : 2,
+  effects: true,           // glow, colour grading and smooth edges on bright light. Slow machines drop it
+  crowd: small ? 0.7 : 0.94, // share of seats taken
+  lod: 1,                  // above 1 keeps detailed players further away
 };
+
+// Every model and texture address goes through here. A site that caches files hard
+// can set <meta name="asset-version"> and each new version gets a new address.
+const version = document.querySelector('meta[name="asset-version"]')?.content;
+export const file = (path) => new URL('../' + path, import.meta.url).href + (version ? `?v=${version}` : '');

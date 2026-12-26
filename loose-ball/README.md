@@ -2,7 +2,7 @@
 
 You are the soccer ball. Get into the goal before a defender boots you back up the pitch. You have three lives, and a kick or a fall costs one.
 
-There are two games. In **soccer** you roll into the goal. In **football** you are an oval ball with rigid-body physics (`src/egg.js`), and you score anywhere on the goal line.
+The title offers **Season**, **Arcade** and **Options**. A second game, **football**, is still in the code but off the menu for now: you are an oval ball with rigid-body physics (`src/egg.js`) and score anywhere on the goal line. In the browser console, `looseBall.setGame('football'); looseBall.play(0)` starts it.
 
 A 3D browser game built on three.js, with no build step.
 
@@ -26,19 +26,24 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - A red ring means a kick is coming, and its edge is the kick's reach. Change direction or get out.
 - The boards on the lines keep you in play. There is no way round the outside.
 - Hop over slide tackles.
-- You outrun most defenders, but not **sprinters** (lime boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A lime arrow shows one coming from behind.
+- You outrun most defenders, but not **sprinters** (green boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A green arrow shows one coming from behind.
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
-- Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off.
+- Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off. A small comic-book burst marks the player you went through.
 
-## The later chapters
+## The season
+
+The season is 30 matches, and you can start at any of them. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
 - **Tipping point:** the whole pitch tips every few seconds. The dial points downhill.
-
 - **Trampolines:** throw you over heads and over gaps too wide to hop.
 - **Mowers:** flatten you, and flatten defenders for a couple of seconds.
 - **Lights out:** defenders patrol with torches and only chase what the beam finds. Bursting is loud.
+
+## Arcade
+
+Round 1 is one on one. Every goal sends on another defender, up to 30, and after that they only get faster. Three lives last the whole run, and the furthest round is kept.
 
 ## Football physics
 
@@ -47,10 +52,30 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 ## Change it
 
 - `src/levels.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Football reuses the same list with its own names and defence. Add an entry and it appears in the menu.
-- `src/assets.js`: HD texture slots. Put a PBR set in `textures/`, name the files in the slot, reload. Also holds grass density and shadow size.
-- `src/footballer.js`: the placeholder players. To use rigged models, return the same `{ group, update, setGhost, dispose }` from `createFootballer()`.
+- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine drops sharpness and effects by itself.
+- `src/people.js`, `src/footballer.js`: load the player models, and animate them.
+- `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
+- `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
 - `src/gadgets.js`: draws trampolines, mowers and torch beams.
 - `src/sim.js`: all rules and physics, with no rendering.
 
-`npm test` has two bots play every level in both games: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
+`npm test` checks the rules, the net and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
+
+## Lettering
+
+`fonts/` holds Ruckus, a typeface made for Joe Ferber's games: the fat cut for titles, scores, shirts and boards, a small cut for buttons, and a text cut for reading. `tools/ruckus-text.py` draws the text cut.
+
+## The title poster
+
+`images/poster.webp` is one of the players in flat inks and halftone dots. `tools/poster.py` makes it from a cut-out render. `src/motion.js` has the ball wipes between screens, in the style of Rooftop Ruckus.
+
+## Remake the models and textures
+
+`models/` and `textures/` are generated, so change the scripts and not the files. They need Python with `bpy` (Blender), `numpy`, `scipy` and `pillow`, and a checkout of `makehumancommunity/mpfb2` for the body shape:
+
+    python tools/drape.py <mpfb2> <work> jersey_soccer     # also jersey_football and shorts
+    python tools/players.py <mpfb2> <work> soccer models   # also football
+    python tools/textures.py textures
+
+The body comes from the MakeHuman base mesh, which is CC0. The clothes, hair, helmets, textures and stadium were made for this game. No real team, player or sponsor is shown.

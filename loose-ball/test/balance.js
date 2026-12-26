@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Sim, GOAL, TORCH, inOutline } from '../src/sim.js';
-import { LEVELS as SOCCER, FOOTBALL } from '../src/levels.js';
+import { LEVELS as SOCCER, FOOTBALL, arcadeRound } from '../src/levels.js';
 
 // Where the bot should head while the ball is still above a given z: the first
 // matching [z, ...[x, z]] wins, and it picks the nearest of the points listed.
@@ -71,11 +71,13 @@ function finish(s, m, hop = false) {
 }
 
 // football: node test/balance.js football [level]
-const game = process.argv[2] === 'football' ? 'football' : 'soccer', LEVELS = game === 'football' ? FOOTBALL : SOCCER, only = process.argv[game === 'football' ? 3 : 2];
+// arcade rounds 1 to 16: node test/balance.js [football] arcade [round]
+const args = process.argv.slice(2), has = (w) => args.includes(w) && args.splice(args.indexOf(w), 1).length > 0;
+const game = has('football') ? 'football' : 'soccer', arcade = has('arcade'), LEVELS = arcade ? Array.from({ length: 16 }, (_, i) => arcadeRound(i + 1, game)) : game === 'football' ? FOOTBALL : SOCCER, only = args[0];
 const LIMIT = 45; // games per bot, seconds of play before giving up
 
 function play(i) {
-  const level = { ...LEVELS[i], route: SOCCER[i].name }, row = [];
+  const level = { ...LEVELS[i], route: arcade ? '' : SOCCER[i].name }, row = [];
   for (const p of [level.ball, ...level.defenders]) for (const h of level.holes ?? []) {
     if (!h.opens && inOutline(h, p.x, p.z, 0.4)) { console.error(`${level.name}: something starts in the hole at ${h.x}, ${h.z}`); process.exitCode = 1; }
   }
@@ -101,7 +103,7 @@ else {
   const queue = [...LEVELS.keys()].reverse(); // slowest first
   const next = () => {
     if (!queue.length) return;
-    spawn(process.execPath, [fileURLToPath(import.meta.url), ...(game === 'football' ? [game] : []), queue.shift() + 1], { stdio: 'inherit' })
+    spawn(process.execPath, [fileURLToPath(import.meta.url), ...(game === 'football' ? [game] : []), ...(arcade ? ['arcade'] : []), queue.shift() + 1], { stdio: 'inherit' })
       .on('exit', (code) => { if (code) process.exitCode = 1; next(); });
   };
   for (let n = availableParallelism(); n > 0; n--) next();

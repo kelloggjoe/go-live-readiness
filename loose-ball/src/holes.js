@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { holeAt } from './sim.js';
+import { surface, unpack } from './materials.js';
 
 // Holes are cut in the shader, so no ground mesh has to change. cutHoles() works
 // on any material that lies on the pitch, including one with HD textures.
@@ -39,23 +40,31 @@ export function createHoles(root) {
   const group = new THREE.Group(); root.add(group);
   const pit = new THREE.Mesh(new THREE.PlaneGeometry(130, 170).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0b0706', fog: false }));
   pit.position.y = -8; root.add(pit);
-  const rings = [[0, '#6b4a2e'], [-0.12, '#7a5232'], [-0.7, '#5c3b23'], [-2.2, '#3b2517'], [-8, '#0b0706']];
+  // From the top: a lip of torn turf, its roots, dark topsoil, stony subsoil, then the dark.
+  const rings = [[0.012, 0], [-0.03, 0.0], [-0.1, 0.012], [-0.24, 0.02], [-0.5, 0.045], [-0.95, 0.06], [-1.6, 0.1], [-2.8, 0.14], [-8, 0.2]];
+  const earth = surface('soil', { roughness: 0.95, side: THREE.DoubleSide });
 
   function wall(h, self) {
-    const N = 72, pos = [], col = [], idx = [], c = new THREE.Color();
-    rings.forEach(([y, hex], j) => {
-      c.set(hex);
+    const N = 120, pos = [], uv = [], idx = [], round = (h.rx + h.rz) * Math.PI;
+    rings.forEach(([y, back], j) => {
       for (let i = 0; i <= N; i++) {
-        const a = (i / N) * Math.PI * 2, x = Math.cos(a), z = Math.sin(a);
-        const r = 1 / holeAt(h, h.x + x * h.rx, h.z + z * h.rz), rough = j ? 1 + 0.018 * Math.sin(i * 2.7 + j * 5) + j * 0.006 : 1, k = 0.85 + 0.3 * Math.abs(Math.sin(i * 1.9 + j));
-        pos.push(x * r * rough, y, z * r * rough); col.push(c.r * k, c.g * k, c.b * k);
+        const a = ((i % N) / N) * Math.PI * 2, x = Math.cos(a), z = Math.sin(a), r = 1 / holeAt(h, h.x + x * h.rx, h.z + z * h.rz), k = i % N;
+        const crumble = j > 1 ? (Math.sin(k * 0.9 + j * 5) * 0.5 + Math.sin(k * 2.3 + j * 2.1) * 0.3 + Math.sin(k * 5.1 + j * 7.7) * 0.2) * Math.min(0.13, 0.03 * j) : 0, s = r + (back + crumble) / Math.min(h.rx, h.rz);
+        pos.push(x * s, y + (j === 0 ? 0.01 * Math.sin(k * 3.1) : 0), z * s); uv.push(((i / N) * Math.round(round / 1.5)), y / 1.5);
         if (j && i < N) { const p = (j - 1) * (N + 1) + i, q = p + N + 1; idx.push(p, p + 1, q, q, p + 1, q + 1); }
       }
     });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, flatShading: true });
-    m.onBeforeCompile = (s) => patchHoles(s, self); // so overlapping holes join up
-    const o = new THREE.Mesh(g, m); o.position.set(h.x, 0, h.z); group.add(o); return o;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const m = earth.clone(); for (const k of ['map', 'normalMap']) if (m[k]) { m[k] = m[k].clone(); m[k].repeat.set(1, 1); }
+    m.onBeforeCompile = (s) => { // self keeps a hole from cutting its own walls, so overlapping holes join up
+      unpack(s); s.vertexShader = 'varying float vDeep;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeep = -position.y;'); patchHoles(s, self);
+      s.fragmentShader = 'varying float vDeep;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float wob = vDeep + .05 * sin(vGround.x * 9. + vGround.y * 7.) + .03 * sin(vGround.x * 23. - vGround.y * 17.);
+        diffuseColor.rgb *= mix(vec3(.55, .48, .42), vec3(1.25, 1.05, .85), smoothstep(.28, .6, wob)); diffuseColor.rgb = mix(vec3(.06, .11, .025), diffuseColor.rgb, smoothstep(.0, .05, wob)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .12, .08), .14 * step(.86, fract(sin(floor(vGround.x * 60. + vGround.y * 45.) * 12.9) * 437.)) * smoothstep(.3, .08, wob) * step(.04, wob));
+        diffuseColor.rgb *= exp(-max(vDeep, 0.) * .55);`)
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nfloat dim = exp(-max(vDeep, 0.) * .7); reflectedLight.indirectDiffuse *= dim; reflectedLight.indirectSpecular *= dim * dim;');
+    }; m.customProgramCacheKey = () => 'earth';
+    const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.position.set(h.x, 0, h.z); group.add(o); return o;
   }
 
   let walls = [];
