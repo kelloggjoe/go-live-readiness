@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BALL } from './sim.js';
 import { EGG } from './egg.js';
+import { file } from './assets.js';
 import { surface, canvasTexture } from './materials.js';
 import { rope, block } from './build.js';
 
@@ -43,22 +44,27 @@ const FACES = (() => {
   return faces;
 })();
 function panels(kind, w, hh) {
-  const points = new Array(w * hh), seam = new Float32Array(w * hh);
-  for (let j = 0; j < hh; j++) for (let i = 0; i < w; i++) {
-    const u = i / w, v = j / hh, th = v * Math.PI, ph = u * Math.PI * 2, x = -Math.cos(ph) * Math.sin(th), y = Math.cos(th), z = Math.sin(ph) * Math.sin(th); let one = -1, two = -1, pent = 0, panel = 0, tile = 0, edge;
-    if (kind.tiles) { const r = v * 26, row = Math.floor(r), n = Math.max(4, Math.round(Math.sin(((row + 0.5) / 26) * Math.PI) * 52)), q = u * n; tile = row * 60 + Math.floor(q); edge = Math.min(Math.min(r % 1, 1 - (r % 1)), Math.min(q % 1, 1 - (q % 1))) * 0.12; }
-    else if (kind.plain) edge = 1;
-    else { for (let f = 0; f < 32; f++) { const F = FACES[f], d = x * F[0] + y * F[1] + z * F[2]; if (d > one) { two = one; one = d; pent = F[3]; panel = f; } else if (d > two) two = d; } edge = one - two; }
-    seam[j * w + i] = edge; points[j * w + i] = { x, y, z, u, v, seam: edge, pent, panel, tile };
+  const N = w * hh, seam = new Float32Array(N), pents = new Uint8Array(N), panel = new Uint8Array(N), tile = new Uint16Array(N), sin = new Float64Array(w), cos = new Float64Array(w), p = {};
+  for (let i = 0; i < w; i++) { sin[i] = Math.sin((i / w) * Math.PI * 2); cos[i] = Math.cos((i / w) * Math.PI * 2); }
+  for (let j = 0; j < hh; j++) {
+    const v = j / hh, st = Math.sin(v * Math.PI), y = Math.cos(v * Math.PI);
+    for (let i = 0; i < w; i++) {
+      const k = j * w + i; let edge = 1;
+      if (kind.tiles) { const r = v * 26, row = Math.floor(r), n = Math.max(4, Math.round(Math.sin(((row + 0.5) / 26) * Math.PI) * 52)), q = (i / w) * n; tile[k] = row * 60 + Math.floor(q); edge = Math.min(Math.min(r % 1, 1 - (r % 1)), Math.min(q % 1, 1 - (q % 1))) * 0.12; }
+      else if (!kind.plain) { const x = -cos[i] * st, z = sin[i] * st; let one = -1, two = -1, best = 0; for (let f = 0; f < 32; f++) { const F = FACES[f], d = x * F[0] + y * F[1] + z * F[2]; if (d > one) { two = one; one = d; best = f; } else if (d > two) two = d; } edge = one - two; panel[k] = best; pents[k] = FACES[best][3]; }
+      seam[k] = edge;
+    }
   }
+  // One point is filled in again and again, as half a million separate ones would take a lot of memory.
+  const point = (k) => { const i = k % w, j = (k - i) / w, st = Math.sin((j / hh) * Math.PI); p.x = -cos[i] * st; p.y = Math.cos((j / hh) * Math.PI); p.z = sin[i] * st; p.u = i / w; p.v = j / hh; p.seam = seam[k]; p.pent = pents[k]; p.panel = panel[k]; p.tile = tile[k]; return p; };
   const at = (u, v) => Math.min(hh - 1, Math.floor(v * hh)) * w + (Math.floor(u * w) % w), worn = kind.worn ?? 1;
-  const sheet = (fill) => canvasTexture(w, hh, (ctx) => { const img = ctx.createImageData(w, hh); for (let k = 0; k < w * hh; k++) { const c = fill(points[k], k); for (let q = 0; q < 3; q++) img.data[k * 4 + q] = c[q]; img.data[k * 4 + 3] = 255; } ctx.putImageData(img, 0, 0); });
+  const sheet = (fill) => canvasTexture(w, hh, (ctx) => { const img = ctx.createImageData(w, hh); for (let k = 0; k < N; k++) { const c = fill(point(k), k); for (let q = 0; q < 3; q++) img.data[k * 4 + q] = c[q]; img.data[k * 4 + 3] = 255; } ctx.putImageData(img, 0, 0); });
   const map = sheet((p, k) => {
     const e = seam[k], i = ((k % w) * 1024) / w, j = (Math.floor(k / w) * 512) / hh, dirt = hash(i >> 5, j >> 5) * 0.5 + hash(i >> 3, j >> 3) * 0.3 + hash(i, j) * 0.2, line = smooth(0.001, 0.008, e);
     const m = kind.tiles || kind.look?.metalness ? 0 : (smooth(0.62, 0.95, dirt) * 0.22 + (1 - smooth(0.004, 0.03, e)) * 0.16) * worn, c = kind.paint(p); return [0, 1, 2].map((q) => (c[q] * line + 40 * (1 - line)) * (1 - m * [0.75, 0.7, 1.1][q]));
   });
   // Panels are padded: they swell in the middle and dip to a stitched seam. Mirror tiles are flat, each at its own angle.
-  const normal = relief(w, hh, (u, v) => { const k = at(u, v), e = seam[k]; if (kind.tiles) { const p = points[k]; return smooth(0, 0.012, e) * 0.5 + (hash(p.tile, 1) - 0.5) * p.u * 60 + (hash(p.tile, 2) - 0.5) * p.v * 30; } return smooth(0, 0.02, e) * 1.2 + smooth(0, 0.09, e) * 0.5 + 0.03 * hash(Math.floor(u * w), Math.floor(v * hh)); }, kind.tiles ? 1.2 : 1.7 * (w / 1024));
+  const normal = relief(w, hh, (u, v) => { const k = at(u, v), e = seam[k]; if (kind.tiles) { const p = point(k); return smooth(0, 0.012, e) * 0.5 + (hash(p.tile, 1) - 0.5) * p.u * 60 + (hash(p.tile, 2) - 0.5) * p.v * 30; } return smooth(0, 0.02, e) * 1.2 + smooth(0, 0.09, e) * 0.5 + 0.03 * hash(Math.floor(u * w), Math.floor(v * hh)); }, kind.tiles ? 1.2 : 1.7 * (w / 1024));
   return { map, normal, glow: kind.glow ? sheet(kind.glow) : null };
 }
 
@@ -85,17 +91,8 @@ export function ballLook(game, id, w = 1024) {
   return once(kind.id + w, () => { const p = panels(kind, w, w / 2); return { material: surface('ball', { map: p.map, normalMap: p.normal, ...(p.glow ? { emissiveMap: p.glow } : {}), roughness: 0.36, ...kind.look }), geometry: once('sphere', () => new THREE.SphereGeometry(BALL.r, 64, 40)) }; });
 }
 
-// A small picture of one ball for the shop, lit like the stadium.
-export function ballPicture(renderer, stage, id, size = 220) {
-  return once('pic' + id, () => {
-    const look = ballLook('soccer', id, 512), scene = new THREE.Scene(), mesh = new THREE.Mesh(look.geometry, look.material), cam = new THREE.PerspectiveCamera(20, 1, 0.1, 5); mesh.rotation.set(0.45, -0.5, 0.2); scene.add(mesh);
-    if (look.material.emissiveMap) { look.material.emissive.set('#fff'); look.material.emissiveIntensity = 1.3; }
-    scene.environment = stage.environment; scene.environmentIntensity = 0.9; const sun = new THREE.DirectionalLight('#fff3e0', 2.6); sun.position.set(-1, 1.6, 1.4); scene.add(sun); cam.position.z = (BALL.r / Math.sin(Math.PI / 18)) * 1.04;
-    const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace }), px = new Uint8Array(size * size * 4), was = renderer.getRenderTarget(), color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
-    renderer.setRenderTarget(rt); renderer.setClearColor('#000', 0); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); renderer.setRenderTarget(was); renderer.setClearColor(color, alpha); rt.dispose();
-    const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), img = x.createImageData(size, size); for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4); x.putImageData(img, 0, 0); return c.toDataURL();
-  });
-}
+// Small pictures of the balls for the shop, made by tools/pictures.mjs.
+export const ballPicture = (id) => file(`textures/balls/${id}.webp`);
 
 // Pass game = 'football' for the egg.
 export function createBall(game = 'soccer', id = 'classic') {
