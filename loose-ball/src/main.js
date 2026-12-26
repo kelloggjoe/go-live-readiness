@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { Sim, GOAL, PITCH, BALL, MAX_KICKS, SPELLS, REF_RANGE, TD_LINE } from './sim.js';
-import { LEVELS as SOCCER, FOOTBALL, CHAPTERS } from './levels.js';
+import { LEVELS as SOCCER, FOOTBALL } from './levels.js';
 import { DETAIL } from './assets.js';
 import { createStadium } from './stadium.js';
 import { createFootballer } from './footballer.js';
+import { loadKit } from './people.js';
+import { createLens } from './look.js';
+import { texturesReady, canvasTexture } from './materials.js';
 import { createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
 import { createBall } from './ball.js';
@@ -17,13 +20,15 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('loose-
 try { await Promise.race([document.fonts.load('700 40px "Barlow Condensed"'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
 
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); }
+try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !DETAIL.effects, powerPreference: 'high-performance' }); }
 catch { $('play').textContent = 'This game needs WebGL'; throw new Error('WebGL is not available'); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+await Promise.all([loadKit('soccer'), loadKit('football')]).catch((e) => { $('play').textContent = 'Could not load. Try again'; $('play').disabled = false; $('play').onclick = () => location.reload(); throw e; });
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 500);
-const stadium = createStadium(scene), gadgets = createGadgets(scene);
+const stadium = createStadium(scene, renderer), gadgets = createGadgets(scene), lens = createLens(renderer);
+await texturesReady();
 let game = store.get('game', 'soccer') === 'football' ? 'football' : 'soccer', LEVELS, best, ball;
 
 // Red ring: the reach of a kick that is about to land.
@@ -36,8 +41,8 @@ const zoneGeo = new THREE.RingGeometry(0.975, 1, 96).rotateX(-Math.PI / 2);
 const zoneMats = Object.fromEntries(Object.entries(SPELLS).map(([k, s]) => [k, [flat(s.color, 0.85), flat(s.color, 0.22)]]));
 
 // Turf thrown up by kicks and slides.
-const BITS = 70, bits = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.035), new THREE.MeshStandardMaterial({ color: '#4fae4a' }), BITS);
-bits.frustumCulled = false; scene.add(bits);
+const BITS = 70, bits = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.022).scale(1, 0.5, 1.6), new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1 }), BITS);
+bits.frustumCulled = false; bits.castShadow = true; scene.add(bits); for (let i = 0; i < BITS; i++) bits.setColorAt(i, new THREE.Color(i % 3 ? '#4c7a22' : '#3d2816')); // grass and earth
 const bit = Array.from({ length: BITS }, () => ({ x: 0, y: -5, z: 0, vx: 0, vy: 0, vz: 0 })), dummy = new THREE.Object3D(); let nextBit = 0;
 function turf(x, z, n, power = 1) {
   for (let i = 0; i < n; i++) Object.assign(bit[nextBit++ % BITS], { x, y: 0.05, z, vx: (Math.random() - 0.5) * 4 * power, vy: (1 + Math.random() * 2.5) * power, vz: (Math.random() - 0.5) * 4 * power });
@@ -84,10 +89,9 @@ function play(i) {
 function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = title; $('bannerSub').textContent = sub; $('banner').classList.add('on'); bannerTimer = secs; }
 
 function menu() {
-  const chapter = LEVELS[level].chapter;
   load(level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); document.body.dataset.mode = 'menu';
-  $('chapters').innerHTML = CHAPTERS.map((c, i) => `<button id="chapter${i}" data-c="${i}" aria-pressed="${i === chapter}">${c}</button>`).join('');
-  $('levels').innerHTML = LEVELS.map((l, i) => l.chapter !== chapter ? '' : `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}"><b>${l.name}</b><span>${l.defenders.length} players${best[i] ? `, ${best[i].toFixed(1)} s` : ''}</span></button>`).join('');
+  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" class="${best[i] ? 'won' : ''}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}"><i>${i + 1}</i><b>${l.name}</b></button>`).join('');
+  const l = LEVELS[level], facts = [`${l.defenders.length} players`, ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])]; $('fixture').innerHTML = `<b>${level + 1}. ${l.name}</b> <span>${facts.join(', ')}. ${l.tip}</span>`;
   resize();
 }
 // Title picture: the first few defenders bearing down on the ball.
@@ -123,7 +127,6 @@ mute(muted);
 
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { level = +b.dataset.i; menu(); $('level' + level).focus(); } });
 for (const g of ['soccer', 'football']) $(g).onclick = () => { setGame(g); menu(); $(g).focus(); };
-$('chapters').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { level = LEVELS.findIndex((l) => l.chapter === +b.dataset.c); menu(); $('chapter' + b.dataset.c).focus(); } });
 $('play').onclick = () => play(level); $('retry').onclick = retry; $('resume').onclick = () => pause(false); $('pauseRetry').onclick = retry;
 $('pause').onclick = () => pause(true); $('mute').onclick = () => mute(!muted);
 for (const b of document.querySelectorAll('[data-menu]')) b.onclick = menu;
@@ -138,7 +141,7 @@ createInput({ pad: $('pad'), stick: $('stick'), hop: $('hop'), boost: $('boostBt
 
 let ratio = Math.min(devicePixelRatio, DETAIL.maxPixelRatio);
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); lens.resize();
   camera.aspect = w / h;
   // Centre the scene in the space above whichever panel is open.
   const panel = mode === 'menu' ? document.querySelector('.foot') : mode === 'over' ? $('over') : null, cover = panel ? Math.min(panel.offsetHeight, h * 0.8) : 0;
@@ -204,6 +207,16 @@ function warn() { // arrows for defenders the camera cannot see
   if (arrows.innerHTML !== html) arrows.innerHTML = html;
 }
 
+// Soft dark patches where feet and the ball meet the grass, which the sun's shadow alone does not give.
+const spot = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), touch = new THREE.InstancedMesh(spot, cutHoles(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: '#000', opacity: 0.62, alphaMap: canvasTexture(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#999'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }) })), 110); touch.frustumCulled = false; touch.renderOrder = 1; scene.add(touch);
+const foot = new THREE.Vector3();
+function shadows() {
+  let n = 0; const put = (x, y, z, size) => { if (n >= 110) return; const s = size * (1 + Math.max(0, y) * 1.6), k = Math.max(0.001, 1 - Math.max(0, y) * 2.2); dummy.position.set(x, 0.012 + n * 0.00004, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(k < 0.05 ? 0.0001 : s); dummy.updateMatrix(); touch.setMatrixAt(n++, dummy.matrix); };
+  if (!sim.falling) put(sim.ball.x, sim.ball.y - BALL.r, sim.ball.z, 0.4);
+  for (const { view } of players) { if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; for (const b of view.feet) { b.getWorldPosition(foot); put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
+  dummy.scale.setScalar(1); touch.count = n; touch.instanceMatrix.needsUpdate = true;
+}
+
 function hud() {
   const pips = $('kicks').children; for (let i = 0; i < pips.length; i++) pips[i].className = i < sim.kicksLeft ? '' : 'gone';
   $('distance').textContent = Math.max(0, game === 'football' ? (sim.ball.z - TD_LINE) / 0.87 : sim.ball.z - GOAL.z).toFixed(0); $('unit').textContent = game === 'football' ? 'yards to go' : 'm to goal'; $('time').textContent = sim.time.toFixed(1);
@@ -232,15 +245,15 @@ function frame(now) {
     }
     draw(dt);
   }
-  renderer.render(scene, camera);
+  lens.hurt += ((mode === 'game' && sim.phase === 'kicked' ? 1 : 0) - lens.hurt) * Math.min(1, dt * 6); lens.render(scene, camera, clock);
   // Drop the resolution a step if the machine cannot keep up.
-  if (mode === 'game' && raw < 0.25) { frames++; slow += raw; if (frames === 90) { if (slow / 90 > 1 / 42 && ratio > 0.75) { ratio = Math.max(0.75, ratio * 0.8); resize(); } frames = slow = 0; } }
+  if (mode === 'game' && raw < 0.25) { frames++; slow += raw; if (frames === 90) { if (slow / 90 > 1 / 42) { if (ratio > 1) { ratio = Math.max(1, ratio * 0.8); resize(); } else if (lens.on && slow / 90 > 1 / 30) { lens.on = false; resize(); } else if (ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.85); resize(); } } frames = slow = 0; } }
 }
 
 function draw(dt) {
   ball.update(sim.ball, dt); follow(dt); stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
   sim.defenders.forEach((d, i) => {
-    const { view, ring } = players[i]; view.update(d, dt);
+    const { view, ring } = players[i]; view.update(d, dt, camera);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
     if (winding) { ring.position.set(d.x, 0.03, d.z); ring.scale.setScalar(d.reach); ring.children[1].scale.setScalar(Math.min(1, d.t / (d.state === 'crouch' ? 0.34 : d.windup))); }
     if (d.role === 'ref') {
@@ -255,7 +268,7 @@ function draw(dt) {
   });
   bit.forEach((p, i) => { p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.y * 9, i, p.x * 5); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); });
   bits.instanceMatrix.needsUpdate = true;
-  stadium.update(sim.ball.x, sim.ball.z, clock, calm ? 0 : Math.max(excitement, 0.08));
+  stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
   hud(); warn();
 }
@@ -268,4 +281,4 @@ if (hot?.ready) hot.ready(begin); else begin();
 // Handy in the browser console: looseBall.sim, looseBall.play(2).
 // skipTo(test) runs the game without drawing until test(sim) is true.
 const skipTo = (test, limit = 20) => { for (let t = 0; t < limit; t += 1 / 60) { if (test(sim) || mode !== 'game') return true; clock += 1 / 60; advance(1 / 60); draw(1 / 60); } return false; };
-window.looseBall = { get sim() { return sim; }, get mode() { return mode; }, play, skipTo, setGame, camera, renderer, players: () => players };
+window.looseBall = { lens, stage: scene, get sim() { return sim; }, get mode() { return mode; }, play, skipTo, setGame, camera, renderer, players: () => players };

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { PAD, TORCH } from './sim.js';
 import { cutHoles } from './holes.js';
-import { surface } from './materials.js';
+import { surface, canvasTexture } from './materials.js';
+import { Builder, block, sheet, rope } from './build.js';
+import { kit, personMaterial, skeleton } from './people.js';
 
 // Draws the extras a level can have: trampolines, mowers, torches.
 const lit = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide });
@@ -19,11 +21,11 @@ function beam() { // a torch beam on the grass, bright near the player and fadin
 
 export function createGadgets(scene) {
   const root = new THREE.Group(); scene.add(root);
-  const box = new THREE.BoxGeometry(1, 1, 1), tyre = new THREE.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2), beamGeo = beam();
+  const beamGeo = beam();
   const M = {
-    mat: new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.7 }), rim: new THREE.MeshStandardMaterial({ color: '#1f6bff', roughness: 0.4, emissive: '#1f6bff', emissiveIntensity: 0.35 }), arrow: lit('#ffd21f'),
-    paint: surface('mower', { color: '#ffb81f', roughness: 0.4 }), dark: new THREE.MeshStandardMaterial({ color: '#1b1d22' }), shirt: new THREE.MeshStandardMaterial({ color: '#2d6b46' }), skin: new THREE.MeshStandardMaterial({ color: '#c98f68' }), steel: new THREE.MeshStandardMaterial({ color: '#c5ccd6', roughness: 0.3 }),
-    lane: cutHoles(new THREE.MeshBasicMaterial({ color: '#d8ff9a', transparent: true, opacity: 0.2, depthWrite: false })), lamp: lit('#fff6c8'),
+    mat: new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.7 }), rim: new THREE.MeshStandardMaterial({ color: '#1450d8', roughness: 0.42, emissive: '#1450d8', emissiveIntensity: 0.12 }), white: new THREE.MeshStandardMaterial({ color: '#eef1f5', roughness: 0.8 }), arrow: lit('#ffd21f'),
+    paint: surface('mower', { color: '#d98a08', roughness: 0.28 }), dark: new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.6 }), steel: new THREE.MeshStandardMaterial({ color: '#c5ccd6', roughness: 0.32, metalness: 0.75 }),
+    lane: cutHoles(new THREE.MeshBasicMaterial({ color: '#d8ff9a', transparent: true, opacity: 0.2, depthWrite: false })), lamp: new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1c0').multiplyScalar(2.4) }),
     beam: cutHoles(new THREE.MeshBasicMaterial({ color: '#ffe9a0', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),
     alarm: cutHoles(new THREE.MeshBasicMaterial({ color: '#ff3b2b', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),
   };
@@ -31,24 +33,52 @@ export function createGadgets(scene) {
   let pads = [], mowers = [], beams = [], made = [];
   const own = (geo) => { made.push(geo); return geo; };
 
+  // A ride-on mower. The wheels turn on axles joined to the frame, all six tyres sit on
+  // the ground, and the cutting reels carry real helical blades.
+  const wheelParts = (b, R, w) => { // built round x, so it spins on its own axle
+    const prof = [[R * 0.6, -w / 2], [R * 0.86, -w / 2], [R * 0.97, -w * 0.42], [R, -w * 0.3], [R, w * 0.3], [R * 0.97, w * 0.42], [R * 0.86, w / 2], [R * 0.6, w / 2]]; b.add('tyre', new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(...p)), 40), 0, 0, 0, 0, 0, Math.PI / 2);
+    const lugs = Math.round(R * 60); for (let i = 0; i < lugs; i++) for (const s of [-1, 1]) { const a = ((i + (s > 0 ? 0.5 : 0)) / lugs) * 6.2832; b.add('tyre', block(w * 0.44, 0.018, R * 0.085, 0.004), s * w * 0.21, Math.cos(a) * (R - 0.004), Math.sin(a) * (R - 0.004), a, s * 0.45, 0); }
+    b.add('hub', new THREE.LatheGeometry([[0.001, 0.03], [R * 0.2, 0.03], [R * 0.24, 0.005], [R * 0.5, -0.012], [R * 0.58, 0.03], [R * 0.64, 0.045]].map((p) => new THREE.Vector2(p[0], p[1] * (w / 0.24))), 32), 0, 0, 0, 0, 0, -Math.PI / 2); b.add('hub', new THREE.LatheGeometry([[0.001, 0.03], [R * 0.2, 0.03], [R * 0.24, 0.005], [R * 0.5, -0.012], [R * 0.58, 0.03], [R * 0.64, 0.045]].map((p) => new THREE.Vector2(p[0], p[1] * (w / 0.24))), 32), 0, 0, 0, 0, 0, Math.PI / 2);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.2832; for (const s of [-1, 1]) b.add('steel', new THREE.CylinderGeometry(0.012, 0.012, 0.03, 6), s * w * 0.09, Math.cos(a) * R * 0.33, Math.sin(a) * R * 0.33, 0, 0, Math.PI / 2); }
+  };
+  M.rim.side = M.steel.side = THREE.DoubleSide; const mowerMats = { paint: M.paint, dark: M.dark, steel: M.steel, tyre: new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.88 }), hub: new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.4 }), seat: new THREE.MeshStandardMaterial({ color: '#23262c', roughness: 0.75 }), lamp: M.lamp, box: new THREE.MeshStandardMaterial({ color: '#2f6b3a', roughness: 0.55 }) };
+  const built = (fn) => { const g = new THREE.Group(), b = new Builder(mowerMats); fn(b); b.build(g, { cast: true }); for (const c of g.children) made.push(c.geometry); return g; };
   function mower() {
-    const g = new THREE.Group(), body = 0.42;
-    add(g, box, M.steel, 0, 0.18, 0.75, 1.9, 0.22, 0.75); add(g, tyre, M.dark, 0, 0.16, 1.1, 0.8, 0.13, 0.13); // the cutters
-    add(g, box, M.paint, 0, body + 0.12, 0.35, 0.8, 0.42, 1.0); add(g, box, M.paint, 0, body, -0.5, 1.0, 0.3, 0.9); add(g, box, M.dark, 0, body + 0.32, -0.55, 0.6, 0.12, 0.5); add(g, box, M.dark, 0, body + 0.6, -0.82, 0.6, 0.55, 0.1);
-    for (const s of [-1, 1]) { add(g, tyre, M.dark, s * 0.56, 0.36, -0.55, 0.24, 0.36, 0.36); add(g, tyre, M.dark, s * 0.46, 0.22, 0.3, 0.16, 0.22, 0.22); add(g, own(new THREE.SphereGeometry(0.07, 10, 8)), M.lamp, s * 0.25, 0.62, 0.86); }
-    add(g, own(new THREE.CapsuleGeometry(0.2, 0.32, 4, 12)), M.shirt, 0, 1.2, -0.5); add(g, own(new THREE.SphereGeometry(0.14, 16, 12)), M.skin, 0, 1.68, -0.48);
-    add(g, own(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16)), M.shirt, 0, 1.79, -0.48); add(g, box, M.shirt, 0, 1.75, -0.32, 0.24, 0.02, 0.2);
-    const wheel = add(g, own(new THREE.TorusGeometry(0.17, 0.025, 8, 20)), M.dark, 0, 1.05, 0.02); wheel.rotation.x = -0.9;
-    for (const s of [-1, 1]) { const arm = add(g, own(new THREE.CapsuleGeometry(0.05, 0.4, 3, 8)), M.shirt, s * 0.2, 1.2, -0.24); arm.rotation.x = 1.2; }
-    return g;
+    const g = built((b) => {
+      for (const s of [-1, 1]) b.box('dark', 0.07, 0.1, 2.0, s * 0.24, 0.42, -0.1, 0.01); b.bar('steel', [-0.6, 0.36, -0.62], [0.6, 0.36, -0.62], 0.035, 10); b.bar('steel', [-0.5, 0.23, 0.42], [0.5, 0.23, 0.42], 0.028, 10); b.box('dark', 0.12, 0.2, 0.12, 0, 0.32, 0.42, 0.015);
+      const hood = new THREE.ExtrudeGeometry(new THREE.Shape([[-0.36, 0], [0.36, 0], [0.36, 0.3], [0.27, 0.44], [-0.27, 0.44], [-0.36, 0.3]].map((p) => new THREE.Vector2(...p))), { depth: 0.98, bevelSize: 0.025, bevelThickness: 0.03, bevelSegments: 3, curveSegments: 4 }); b.add('paint', hood, 0, 0.5, -0.04); for (let i = 0; i < 7; i++) for (const s of [-1, 1]) b.box('dark', 0.012, 0.018, 0.26, s * 0.387, 0.58 + i * 0.03, 0.62, 0.003); b.box('dark', 0.5, 0.2, 0.03, 0, 0.67, 0.985, 0.01); for (let i = 0; i < 6; i++) b.box('steel', 0.46, 0.008, 0.012, 0, 0.6 + i * 0.028, 1.004, 0.002);
+      for (const s of [-1, 1]) { b.add('steel', new THREE.CylinderGeometry(0.075, 0.06, 0.05, 20), s * 0.24, 0.87, 0.93, Math.PI / 2); b.add('lamp', new THREE.CircleGeometry(0.062, 20), s * 0.24, 0.87, 0.957); b.add('paint', new THREE.CylinderGeometry(0.47, 0.47, 0.3, 24, 1, true, -0.9, 1.9).rotateZ(Math.PI / 2), s * 0.58, 0.36, -0.62, -0.35); }
+      b.box('paint', 0.86, 0.06, 1.0, 0, 0.52, -0.5, 0.015); b.box('dark', 0.8, 0.014, 0.42, 0, 0.556, -0.24, 0.004); b.box('seat', 0.46, 0.1, 0.42, 0, 0.78, -0.62, 0.035); b.box('seat', 0.44, 0.46, 0.09, 0, 1.04, -0.86, 0.035, -0.16); b.box('dark', 0.3, 0.2, 0.3, 0, 0.64, -0.62, 0.02);
+      b.bar('dark', [0, 0.6, 0.12], [0, 1.08, -0.14], 0.022, 10); b.add('seat', new THREE.TorusGeometry(0.18, 0.016, 10, 30), 0, 1.09, -0.15, -1.05); for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; b.bar('dark', [0, 1.085, -0.145], [Math.cos(a) * 0.17, 1.09 + Math.sin(a) * 0.17 * 0.5, -0.15 - Math.sin(a) * 0.17 * 0.86], 0.009, 6); }
+      for (const s of [-1, 1]) { b.bar('dark', [s * 0.38, 0.55, -1.0], [s * 0.38, 1.98, -1.02], 0.028, 10); b.bar('dark', [s * 0.38, 1.98, -1.02], [s * 0.3, 2.04, -1.02], 0.028, 10); } b.bar('dark', [-0.3, 2.04, -1.02], [0.3, 2.04, -1.02], 0.028, 10); b.add('lamp', new THREE.SphereGeometry(0.05, 14, 10), 0, 2.09, -1.02);
+      for (const x of [-0.62, 0, 0.62]) { b.at(x, 0, 1.3, 0, () => { for (const s of [-1, 1]) { b.box('dark', 0.03, 0.26, 0.34, s * 0.3, 0.17, 0, 0.008); } b.box('paint', 0.62, 0.035, 0.36, 0, 0.31, -0.02, 0.012); b.add('steel', new THREE.CylinderGeometry(0.05, 0.05, 0.58, 16), 0, 0.05, 0.16, 0, 0, Math.PI / 2); b.add('steel', new THREE.CylinderGeometry(0.05, 0.05, 0.58, 16), 0, 0.05, -0.16, 0, 0, Math.PI / 2); b.box('box', 0.58, 0.24, 0.26, 0, 0.3, 0.36, 0.03, 0.12); }); b.bar('dark', [x, 0.32, 1.28], [x * 0.4, 0.44, 0.8], 0.022, 8); }
+    });
+    const spin = []; for (const [x, z, R, w] of [[0.6, -0.62, 0.36, 0.26], [-0.6, -0.62, 0.36, 0.26], [0.5, 0.42, 0.23, 0.18], [-0.5, 0.42, 0.23, 0.18]]) { const o = built((b) => wheelParts(b, R, w)); o.position.set(x, R - 0.004, z); g.add(o); spin.push([o, R]); }
+    for (const x of [-0.62, 0, 0.62]) { const o = built((b) => { b.bar('steel', [-0.29, 0, 0], [0.29, 0, 0], 0.016, 8); for (let k = 0; k < 7; k++) b.add('steel', sheet(16, 1, (u, v) => { const a = (k / 7) * 6.2832 + u * 1.5, r = 0.045 + v * 0.055; return [(u - 0.5) * 0.56, Math.cos(a) * r, Math.sin(a) * r]; })); }); o.position.set(x, 0.135, 1.3); g.add(o); spin.push([o, 0.03]); }
+    // The driver is one of the same people as everybody else, sitting on the seat.
+    const K = kit('soccer'), S = skeleton(K, 0), B = S.bones, mat = personMaterial(K, { face: 0, hair: '#7a7068', colors: { skin: '#c98f6c', jersey: '#2f6b3a', shorts: '#4a4233', socks: '#4a4233', boots: '#2a1c12', hair: '#7a7068', eyes: '#fff', sole: '#333' }, trim: { jersey: '#dfe4d6' } }), who = new THREE.SkinnedMesh(K.geometry(0, ['head', 'arms', 'legs', 'hands', 'eyes', 'jersey', 'shorts', 'socks', 'boots', 'soles', 'hair_crop'], 1), mat), seat = new THREE.Group(); who.castShadow = who.receiveShadow = true; who.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.4);
+    seat.add(B.hips, who); seat.updateMatrixWorld(true); who.bind(S.skeleton); B.hips.position.y = 0.92; for (const s of 'LR') { const q = s === 'L' ? 1 : -1; B['hip' + s].rotation.set(-1.3, 0, q * 0.2); B['kn' + s].rotation.x = 1.12; B['an' + s].rotation.x = 0.15; B['sh' + s].rotation.set(-0.72, 0, q * 0.06); B['el' + s].rotation.set(-0.72, -q * 0.5, 0); } B.spine.rotation.x = 0.08; B.head.rotation.x = 0.05; seat.position.set(0, 0, -0.62); g.add(seat);
+    g.userData = { spin, bin: [mat, S.skeleton] }; return g;
   }
+
+  // Trampoline: a steel ring on legs, a woven bed hung from it by springs, a padded
+  // cover split where the panels meet, and cord laced round to hold the cover down.
+  function trampoline() {
+    const R = PAD.r, bed = R * 0.76, n = 48, g = new THREE.Group(), b = new Builder({ ring: M.steel, spring: M.steel, pad: M.rim, seam: M.white, cord: M.white }), y = 0.13;
+    b.add('ring', new THREE.TorusGeometry(R * 0.97, 0.024, 10, 72), 0, y, 0, Math.PI / 2); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.2832, x = Math.sin(a) * R * 0.97, z = Math.cos(a) * R * 0.97; b.bar('ring', [x, 0, z], [x, y, z], 0.02, 8); b.box('ring', 0.09, 0.012, 0.09, x, 0.008, z, 0.003); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, s = Math.sin(a), c = Math.cos(a); b.add('spring', rope([[s * bed, y - 0.004, c * bed], [s * (bed + 0.09), y - 0.004, c * (bed + 0.09)], [s * R * 0.95, y - 0.002, c * R * 0.95]], 0.009, { strands: 1, twist: 190, seg: 4 })); }
+    for (let k = 0; k < 8; k++) { const a0 = (k / 8) * 6.2832 + 0.012, a1 = ((k + 1) / 8) * 6.2832 - 0.012; for (const f of [0, 1]) b.add('pad', sheet(16, 8, (u, v) => { const q = f ? 1 - u : u, a = a0 + (a1 - a0) * q, t = v, r = R * 0.83 + t * R * 0.21, puff = Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.5) * Math.pow(Math.max(0, Math.sin(Math.PI * q)), 0.12); return [Math.sin(a) * r, y + (f ? -0.012 : 0.028 + 0.034 * puff), Math.cos(a) * r]; })); }
+    const cord = Array.from({ length: 97 }, (_, i) => { const a = (i / 96) * 6.2832; return [Math.sin(a) * R * 1.045, i % 2 ? y + 0.03 : y - 0.045, Math.cos(a) * R * 1.045]; }); b.add('cord', rope(cord, 0.0055, { strands: 2, twist: 120, seg: 4 }));
+    b.build(g, { cast: true }); for (const c of g.children) made.push(c.geometry); return g;
+  }
+  const weave = canvasTexture(64, 64, (c) => { c.fillStyle = '#17191e'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { c.fillStyle = (i + j) % 2 ? '#24272e' : '#1b1d23'; c.fillRect(i * 8 + 0.5, j * 8 + 0.5, 7, 7); c.fillStyle = '#ffffff10'; if ((i + j) % 2) c.fillRect(i * 8 + 1, j * 8 + 1, 6, 1); else c.fillRect(i * 8 + 1, j * 8 + 1, 1, 6); } }); weave.repeat.set(22, 22); M.mat.map = weave; M.mat.color.set('#fff');
 
   return {
     set(sim) {
-      root.clear(); for (const g of made) g.dispose(); made = [];
+      for (const m of mowers) for (const x of m.userData.bin) x.dispose(); root.clear(); for (const g of made) g.dispose(); made = [];
       pads = sim.pads.map((p) => {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); root.add(g);
-        const bed = add(g, own(new THREE.CylinderGeometry(PAD.r * 0.86, PAD.r * 0.86, 0.02, 32)), M.mat, 0, 0.05, 0); const rim = add(g, own(new THREE.TorusGeometry(PAD.r * 0.93, 0.1, 10, 40)), M.rim, 0, 0.07, 0); rim.rotation.x = Math.PI / 2;
+        const bed = add(g, own(new THREE.CylinderGeometry(PAD.r * 0.765, PAD.r * 0.765, 0.008, 64)), M.mat, 0, 0.126, 0); bed.receiveShadow = true; const rim = trampoline(); g.add(rim);
         const arrow = new THREE.Group(); g.add(arrow); for (const y of [0, 0.32]) { const c = add(arrow, own(new THREE.ConeGeometry(0.2, 0.22, 4)), M.arrow, 0, y, 0); c.castShadow = false; }
         return { p, bed, rim, arrow };
       });
@@ -60,10 +90,10 @@ export function createGadgets(scene) {
     },
     update(sim, dt, time) {
       for (const { p, bed, rim, arrow } of pads) {
-        p.hit += dt; const k = Math.exp(-p.hit * 5) * Math.cos(p.hit * 26); bed.position.y = 0.05 + k * 0.22; rim.scale.setScalar(1 + k * 0.05);
+        p.hit += dt; const k = Math.exp(-p.hit * 5) * Math.cos(p.hit * 26); bed.position.y = 0.126 + k * 0.1; rim.position.y = Math.abs(k) * 0.012;
         arrow.position.y = 0.75 + ((time * 0.9) % 1) * 0.5; arrow.rotation.y = time * 1.5;
       }
-      sim.mowers.forEach((m, i) => { mowers[i].position.set(m.x, Math.abs(Math.sin(time * 30)) * 0.012, m.z); mowers[i].rotation.y = m.heading; });
+      sim.mowers.forEach((m, i) => { mowers[i].position.set(m.x, 0, m.z); mowers[i].rotation.y = m.heading; for (const [w, R] of mowers[i].userData.spin) w.rotation.x += (m.speed / R) * dt * (R < 0.05 ? 0.3 : 1); });
       for (const { d, o, lamp } of beams) {
         const s = Math.sin(d.heading), c = Math.cos(d.heading), up = d.state !== 'fallen' && d.state !== 'getup' && d.state !== 'slide'; o.visible = lamp.visible = up;
         o.position.set(d.x + s * 0.3, 0.035, d.z + c * 0.3); o.rotation.y = d.heading; o.material = d.alert > 0 ? M.alarm : M.beam;

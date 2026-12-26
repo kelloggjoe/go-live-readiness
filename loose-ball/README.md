@@ -30,12 +30,13 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
 - Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off.
 
-## The later chapters
+## The season
+
+Each game is one season of 30 matches, and you can start at any of them. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
 - **Tipping point:** the whole pitch tips every few seconds. The dial points downhill.
-
 - **Trampolines:** throw you over heads and over gaps too wide to hop.
 - **Mowers:** flatten you, and flatten defenders for a couple of seconds.
 - **Lights out:** defenders patrol with torches and only chase what the beam finds. Bursting is loud.
@@ -47,10 +48,22 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 ## Change it
 
 - `src/levels.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Football reuses the same list with its own names and defence. Add an entry and it appears in the menu.
-- `src/assets.js`: HD texture slots. Put a PBR set in `textures/`, name the files in the slot, reload. Also holds grass density and shadow size.
-- `src/footballer.js`: the placeholder players. To use rigged models, return the same `{ group, update, setGhost, dispose }` from `createFootballer()`.
+- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine drops sharpness and effects by itself.
+- `src/people.js`, `src/footballer.js`: load the player models, and animate them.
+- `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
+- `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
 - `src/gadgets.js`: draws trampolines, mowers and torch beams.
 - `src/sim.js`: all rules and physics, with no rendering.
 
 `npm test` has two bots play every level in both games: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
+
+## Remake the models and textures
+
+`models/` and `textures/` are generated, so change the scripts and not the files. They need Python with `bpy` (Blender), `numpy`, `scipy` and `pillow`, and a checkout of `makehumancommunity/mpfb2` for the body shape:
+
+    python tools/drape.py <mpfb2> <work> jersey_soccer     # also jersey_football and shorts
+    python tools/players.py <mpfb2> <work> soccer models   # also football
+    python tools/textures.py textures
+
+The body comes from the MakeHuman base mesh, which is CC0. The clothes, hair, helmets, textures and stadium were made for this game. No real team, player or sponsor is shown.
