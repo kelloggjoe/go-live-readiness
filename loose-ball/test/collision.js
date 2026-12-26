@@ -1,0 +1,77 @@
+// Fires the ball at a standing player and checks what it does. Run by npm test.
+import assert from 'node:assert/strict';
+import { Sim } from '../src/sim.js';
+
+function fire({ offset = 0, height = 0.14, facing = 0 }) {
+  const s = new Sim({ ball: { x: offset, z: 3 }, defenders: [{ role: 'hold', x: 0, z: 0, speed: 0, windup: 9 }] });
+  Object.assign(s.ball, { y: height, vy: height > 0.2 ? 1.5 : 0, vz: -8 });
+  s.defenders[0].heading = facing;
+  s.defenders[0].state = 'swing'; s.defenders[0].t = -9; // hold still, no tackling
+  for (let i = 0; i < 90; i++) s.step(1 / 120, { x: 0, z: 0, boost: false, hop: false });
+  return { through: s.ball.z < -0.5 && Math.abs(s.ball.x) < 0.3, nutmegs: s.nutmegs };
+}
+
+for (const height of [0.5, 0.8, 1.1]) for (const offset of [-0.2, -0.05, 0, 0.05, 0.2]) {
+  assert.equal(fire({ height, offset }).through, false, `jumped through at height ${height}, offset ${offset}`);
+}
+assert.equal(fire({ offset: 0.22 }).through, false, 'rolled through a leg');
+assert.equal(fire({ facing: Math.PI / 2 }).through, false, 'rolled through a player side-on');
+assert.deepEqual(fire({}), { through: true, nutmegs: 1 }, 'a straight nutmeg should still work');
+
+// Holes, curses and slopes.
+const hush = { x: 0, z: 0, boost: false, hop: false }, empty = { ball: { x: 0, z: 0 }, defenders: [] };
+const run = (s, secs, input = hush) => { for (let t = 0; t < secs; t += 1 / 120) s.step(1 / 120, input); return s; };
+const pit = [{ x: 0, z: -5, rx: 20, rz: 1.7 }], north = { ...hush, z: -1 };
+
+let s = run(new Sim({ ...empty, holes: pit }), 2, north);
+assert.equal(s.kicksLeft, 2, 'a fall costs one life'); assert.ok(s.ball.z > -5, 'and puts you back on the near side');
+
+s = new Sim({ ...empty, holes: pit });
+for (let i = 0; i < 240; i++) s.step(1 / 120, { ...north, hop: s.ball.z < -2.9 && s.ball.z > -3.3 });
+assert.equal(s.kicksLeft, 3); assert.ok(s.ball.z < -8, 'a hop at speed clears the gap');
+
+s = new Sim({ ...empty, holes: pit, defenders: [{ role: 'chase', x: 0, z: -9, speed: 6, windup: 0.4 }] }); run(s, 6);
+assert.ok(s.defenders[0].state !== 'fallen' && s.defenders[0].z < -6, 'runners stop at the edge');
+
+s = new Sim({ ...empty, holes: [{ x: 0, z: -9, rx: 4, rz: 4, opens: 1.9 }], defenders: [{ role: 'keeper', x: 0, z: -9, speed: 0, windup: 9 }] }); run(s, 3.5);
+assert.equal(s.defenders[0].state, 'fallen', 'a collapse takes whoever is standing on it');
+
+const ref = (kind) => new Sim({ ...empty, defenders: [{ role: 'ref', spell: kind, x: 0, z: -5, speed: 0, windup: 1 }] });
+assert.equal(run(ref('ice'), 2.3).spell?.kind, 'ice', 'staying close gets you cursed');
+assert.equal(run(ref('ice'), 2.3, { ...hush, z: 1 }).spell, null, 'leaving in time does not');
+s = ref('reverse'); run(s, 2.3); const z0 = s.ball.z; run(s, 0.5, { ...hush, z: 1 }); assert.ok(s.ball.z < z0 - 1, 'reverse flips steering');
+
+s = new Sim({ ...empty, tilt: { power: 5, period: 9 } }, () => 0.3); run(s, 5);
+assert.ok(s.ball.x > 3, 'the ball rolls downhill by itself');
+
+s = new Sim({ ...empty, pads: [[0, -3]], defenders: [{ role: 'hold', x: 0, z: -8, speed: 0, windup: 9 }] }); let top = 0;
+for (let i = 0; i < 230; i++) { s.step(1 / 120, north); top = Math.max(top, s.ball.y); }
+assert.ok(top > 3.5 && s.ball.z < -10, 'a trampoline clears a standing player');
+assert.ok(run(new Sim({ ...empty, holes: [{ x: 0, z: -10, rx: 60, rz: 4 }], pads: [[0, -3]] }), 2.6, north).ball.z < -15, 'and a gap too wide to hop');
+
+s = run(new Sim({ ...empty, portals: [[0, -3, 20, -30]] }), 0.9, north);
+assert.ok(s.ball.x > 19 && s.ball.z < -29, 'a portal moves you'); assert.ok(run(s, 0.5, north).ball.x > 19, 'without bouncing you back');
+
+s = new Sim({ ...empty, mowers: [[-9, 0, 9, 0, 9]], defenders: [{ role: 'hold', x: -5, z: 0, speed: 0, windup: 9 }] }); run(s, 0.6);
+assert.equal(s.defenders[0].state, 'getup', 'mowers flatten defenders'); run(s, 0.6); assert.equal(s.kicksLeft, 2, 'and you');
+
+s = new Sim({ ...empty, decoys: [[0, -8]], defenders: [{ role: 'chase', x: 0, z: -14, speed: 6, windup: 0.5 }] }); run(s, 1);
+assert.ok(s.defenders[0].mark, 'the nearer decoy fools them');
+
+const torch = (heading) => { const t = new Sim({ ...empty, dark: true, defenders: [{ role: 'hold', x: 0, z: -8, speed: 6, windup: 0.4 }] }); t.defenders[0].heading = heading; t.step(1 / 120, hush); return t.defenders[0].alert > 0; };
+assert.ok(torch(0), 'seen in the beam'); assert.ok(!torch(Math.PI), 'not seen from behind');
+
+// Nothing gets out of bounds: burst and hop at every edge, then try to score.
+for (let i = 0; i < 48; i++) {
+  const a = (i / 48) * Math.PI * 2, input = { x: Math.sin(a), z: Math.cos(a), boost: true, hop: true };
+  for (const x of [-30, 0, 30]) for (const z of [-45, 0, 45]) {
+    s = new Sim({ ball: { x, z }, defenders: [] });
+    for (let t = 0; t < 6 && s.phase === 'play'; t += 1 / 120) {
+      s.step(1 / 120, input);
+      if (s.phase === 'play') assert.ok(Math.abs(s.ball.x) < 34.2 && Math.abs(s.ball.z) < 52.7, `out of bounds at ${s.ball.x.toFixed(1)}, ${s.ball.z.toFixed(1)}`);
+    }
+  }
+}
+s = run(new Sim({ ball: { x: 0, z: -45 }, defenders: [] }), 3, north);
+assert.equal(s.phase, 'goal', 'the goal is still open'); assert.ok(s.ball.z < -53, 'and the ball ends up in the net');
+console.log('Rule checks passed');
