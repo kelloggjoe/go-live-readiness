@@ -47,7 +47,7 @@ const leather = () => canvasTexture(1024, 512, (c, w, h) => {
   c.fillStyle = '#f1ece0'; for (const y of [0.235, 0.72]) c.fillRect(0, h * y, w, h * 0.048);
   c.fillStyle = '#2d1408'; for (let i = 0; i < 4; i++) c.fillRect((i * w) / 4 - 2, 0, 4, h);
   c.fillStyle = '#e8d8b8'; for (let i = 0; i < 4; i++) for (let y = 4; y < h; y += 11) for (const s of [-8, 6]) c.fillRect((i * w) / 4 + s, y, 2, 6);
-  c.fillStyle = '#f4d9a6'; c.font = 'italic 700 46px "Barlow Condensed", Impact, sans-serif'; c.save(); c.translate(w * 0.25, h * 0.5); c.rotate(Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('LOOSE BALL', 0, 0); c.restore();
+  c.fillStyle = '#f4d9a6'; c.font = '38px Ruckus, Impact, sans-serif'; c.save(); c.translate(w * 0.25, h * 0.5); c.rotate(Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('LOOSE BALL', 0, 0); c.restore();
 });
 const pebbles = () => { // staggered dots of raised leather, flat on the seams and the painted hoops
   const w = 1024, h = 512; return relief(w, h, (u, v) => { const q = Math.min((u * 4) % 1, 1 - ((u * 4) % 1)); const seam = smooth(0, 0.012, q), y = v * 86, r = Math.floor(y), x = u * 150 + (r % 2) * 0.5, d = Math.hypot((x % 1) - 0.5 + (hash(Math.floor(x), r) - 0.5) * 0.3, (y % 1) - 0.5); const hoop = (v > 0.235 && v < 0.283) || (v > 0.72 && v < 0.768) ? 0.35 : 1; return seam * 1.4 + smooth(0.48, 0.15, d) * 0.55 * hoop; }, 1.3);

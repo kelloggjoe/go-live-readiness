@@ -121,8 +121,8 @@ function pylon(b, x, z) { // floodlight mast: four braced legs and a head of sha
 }
 
 function boards(root, football) {
-  const ads = [['LOOSE BALL', '#0b2a6b', '#fff'], ['MIND THE BOOTS', '#eceff4', '#c8141c'], ['HOP TO IT', '#f2c414', '#17213a'], ['KEEP ROLLING', '#b5151c', '#fff']];
-  const face = ads.map(([text, bg, ink]) => canvasTexture(2048, 160, (c, w, h) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = '#ffffff12'; for (let i = -2; i < 24; i += 2) { c.beginPath(); c.moveTo(i * 100, h); c.lineTo(i * 100 + 90, 0); c.lineTo(i * 100 + 150, 0); c.lineTo(i * 100 + 60, h); c.fill(); } c.fillStyle = ink; c.font = 'italic 700 126px "Barlow Condensed", Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w * 0.26, h / 2 + 8); c.fillText(text, w * 0.76, h / 2 + 8); }));
+  const ads = [['LOOSE BALL', '#17317f', '#fff'], ['MIND THE BOOTS', '#eceff4', '#c8141c'], ['HOP TO IT', '#16110f', '#fff'], ['KEEP ROLLING', '#b5151c', '#fff']];
+  const face = ads.map(([text, bg, ink]) => canvasTexture(2048, 160, (c, w, h) => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = '#ffffff12'; for (let i = -2; i < 24; i += 2) { c.beginPath(); c.moveTo(i * 100, h); c.lineTo(i * 100 + 90, 0); c.lineTo(i * 100 + 150, 0); c.lineTo(i * 100 + 60, h); c.fill(); } c.fillStyle = ink; c.font = '104px Ruckus, Impact, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w * 0.26, h / 2 + 8); c.fillText(text, w * 0.76, h / 2 + 8); }));
   const mats = face.map((map) => { // an LED wall: light comes from rows of dots, which melt together at a distance
     const m = new THREE.MeshStandardMaterial({ color: '#0a0b0d', roughness: 0.3, emissive: '#fff', emissiveMap: map, emissiveIntensity: 1 }); m.onBeforeCompile = (s) => { s.uniforms.uLed = led; s.fragmentShader = 'uniform float uLed;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `vec4 ad = texture2D(emissiveMap, vEmissiveMapUv); vec2 dots = vEmissiveMapUv * vec2(1200., 94.), cell = fract(dots) - .5; float fine = clamp(1.6 - fwidth(dots.y) * 3., 0., 1.); totalEmissiveRadiance = ad.rgb * uLed * mix(1., 2.3 * smoothstep(.48, .2, length(cell)), fine);`); }; return m; });
   const BW = PITCH.halfW + PITCH.margin, BL = PITCH.halfL + PITCH.margin, H = 0.94, b = { frame: new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.45, metalness: 0.5 }) }, bld = new Builder(b), fb = new Builder(b);
@@ -174,7 +174,7 @@ export function createStadium(scene, renderer) {
   b.build(root); createProps(root, M, { W, L, D0, E0 });
   const crowd = createCrowd(root, seats, photographCrowd(renderer));
 
-  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color: '#ffd21f', emissive: '#ffb300', emissiveIntensity: 0.9, roughness: 0.3, fog: false })); marker.scale.y = 1.5; soccer.add(marker); // floats over the goal
+  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.5, roughness: 0.3, fog: false })); marker.scale.y = 1.5; soccer.add(marker); // floats over the goal
 
   scene.fog = new THREE.Fog('#fff', 60, 420);
   const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(DETAIL.shadowMap); Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 17, bottom: -15, near: 5, far: 90 }); sun.shadow.normalBias = 0.018; sun.shadow.bias = -0.0003; sun.shadow.radius = 2.5; scene.add(sun, sun.target);

@@ -8,7 +8,7 @@
 // keeper: the goalkeeper's speed, or leave it out for an open goal.
 // rows:   lines of players, as [role, z, x positions, slide]. slide lists which
 //         players in that row (0 = first) also do slide tackles.
-// sprint: how many of them are sprinters (lime boots), who can outrun your roll
+// sprint: how many of them are sprinters (green boots), who can outrun your roll
 //         for a couple of seconds once you are past them. Speed is in sim.js.
 // football: changes for the football version, as { speed, windup, sprint, extra }. By
 //         default it runs at 0.88 speed, warns 0.06 s longer and has half the sprinters.
@@ -36,7 +36,7 @@ const PLANS = [
     rows: [['chase', -24, [-5, 6]], ['hold', -34, [-13, 0, 13]], ['hold', -44, [-6, 6]]],
   },
   {
-    name: 'Sunday league', tip: 'Lime boots can outrun your roll. When they come from behind, burst or hop.', sky: gold,
+    name: 'Sunday league', tip: 'Green boots can outrun your roll. When they come from behind, burst or hop.', sky: gold,
     ball: { x: 4, z: 0 }, press: 1, sprint: 1, speed: 5.7, windup: 0.48, keeper: 2.6,
     rows: [['chase', -20, [-5, 7]], ['hold', -31, [-15, -5, 5, 15]], ['hold', -42, [-7, 0, 7]]],
   },
@@ -242,7 +242,7 @@ export const LEVELS = PLANS.map(({ rows, speed, windup, keeper, sprint = 0, refs
 // line of defenders along the goal line, since you can score anywhere on it.
 const FOOTBALL_TEXT = {
   0: ['Backyard game', 'Roll side-on for speed. End over end it hops about.'],
-  1: ['Friday night', 'Lime boots can outrun your roll. When they come from behind, burst or hop.'],
+  1: ['Friday night', 'Green boots can outrun your roll. When they come from behind, burst or hop.'],
   2: ['Homecoming', 'Some of them dive. Hop over them.'],
   3: ['Rivalry week', 'Roll straight between their feet to win back some burst.'],
   4: ['Bowl game', 'Hold burst in the air and you tighten into a spiral.'],

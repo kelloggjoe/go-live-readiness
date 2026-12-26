@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('loose-ball:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('loose-ball:' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 
-try { await Promise.race([document.fonts.load('700 40px "Barlow Condensed"'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
+try { await Promise.race([Promise.all(['Ruckus', 'Ruckus Small', 'Ruckus Text'].map((f) => document.fonts.load(`40px "${f}"`))), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
 
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !DETAIL.effects, powerPreference: 'high-performance' }); }
@@ -52,9 +52,9 @@ let mode = 'menu'; // menu | game | paused | over
 let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
 function setGame(g) {
   game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadBest(); store.set('game', g);
-  if (ball) scene.remove(ball.mesh); ball = createBall(g); scene.add(ball.mesh); stadium.setGame(g);
+  if (ball) scene.remove(ball.mesh); ball = createBall(g); scene.add(ball.mesh); stadium.setGame(g); document.body.dataset.game = g;
   for (const k of ['soccer', 'football']) $(k).setAttribute('aria-pressed', k === g);
-  $('tagline').textContent = g === 'football' ? 'You are the ball, and it is not round. Get over the goal line without getting booted.' : 'You are the ball. Get yourself into the goal before somebody boots you back up the pitch.';
+  $('tagline').firstChild.textContent = g === 'football' ? 'You are the ball, and it is not round. Get over the goal line without getting booted.' : 'You are the ball. Get yourself into the goal before somebody boots you back up the pitch.';
 }
 const bestKey = () => (game === 'football' ? 'best-football-v2' : 'best-v3');
 // Best times are kept by level number. Six levels (24 to 29) were taken out,
@@ -86,11 +86,11 @@ function play(i) {
   document.body.dataset.mode = 'game'; $('view').focus(); resize();
   banner(LEVELS[i].name, LEVELS[i].tip, 3.2);
 }
-function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = title; $('bannerSub').textContent = sub; $('banner').classList.add('on'); bannerTimer = secs; }
+function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = title; $('bannerSub').firstChild.textContent = sub; $('banner').classList.add('on'); bannerTimer = secs; }
 
 function menu() {
   load(level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); document.body.dataset.mode = 'menu';
-  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" class="${best[i] ? 'won' : ''}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}"><i>${i + 1}</i><b>${l.name}</b></button>`).join('');
+  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" class="${best[i] ? 'won' : ''}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}"><i>${i + 1}</i><b>${l.name}</b>${best[i] ? `<u>${best[i].toFixed(1)}</u>` : ''}</button>`).join('');
   const l = LEVELS[level], facts = [`${l.defenders.length} players`, ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])]; $('fixture').innerHTML = `<b>${level + 1}. ${l.name}</b> <span>${facts.join(', ')}. ${l.tip}</span>`;
   resize();
 }

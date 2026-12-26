@@ -45,8 +45,8 @@ function fieldPaint() { // football's numbers and end zones, one picture for the
   const S = 20, H = PITCH.halfL * 2 * S, Wd = PITCH.halfW * 2 * S, yard = -TD_LINE / 50;
   const t = canvasTexture(Wd, H, (c) => {
     c.textAlign = 'center'; c.textBaseline = 'middle'; const at = (x, z, turn, fn) => { c.save(); c.translate((x + PITCH.halfW) * S, (z + PITCH.halfL) * S); c.rotate(turn); fn(); c.restore(); }, depth = PITCH.halfL + TD_LINE;
-    for (const s of [-1, 1]) at(0, s * (PITCH.halfL - depth / 2), s > 0 ? Math.PI : 0, () => { c.fillStyle = s < 0 ? '#16307c' : '#92221c'; c.fillRect(-Wd / 2, -depth * S / 2, Wd, depth * S); c.fillStyle = '#fff'; c.font = `700 ${depth * S * 0.82}px "Barlow Condensed", Impact, sans-serif`; c.fillText('L O O S E   B A L L', 0, 8); });
-    c.fillStyle = '#fff'; c.font = `700 ${2.6 * S}px "Barlow Condensed", Impact, sans-serif`;
+    for (const s of [-1, 1]) at(0, s * (PITCH.halfL - depth / 2), s > 0 ? Math.PI : 0, () => { c.fillStyle = s < 0 ? '#2a55cc' : '#c02a22'; c.fillRect(-Wd / 2, -depth * S / 2, Wd, depth * S); c.fillStyle = '#fff'; c.font = `${depth * S * 0.74}px Ruckus, Impact, sans-serif`; c.fillText('LOOSE  BALL', 0, 8); });
+    c.fillStyle = '#fff'; c.font = `${2.3 * S}px Ruckus, Impact, sans-serif`;
     for (let y = 10; y < 100; y += 10) for (const s of [-1, 1]) at(s * 20, -TD_LINE - y * yard, 0, () => c.fillText(String(y > 50 ? 100 - y : y).split('').join(' '), 0, 2));
   });
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;

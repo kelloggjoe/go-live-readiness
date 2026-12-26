@@ -23,7 +23,7 @@ export function createGadgets(scene) {
   const root = new THREE.Group(); scene.add(root);
   const beamGeo = beam();
   const M = {
-    mat: new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.7 }), rim: new THREE.MeshStandardMaterial({ color: '#1450d8', roughness: 0.42, emissive: '#1450d8', emissiveIntensity: 0.12 }), white: new THREE.MeshStandardMaterial({ color: '#eef1f5', roughness: 0.8 }), arrow: lit('#ffd21f'),
+    mat: new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.7 }), rim: new THREE.MeshStandardMaterial({ color: '#1450d8', roughness: 0.42, emissive: '#1450d8', emissiveIntensity: 0.12 }), white: new THREE.MeshStandardMaterial({ color: '#eef1f5', roughness: 0.8 }), arrow: lit('#ffffff'),
     paint: surface('mower', { color: '#d98a08', roughness: 0.28 }), dark: new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.6 }), steel: new THREE.MeshStandardMaterial({ color: '#c5ccd6', roughness: 0.32, metalness: 0.75 }),
     lane: cutHoles(new THREE.MeshBasicMaterial({ color: '#d8ff9a', transparent: true, opacity: 0.2, depthWrite: false })), lamp: new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1c0').multiplyScalar(2.4) }),
     beam: cutHoles(new THREE.MeshBasicMaterial({ color: '#ffe9a0', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),

@@ -6,7 +6,7 @@ import { kit, personMaterial, skeleton } from './people.js';
 // A footballer: a real human model, dressed by role and posed in code.
 // main.js only uses { group, update(d, dt, camera), setGhost(on), dispose() }.
 
-const LIME = '#b6f000'; // sprinters' boots and socks
+const LIME = '#19d65b'; // sprinters' boots and socks
 export const SKIN = ['#7a4630', '#d9a07c', '#4a2c1e', '#c08558', '#96603f', '#e0ae8d', '#5e3825'];
 export const HAIR = ['#0c0908', '#3a2212', '#090706', '#8f6430', '#16100c', '#5f2c12', '#0a0a0b'];
 const FACE = [1, 0, 1, 2, 2, 0, 1], STYLE = ['crop', 'swept', null, 'crop', 'curls', 'swept', 'curls'];

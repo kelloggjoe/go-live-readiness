@@ -35,7 +35,7 @@ export const kit = (name) => kits[name]?.ready;
 
 // Numbers 0 to 31, drawn once and shared.
 let digits; function numbers() {
-  if (digits) return digits; const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 150px "Barlow Condensed", Impact, sans-serif';
+  if (digits) return digits; const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '116px "Ruckus Small", Impact, sans-serif';
   for (let i = 1; i < 32; i++) x.fillText(i, (i % 6) * 170 + 85, Math.floor(i / 6) * 170 + 94);
   digits = new THREE.CanvasTexture(c); digits.anisotropy = 8; digits.generateMipmaps = true; return digits;
 }

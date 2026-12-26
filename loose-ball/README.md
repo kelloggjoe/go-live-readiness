@@ -26,7 +26,7 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - A red ring means a kick is coming, and its edge is the kick's reach. Change direction or get out.
 - The boards on the lines keep you in play. There is no way round the outside.
 - Hop over slide tackles.
-- You outrun most defenders, but not **sprinters** (lime boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A lime arrow shows one coming from behind.
+- You outrun most defenders, but not **sprinters** (green boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A green arrow shows one coming from behind.
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
 - Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off.
 
@@ -57,6 +57,10 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `src/sim.js`: all rules and physics, with no rendering.
 
 `npm test` has two bots play every level in both games: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
+
+## Lettering
+
+`fonts/` holds Ruckus, a typeface made for Joe Ferber's games: the fat cut for titles, scores, shirts and boards, a small cut for buttons, and a text cut for reading. `tools/ruckus-text.py` draws the text cut.
 
 ## Remake the models and textures
 
