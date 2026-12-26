@@ -11,8 +11,6 @@ import { LEVELS as SOCCER, FOOTBALL } from '../src/levels.js';
 const ROUTES = {
   'Long jump': [[-6, [-15, -4], [0, -4], [15, -4]], [-28, [-10, -26], [10, -26]]],
   'Bounce house': [[-1, [0, 1]]],
-  'No way across': [[-2, [-18, 5], [18, 5]], [-29, [0, -24]]],
-  'Wrong door': [[10, [-20, 14], [7, 13]], [-15, [-24, -11], [24, -11]]],
   'Last light': [[0, [-12, 3], [12, 3]]],
 };
 const target = (s, name, aim) => {

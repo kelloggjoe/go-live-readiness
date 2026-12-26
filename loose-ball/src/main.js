@@ -46,12 +46,20 @@ function turf(x, z, n, power = 1) {
 let mode = 'menu'; // menu | game | paused | over
 let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
 function setGame(g) {
-  game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = store.get(bestKey(), {}); store.set('game', g);
+  game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadBest(); store.set('game', g);
   if (ball) scene.remove(ball.mesh); ball = createBall(g); scene.add(ball.mesh); stadium.setGame(g);
   for (const k of ['soccer', 'football']) $(k).setAttribute('aria-pressed', k === g);
   $('tagline').textContent = g === 'football' ? 'You are the ball, and it is not round. Get over the goal line without getting booted.' : 'You are the ball. Get yourself into the goal before somebody boots you back up the pitch.';
 }
-const bestKey = () => (game === 'football' ? 'best-football' : 'best-v2');
+const bestKey = () => (game === 'football' ? 'best-football-v2' : 'best-v3');
+// Best times are kept by level number. Six levels (24 to 29) were taken out,
+// so times saved before that move down to match.
+function loadBest() {
+  const now = store.get(bestKey(), null); if (now) return now;
+  const old = store.get(game === 'football' ? 'best-football' : 'best-v2', {}), moved = {};
+  for (const [i, t] of Object.entries(old)) if (i < 24) moved[i] = t; else if (i > 29) moved[i - 6] = t;
+  store.set(bestKey(), moved); return moved;
+}
 const eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
 
 function load(i) {
@@ -62,7 +70,7 @@ function load(i) {
     ring.add(...(d.role === 'ref' ? [new THREE.Mesh(zoneGeo, zoneMats[d.spell][0]), new THREE.Mesh(discGeo, zoneMats[d.spell][1])] : [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)])); ring.position.y = 0.03; ring.visible = false;
     scene.add(view.group, ring); return { view, ring };
   });
-  stadium.setSky(LEVELS[i].sky); stadium.holes.set(sim.holes); let n = 0; gadgets.set(sim, () => createBall(game, ['#ff8a2b', '#ffe04a', '#ff6fb5', '#7fd0ff'][n++ % 4])); roll = 0;
+  stadium.setSky(LEVELS[i].sky); stadium.holes.set(sim.holes); gadgets.set(sim); roll = 0;
   $('slope').hidden = !sim.tilting; excitement = 0;
   snap();
   $('levelName').textContent = LEVELS[i].name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS);
@@ -140,11 +148,11 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 const HANDLERS = {
-  kicked(e) { shake = 1; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : game === 'football' ? 'Punted!' : 'Kicked away!', sim.kicksLeft ? `${sim.kicksLeft} ${sim.kicksLeft === 1 ? 'life' : 'lives'} left` : ''); },
+  kicked(e) { shake = 1; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', sim.kicksLeft ? `${sim.kicksLeft} ${sim.kicksLeft === 1 ? 'life' : 'lives'} left` : ''); },
   nutmeg() { banner('Nutmeg!', 'Burst refilled', 1); },
   goal() { excitement = 1; banner(game === 'football' ? 'Touchdown!' : 'Goal!', '', 1.8); },
-  warp() { snap(); },
   squash(e) { turf(e.x, e.z, 14); },
+  sprint() { if (bannerTimer <= 0) banner('Sprinter!', '', 0.7); },
   spotted() { if (bannerTimer <= 0) banner('Spotted!', '', 0.7); },
   post() { shake = 0.3; banner('Off the post!', '', 0.9); },
   hop() { hopUsed(); },
@@ -191,7 +199,7 @@ function warn() { // arrows for defenders the camera cannot see
     local.set(d.x, 1, d.z).project(camera); const inView = local.z < 1 && Math.abs(local.x) < 1.02; if (inView) continue;
     const rx = d.x - sim.ball.x, rz = d.z - sim.ball.z, x = rx * Math.cos(yaw) - rz * Math.sin(yaw), y = rx * Math.sin(yaw) + rz * Math.cos(yaw);
     const l = Math.hypot(x, y) || 1, a = Math.atan2(y, x);
-    html += `<i class="${dist < 5 ? 'near' : ''}" style="left:${50 + (x / l) * 44}%;top:${50 + (y / l) * 36}%;transform:rotate(${a}rad) scale(${1.5 - dist / 18})"></i>`;
+    html += `<i class="${d.dash > 0 ? 'fast' : dist < 5 ? 'near' : ''}" style="left:${50 + (x / l) * 44}%;top:${50 + (y / l) * 36}%;transform:rotate(${a}rad) scale(${1.5 - dist / 18})"></i>`;
   }
   if (arrows.innerHTML !== html) arrows.innerHTML = html;
 }
@@ -230,7 +238,7 @@ function frame(now) {
 }
 
 function draw(dt) {
-  ball.update(sim.ball, dt); follow(dt); stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock, eye);
+  ball.update(sim.ball, dt); follow(dt); stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
   sim.defenders.forEach((d, i) => {
     const { view, ring } = players[i]; view.update(d, dt);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
@@ -239,6 +247,7 @@ function draw(dt) {
       const casting = d.state === 'cast'; ring.visible = d.state !== 'fallen'; ring.position.set(d.x, 0.025, d.z); ring.scale.setScalar(REF_RANGE);
       ring.children[1].visible = casting; ring.children[1].scale.setScalar(Math.min(1, d.t / 1.1) || 0.01);
     }
+    if (d.dash > 0 && Math.random() < 0.25) turf(d.x, d.z, 1, 0.6);
     if (d.state === 'slide' && Math.random() < 0.5) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
@@ -252,7 +261,6 @@ function draw(dt) {
 }
 
 // Keep the chosen level when a new version of the page is published.
-// (best-v2: times from the first five-level version are for different layouts.)
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ level, game }));
 const begin = (d) => { setGame(d?.game ?? game); level = LEVELS[d?.level] ? d.level : Math.min(LEVELS.length - 1, Object.keys(best).length); menu(); $('play').disabled = false; $('play').textContent = 'Kick off'; requestAnimationFrame(frame); };
 if (hot?.ready) hot.ready(begin); else begin();

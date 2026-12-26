@@ -14,6 +14,7 @@ const G = {
   glove: new THREE.SphereGeometry(0.085, 10, 8), short: cap(0.105, 0.2), thigh: cap(0.075, 0.28), shin: cap(0.062, 0.3),
   boot: cap(0.055, 0.17), eye: new THREE.SphereGeometry(0.017, 8, 6), helmet: new THREE.SphereGeometry(0.172, 22, 16, 0, Math.PI * 2, 0, 1.95), bar: new THREE.TorusGeometry(0.155, 0.011, 6, 18, Math.PI), pad: new THREE.SphereGeometry(0.15, 14, 10), hat: new THREE.ConeGeometry(0.12, 0.36, 16), brim: new THREE.CylinderGeometry(0.21, 0.22, 0.02, 24), brow: new THREE.BoxGeometry(0.05, 0.012, 0.02), number: new THREE.PlaneGeometry(0.26, 0.26),
 };
+const LIME = '#c6ff1a'; // sprinters' boots and socks
 const SKIN = ['#8d5a3b', '#f0c3a0', '#5c3a28', '#d79f74', '#b97b52', '#f3cfb4', '#6f452e'];
 const HAIR = ['#1c1512', '#6b3f1f', '#15110f', '#d9a441', '#2a1c14', '#a5481f', '#111'];
 
@@ -55,8 +56,8 @@ export function createFootballer(def, index, game = 'soccer') {
   const mat = (slot, opts) => { const m = surface(slot, { transparent: true, ...opts }); mats.push(m); return m; };
   const M = {
     top: mat(keeper ? 'keeperJersey' : ref ? 'refJersey' : 'jersey', { color: keeper ? '#f2c414' : ref ? '#17171c' : grid ? '#1d3a8f' : '#e23a3a', ...(ref && grid && { map: stripes(), color: '#fff' }) }),
-    shorts: mat('shorts', { color: keeper ? '#1f2430' : ref ? '#17171c' : grid ? '#c9cfda' : '#fff' }), helmet: mat('helmet', { color: '#f0b429', roughness: 0.25 }), socks: mat('socks', { color: keeper ? '#f2c414' : ref ? '#17171c' : grid ? '#1d3a8f' : '#e23a3a' }),
-    boots: mat('boots', { color: ['#16181d', '#f4f4f4', '#2bd1c2'][index % 3], roughness: 0.4 }),
+    shorts: mat('shorts', { color: keeper ? '#1f2430' : ref ? '#17171c' : grid ? '#c9cfda' : '#fff' }), helmet: mat('helmet', { color: '#f0b429', roughness: 0.25 }), socks: mat('socks', { color: def.sprint ? LIME : keeper ? '#f2c414' : ref ? '#17171c' : grid ? '#1d3a8f' : '#e23a3a' }),
+    boots: mat('boots', { color: def.sprint ? LIME : ['#16181d', '#f4f4f4', '#2bd1c2'][index % 3], roughness: 0.4 }),
     skin: mat('skin', { color: SKIN[index % 7], roughness: 0.65 }), hair: mat('hair', { color: HAIR[index % 7] }),
     gloves: mat('gloves', { color: magic, ...(ref && { emissive: magic, emissiveIntensity: 0.6 }) }), hat: mat('hat', { color: '#2a1a4a' }), numberless: mat('facemask', { color: '#e8ebf0', roughness: 0.3 }), eyes: mat('eyes', { color: '#111', roughness: 0.2 }),
     number: mat('number', { map: canvasTexture(128, 128, (c) => {
@@ -126,6 +127,10 @@ export function createFootballer(def, index, game = 'soccer') {
     } else if (d.state === 'windup') set({ lean: 0.05, rh: 1.0, rk: 1.5, lh: -0.2, lk: 0.25, la: -0.9, ra: 0.9, lo: 0.7, ro: 0.6 });
     else if (d.state === 'swing') {
       ease = 34;
+      if (d.hook) { // reach a foot round the ball, then drag it back
+        if (d.t < 0.1) set({ lean: 0.1, drop: -0.18, rh: -1.45, rk: 0.1, lh: -0.1, lk: 0.9, la: 0.9, ra: -0.6, lo: 0.8, ro: 0.8 });
+        else if (d.t < 0.45) set({ lean: 0.45, drop: -0.12, rh: 0.7, rk: 0.9, lh: -0.5, lk: 0.7, la: -0.8, ra: 0.6, lo: 0.8, ro: 0.8 });
+      } else
       if (d.t < 0.3) set({ lean: -0.2, rh: -1.35, rk: 0.05, lh: 0.1, lk: 0.1, la: 0.8, ra: -0.7, lo: 0.9, ro: 0.8 });
     } else if (d.state === 'crouch') set({ lean: 0.55, drop: -0.22, lh: -0.9, lk: 1.3, rh: -0.2, rk: 1.2, la: 0.8, ra: 0.8 });
     else if (d.state === 'slide') set({ lean: -0.35, tilt: -0.75, drop: -0.7, rh: -0.95, rk: 0.05, lh: -0.5, lk: 1.5, la: 0.9, ra: 0.5, lo: 0.8, ro: 1.0, nod: 0.7 });

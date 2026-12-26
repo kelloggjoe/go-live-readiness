@@ -16,6 +16,9 @@ const BODY = 0.25; // radius of a footballer the ball can bounce off
 const PRESS_RANGE = 9; // how close the ball must be before a 'hold' player goes for it
 export const REACH = 1.05;
 const KEEPER_REACH = 1.2;
+// Sprinters: once you are past one they can run this fast for a while. That beats
+// your roll but not your burst. range is how close they must be to try it.
+export const SPRINT = { speed: 9.3, secs: 2.2, rest: 5, range: 6 };
 const WAKE = 0.8; // defenders stand still for this long after the whistle
 
 // What a referee can do to you. stadium.js and main.js read the colours and names.
@@ -38,7 +41,6 @@ export function holeAt(h, x, z, pad = 0) {
 export const inOutline = (h, x, z, pad = 0, open = 1) => Math.abs(x - h.x) < h.rx * 1.2 + pad * 1.2 && Math.abs(z - h.z) < h.rz * 1.2 + pad * 1.2 && holeAt(h, x, z, pad) < open;
 
 export const PAD = { r: 1.3, power: 9 };       // trampolines: about 4 m up
-export const PORTAL_R = 1.1;
 export const MOWER = { r: 1.05, height: 1.1 };
 export const TORCH = { range: 13, half: 0.42 }; // metres, and half the beam's angle
 
@@ -68,10 +70,7 @@ export class Sim {
     this.falling = false;
     this.spell = null;
     this.pads = (level.pads ?? []).map(([x, z]) => ({ x, z, hit: 9 }));
-    this.portals = (level.portals ?? []).flatMap(([x, z, x2, z2], pair) => [{ x, z, tx: x2, tz: z2, pair }, { x: x2, z: z2, tx: x, tz: z, pair }]);
-    this.warped = false;
     this.mowers = (level.mowers ?? []).map(([x0, z0, x1, z1, speed]) => ({ x0, z0, x1, z1, speed, len: Math.hypot(x1 - x0, z1 - z0), at: 0, dir: 1, x: x0, z: z0, heading: Math.atan2(x1 - x0, z1 - z0) }));
-    this.decoys = (level.decoys ?? []).map(([x, z]) => ({ x, y: BALL.r, z, vx: 0, vy: 0, vz: 0, gone: false }));
     this.dark = !!level.dark;
     this.tilting = level.tilt ?? null; // { power, period }
     this.slope = { x: 0, z: 0 }; this.slopeTo = { x: 0, z: 0 }; this.slopeNext = 2; this.slopeLast = -1;
@@ -80,7 +79,7 @@ export class Sim {
     this.defenders = level.defenders.map((d) => ({
       ...d, vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
       heading: Math.atan2(level.ball.x - d.x, level.ball.z - d.z),
-      state: 'run', t: 0, alert: 0, mark: null, markT: 0, walk: d.x + d.z, cooldown: 0, under: false,
+      state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, dash: 0, breath: 0, hook: false,
       reach: d.role === 'keeper' ? KEEPER_REACH : REACH,
     }));
   }
@@ -143,7 +142,7 @@ export class Sim {
     if (b.air < 1) b.vy = Math.min(b.vy, 3.2); // keep freak bounces playable
   }
 
-  // Mowers drive up and down their lane. Decoys roll about and get booted.
+  // Mowers drive up and down their lane.
   moveExtras(dt) {
     const b = this.ball, live = this.phase === 'play' && this.safe <= 0 && !this.falling;
     for (const m of this.mowers) {
@@ -156,34 +155,6 @@ export class Sim {
         d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = Math.sin(want) * 5; d.vz = Math.cos(want) * 5; this.emit('squash', { x: d.x, z: d.z });
       }
     }
-    for (const o of this.decoys) {
-      if (o.gone) continue;
-      const s = Math.hypot(o.vx, o.vz), k = o.y <= BALL.r && s > 0 ? Math.max(0, s - 2 * dt) / s : 1;
-      o.vx = o.vx * k + this.slope.x * dt; o.vz = o.vz * k + this.slope.z * dt; o.vy -= BALL.gravity * dt;
-      o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
-      if (this.holes.length && o.y <= BALL.r && this.inHole(o.x, o.z)) { if (o.y < -7) o.gone = true; }
-      else if (o.y <= BALL.r) { o.y = BALL.r; o.vy = o.vy < -2 ? o.vy * -0.45 : 0; }
-      const wx = PITCH.halfW, wz = PITCH.halfL - 1;
-      if (Math.abs(o.x) > wx) { o.x = Math.sign(o.x) * wx; o.vx *= -0.6; }
-      if (Math.abs(o.z) > wz) { o.z = Math.sign(o.z) * wz; o.vz *= -0.6; }
-      const x = o.x - b.x, z = o.z - b.z, l = Math.hypot(x, z) || 1e-6, min = BALL.r * 2; // you can knock them about
-      if (l < min && Math.abs(o.y - b.y) < min && this.phase === 'play') {
-        const vn = ((b.vx - o.vx) * x + (b.vz - o.vz) * z) / l; o.x = b.x + (x / l) * min; o.z = b.z + (z / l) * min;
-        if (vn > 0) { o.vx += (x / l) * vn * 1.3; o.vz += (z / l) * vn * 1.3; b.vx -= (x / l) * vn * 0.3; b.vz -= (z / l) * vn * 0.3; if (vn > 2) this.emit('bump'); }
-      }
-    }
-  }
-
-  // Which ball does this defender believe in? The nearest, unless you are close
-  // enough to give yourself away.
-  chooseMark(d, dt) {
-    const b = this.ball, real = Math.hypot(b.x - d.x, b.z - d.z);
-    if (real < 2.4) { d.mark = null; return real; }
-    if ((d.markT -= dt) <= 0 || d.mark?.gone) {
-      d.markT = 0.6; d.mark = null; let best = real;
-      for (const o of this.decoys) { const l = Math.hypot(o.x - d.x, o.z - d.z); if (!o.gone && l < best) { best = l; d.mark = o; } }
-    }
-    return d.mark ? Math.hypot(d.mark.x - d.x, d.mark.z - d.z) : real;
   }
 
   // In the dark they see what is in the beam, and hear what is close or bursting.
@@ -226,12 +197,13 @@ export class Sim {
     const near = [];
     for (const d of this.defenders) {
       if (this.dark && d.role !== 'keeper' && d.role !== 'ref') { this.look(d, dt); d.pressing = d.alert > 0 && d.state !== 'fallen'; continue; }
-      const gap = this.decoys.length && d.role !== 'keeper' && d.role !== 'ref' ? this.chooseMark(d, dt) : null;
       d.pressing = d.role === 'chase';
       if (d.state === 'fallen') { d.pressing = false; continue; }
+      if (d.dash > 0) { d.pressing = true; continue; }
       if (d.role !== 'hold') continue;
-      d.gap = gap ?? Math.hypot(this.ball.x - d.x, this.ball.z - d.z);
-      if (d.gap < PRESS_RANGE) near.push(d);
+      d.gap = Math.hypot(this.ball.x - d.x, this.ball.z - d.z);
+      if (d.sprint && d.breath <= 0 && d.gap < SPRINT.range && this.behind(d)) d.pressing = true;
+      else if (d.gap < PRESS_RANGE) near.push(d);
     }
     near.sort((p, q) => p.gap - q.gap).slice(0, this.press).forEach((d) => { d.pressing = true; });
   }
@@ -331,11 +303,6 @@ export class Sim {
     if (this.phase === 'play' && b.grounded && !this.holes.some((h) => inOutline(h, b.x, b.z, 2.2))) { this.spot.x = b.x; this.spot.z = b.z; }
     this.goalFrame(pz);
     if (this.phase === 'goal' && !this.egg) return; // the net has it now
-    if (this.portals.length && this.phase === 'play') {
-      const p = this.portals.find((q) => Math.hypot(b.x - q.x, b.z - q.z) < PORTAL_R * (this.warped ? 1.4 : 0.8) && b.y < 2.2);
-      if (!p) this.warped = false;
-      else if (!this.warped) { b.x = p.tx; b.z = p.tz; this.warped = true; this.safe = Math.max(this.safe, 0.35); for (const d of this.defenders) d.under = false; this.emit('warp'); }
-    }
     const wx = PITCH.halfW + PITCH.margin - BALL.r, wz = PITCH.halfL + PITCH.margin - BALL.r;
     if (Math.abs(b.x) > wx) { b.x = Math.sign(b.x) * wx; this.wallHit(b.vx); b.vx *= -0.55; }
     if (Math.abs(b.z) > wz) { b.z = Math.sign(b.z) * wz; this.wallHit(b.vz); b.vz *= -0.55; }
@@ -384,16 +351,21 @@ export class Sim {
     else { b.z = back - r; b.vz *= -0.3; }
   }
 
+  // Is this player on your own side of the ball, so that a kick would help you?
+  behind(d) { return d.role !== 'keeper' && d.z > this.ball.z + 0.2; }
+
+  // From behind, or facing the wrong way, they cannot kick you backwards, so they hook a foot round the
+  // front and drag you back instead. It is shorter and lower than a kick.
   kick(d) {
-    const b = this.ball;
+    const b = this.ball, drag = d.role !== 'keeper' && (this.behind(d) || Math.cos(d.heading) < -0.2);
     this.kicksLeft--; this.spell = null;
     const side = (this.random() - 0.5) * 0.9 - clamp(b.x / PITCH.halfW, -1, 1) * 0.4;
     const dx = Math.sin(d.heading) * 0.35 + side, dz = 1.1, l = Math.hypot(dx, dz);
-    b.vx = (dx / l) * 12; b.vz = (dz / l) * 12; b.vy = 7.2;
+    const v = drag ? 9.5 : 12; b.vx = (dx / l) * v; b.vz = (dz / l) * v; b.vy = drag ? 4.6 : 7.2; d.dash = 0; d.hook = drag;
     b.y = Math.max(b.y, BALL.r + 0.05); b.grounded = false;
     if (this.egg) { b.air = 1; const s = 9 + this.random() * 9; b.w = [(b.vz / 12) * s, (this.random() - 0.5) * 6, (-b.vx / 12) * s]; }
     this.setPhase('kicked');
-    this.emit('kicked', { x: b.x, y: b.y, z: b.z, by: d.role });
+    this.emit('kicked', { x: b.x, y: b.y, z: b.z, by: d.role, drag });
   }
 
   moveDefender(d, dt) {
@@ -401,7 +373,7 @@ export class Sim {
     const b = this.ball;
     d.px = d.x; d.pz = d.z;
     d.t += dt;
-    d.cooldown = Math.max(0, d.cooldown - dt);
+    d.cooldown = Math.max(0, d.cooldown - dt); d.breath = Math.max(0, d.breath - dt); d.dash = Math.max(0, d.dash - dt);
     let tx = 0, tz = 0, accel = 13, face = null; // wanted velocity, and where to look
     const dx = b.x - d.x, dz = b.z - d.z, dist = Math.hypot(dx, dz) || 1e-6;
     const live = this.phase === 'play' && this.safe <= 0 && !this.falling;
@@ -426,6 +398,10 @@ export class Sim {
     } else if (d.state === 'windup') {
       face = Math.atan2(dx, dz);
       tx = Math.sin(d.heading) * d.speed * 0.4; tz = Math.cos(d.heading) * d.speed * 0.4;
+      if (d.hook) { // run alongside, a stride off the ball, ready to reach round it
+        const top = d.dash > 0 ? d.sprint : d.speed, x = b.vx + (dx / dist) * (dist - 0.7) * 5, z = b.vz + (dz / dist) * (dist - 0.7) * 5, k = Math.min(1, top / (Math.hypot(x, z) || 1));
+        tx = x * k; tz = z * k; accel = 6; // flat out, so a sharp swerve loses them
+      }
       if (d.role === 'keeper') { tx = clamp(dx * 4, -d.speed, d.speed); tz = 0; }
       if (d.t >= d.windup) {
         d.state = 'swing'; d.t = 0; this.emit('swing');
@@ -448,18 +424,14 @@ export class Sim {
       if (d.t > 0.7) { d.state = 'getup'; d.t = 0; }
     } else if (d.state === 'getup') {
       if (d.t > 0.8) { d.state = 'run'; d.cooldown = 1.2; }
-    } else if (d.mark && this.time > WAKE) { // fooled by a decoy
-      const o = d.mark, x = o.x + o.vx * 0.3 - d.x, z = o.z + o.vz * 0.3 - d.z, l = Math.hypot(x, z) || 1;
-      if (d.pressing) { tx = (x / l) * d.speed; tz = (z / l) * d.speed; } else { const go = this.steer(d, dist); tx = go.x; tz = go.z; }
-      if (Math.hypot(o.x - d.x, o.z - d.z) < 0.7 && o.y < 0.8 && d.cooldown <= 0) {
-        const a = d.heading + (this.random() - 0.5) * 2.4; o.vx = Math.sin(a) * 9; o.vz = Math.cos(a) * 9; o.vy = 3.5; o.y += 0.05;
-        d.state = 'swing'; d.t = 0; d.mark = null; d.markT = 0; this.emit('swing');
-      }
     } else if (this.dark && d.role !== 'keeper' && d.alert <= 0) { // on patrol, sweeping the torch about
       d.walk += dt;
       const gx = d.homeX + Math.sin(d.walk * 0.45) * 5 - d.x, gz = d.homeZ + Math.sin(d.walk * 0.31 + 1) * 3 - d.z, l = Math.hypot(gx, gz) || 1, s = Math.min(1.8, l);
       tx = (gx / l) * s; tz = (gz / l) * s; face = Math.sin(d.walk * 0.7) * 1.9;
     } else if (this.time > WAKE) {
+      if (d.sprint && live && d.breath <= 0 && d.pressing && dist > 1.4 && dist < SPRINT.range && this.behind(d) && b.vz < -3 && !this.defenders.some((o) => o.dash > 0)) {
+        d.dash = SPRINT.secs; d.breath = SPRINT.secs + SPRINT.rest; this.emit('sprint');
+      }
       const go = this.steer(d, dist); tx = go.x; tz = go.z; face = go.face;
       if (live && d.cooldown <= 0) this.chooseTackle(d, dx, dz, dist);
     }
@@ -480,7 +452,7 @@ export class Sim {
 
   steer(d, dist) {
     const b = this.ball;
-    let gx, gz, speed = d.speed, face = null;
+    let gx, gz, speed = d.dash > 0 ? d.sprint : d.speed, face = null;
     if (d.role === 'keeper') {
       // Stand on the line from the ball to the centre of the goal.
       const f = clamp((GOAL.z + 1 - (GOAL.z - 2.5)) / Math.max(1, b.z - (GOAL.z - 2.5)), 0, 1);
@@ -491,7 +463,7 @@ export class Sim {
       gx = d.homeX * 0.8 + b.x * 0.35; gz = d.homeZ; speed *= 0.75;
       if (dist < 16) face = Math.atan2(b.x - d.x, b.z - d.z);
     } else {
-      const lead = Math.min(1.5, this.interceptTime(d));
+      const lead = Math.min(1.5, this.interceptTime(d, speed));
       gx = b.x + b.vx * lead; gz = b.z + b.vz * lead;
     }
     let x = gx - d.x, z = gz - d.z;
@@ -507,9 +479,9 @@ export class Sim {
   }
 
   // Soonest time a runner at full speed could meet the ball on its current path.
-  interceptTime(d) {
+  interceptTime(d, speed = d.speed) {
     const b = this.ball, x = b.x - d.x, z = b.z - d.z;
-    const A = b.vx ** 2 + b.vz ** 2 - d.speed ** 2, B = 2 * (x * b.vx + z * b.vz), C = x * x + z * z;
+    const A = b.vx ** 2 + b.vz ** 2 - speed ** 2, B = 2 * (x * b.vx + z * b.vz), C = x * x + z * z;
     if (Math.abs(A) < 0.01) return B < 0 ? -C / B : 0.5;
     const D = B * B - 4 * A * C;
     if (D < 0) return 0.5; // cannot catch it, so just give chase
@@ -518,6 +490,8 @@ export class Sim {
   }
 
   chooseTackle(d, dx, dz, dist) {
+    if (this.behind(d) && dist < 1.5) { d.state = 'windup'; d.t = 0; d.hook = true; this.emit('windup'); return; }
+    d.hook = false;
     const b = this.ball, T = d.windup, own = d.role === 'keeper' ? 0 : 0.4 * T;
     const px = dx + b.vx * T - Math.sin(d.heading) * d.speed * own, pz = dz + b.vz * T - Math.cos(d.heading) * d.speed * own;
     const facing = (Math.sin(d.heading) * dx + Math.cos(d.heading) * dz) / dist;

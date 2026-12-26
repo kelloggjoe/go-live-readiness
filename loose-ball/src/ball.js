@@ -45,10 +45,10 @@ const eggShape = () => new THREE.LatheGeometry(Array.from({ length: 33 }, (_, i)
 
 let maps; const shared = () => (maps ??= { soccer: panels(), football: leather(), ball: new THREE.SphereGeometry(BALL.r, 48, 32), egg: eggShape() });
 
-// color tints decoys. Pass game = 'football' for the egg.
-export function createBall(game = 'soccer', color = '#fff') {
+// Pass game = 'football' for the egg.
+export function createBall(game = 'soccer') {
   const S = shared(), egg = game === 'football';
-  const mesh = new THREE.Mesh(egg ? S.egg : S.ball, surface(egg ? 'football' : 'ball', { map: egg ? S.football : S.soccer, roughness: egg ? 0.6 : 0.42, color }));
+  const mesh = new THREE.Mesh(egg ? S.egg : S.ball, surface(egg ? 'football' : 'ball', { map: egg ? S.football : S.soccer, roughness: egg ? 0.6 : 0.42 }));
   mesh.castShadow = true; if (egg) mesh.rotation.z = Math.PI / 2;
   const axis = new THREE.Vector3(), turn = new THREE.Quaternion();
   return {
