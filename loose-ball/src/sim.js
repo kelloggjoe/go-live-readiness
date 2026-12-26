@@ -10,6 +10,7 @@ export const GOAL = { halfW: 3.66, height: 2.44, depth: 2, z: -52.5 };
 export const BALL = { r: 0.14, roll: 7.5, burst: 10.5, hop: 4.3, gravity: 10 };
 export const TD_LINE = -43.5; // football: cross this anywhere for a touchdown
 export const MAX_KICKS = 3;
+export const STAR_REACH = 0.85; // how close the ball must pass to pick a star up
 // Burst tank: seconds-worth used and regained per second, and the nutmeg reward.
 const BURST = { drain: 0.9, refill: 0.08, nutmeg: 0.35 };
 const BODY = 0.25; // radius of a footballer the ball can bounce off
@@ -23,9 +24,9 @@ const WAKE = 0.8; // defenders stand still for this long after the whistle
 
 // What a referee can do to you. stadium.js and main.js read the colours and names.
 export const SPELLS = {
-  reverse: { name: 'Wrong way', hint: 'Steering is reversed', color: '#c65bff', secs: 3 },
-  heavy: { name: 'Lead ball', hint: 'Slow, no burst, no hop', color: '#ff9326', secs: 2.6 },
-  ice: { name: 'Ice ball', hint: 'Hardly any grip', color: '#45dcff', secs: 3.4 },
+  reverse: { name: 'Wrong way', color: '#c65bff', secs: 3 },
+  heavy: { name: 'Lead ball', color: '#ff9326', secs: 2.6 },
+  ice: { name: 'Ice ball', color: '#45dcff', secs: 3.4 },
 };
 export const REF_RANGE = 7;
 const REF_CAST = 1.1; // seconds to get out of range once a cast starts
@@ -62,6 +63,7 @@ export class Sim {
     this.winded = false;
     this.safe = 0;
     this.nutmegs = 0;
+    this.stars = (level.stars ?? []).map(([x, z]) => ({ x, z, got: false }));
     this.events = [];
     this.ball = { x: level.ball.x, y: BALL.r, z: level.ball.z, vx: 0, vy: 0, vz: 0, grounded: true };
     // open runs 0 to 1. Holes with an 'opens' time crack first, then give way.
@@ -229,7 +231,7 @@ export class Sim {
     if (this.phase === 'play' && d.under) {
       if (l < 0.95 && b.y < 0.6) return;
       d.under = false;
-      if (l >= 0.95) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.emit('nutmeg'); return; }
+      if (l >= 0.95) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.emit('nutmeg', { who: d }); return; }
     }
     d.under = false;
     const min = BODY + BALL.r, down = d.state === 'slide' || d.state === 'getup';
@@ -263,7 +265,7 @@ export class Sim {
       const k = gap > grip ? grip / gap : 1;
       b.vx += dx * k; b.vz += dz * k;
     } else if (b.grounded) {
-      const s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (this.phase === 'goal' ? 12 : curse === 'ice' ? 0.5 : this.tilting ? 1.2 : 3.5) * dt) / s : 0;
+      const s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (this.phase === 'goal' ? (b.netted ? 4 : 0) : curse === 'ice' ? 0.5 : this.tilting ? 1.2 : 3.5) * dt) / s : 0;
       b.vx *= k; b.vz *= k;
       if (playing) { b.vx += slope.x * dt; b.vz += slope.z * dt; }
     }
@@ -301,7 +303,8 @@ export class Sim {
     }
 
     if (this.phase === 'play' && b.grounded && !this.holes.some((h) => inOutline(h, b.x, b.z, 2.2))) { this.spot.x = b.x; this.spot.z = b.z; }
-    this.goalFrame(pz);
+    if (this.phase === 'play') for (const s of this.stars) if (!s.got && b.y < 1.6 && Math.hypot(b.x - s.x, b.z - s.z) < STAR_REACH) { s.got = true; this.emit('star', { x: s.x, z: s.z }); }
+    this.goalFrame(pz, dt);
     if (this.phase === 'goal' && !this.egg) return; // the net has it now
     const wx = PITCH.halfW + PITCH.margin - BALL.r, wz = PITCH.halfL + PITCH.margin - BALL.r;
     if (Math.abs(b.x) > wx) { b.x = Math.sign(b.x) * wx; this.wallHit(b.vx); b.vx *= -0.55; }
@@ -321,13 +324,20 @@ export class Sim {
 
   wallHit(v) { if (Math.abs(v) > 2) this.emit('wall', { power: Math.abs(v) }); }
 
-  goalFrame(pz) {
+  goalFrame(pz, dt) {
     if (this.egg) { if (this.phase === 'play' && this.ball.z < TD_LINE && !this.falling) { this.setPhase('goal'); this.emit('goal'); } return; }
     const b = this.ball, r = BALL.r, G = GOAL, back = G.z - G.depth;
     if (this.phase === 'goal') { // caught in the net
-      const w = G.halfW - r;
-      if (Math.abs(b.x) > w) { b.x = Math.sign(b.x) * w; b.vx *= -0.2; }
-      if (b.z < back + r) { b.z = back + r; b.vz *= -0.15; }
+      // The net stretches with the ball, takes its speed out, then hands a little back.
+      const w = G.halfW - r, side = Math.sign(b.x), wide = Math.abs(b.x) - w, deep = back + r - b.z;
+      const give = (depth, v, most) => { // v is the speed into the net
+        if (!b.netted) { b.netted = true; this.emit('net', { power: v }); }
+        b.vx *= 1 - 4 * dt; b.vy *= 1 - 4 * dt; b.vz *= 1 - 4 * dt;
+        if (depth >= most) v = Math.min(v, 0);
+        return v > 0 ? v - (170 * depth + 5 * v) * dt : Math.max(-1.3, v - 40 * depth * dt);
+      };
+      if (wide > 0) { b.vx = side * give(wide, side * b.vx, 0.5); b.x = side * (w + Math.min(wide, 0.5)); }
+      if (deep > 0) { b.vz = -give(deep, -b.vz, 0.95); b.z = back + r - Math.min(deep, 0.95); }
       if (b.z > G.z - r) { b.z = G.z - r; b.vz = 0; }
       if (b.y > G.height - r) { b.y = G.height - r; b.vy = Math.min(0, b.vy); }
       return;
@@ -343,13 +353,21 @@ export class Sim {
     if (b.y > G.height || b.z > G.z || b.z < back - r || Math.abs(b.x) > G.halfW + r) return;
     if (Math.abs(b.x) < G.halfW && b.z > G.z - r && pz > G.z - r) return; // on the line, not over it
     if (Math.abs(b.x) < G.halfW && pz >= G.z - r) {
-      if (this.phase === 'play') { this.setPhase('goal'); this.emit('goal'); }
+      if (this.phase === 'play') { this.setPhase('goal'); this.emit('goal'); this.strike(); }
       return;
     }
     const outX = G.halfW + r - Math.abs(b.x), outZ = b.z - (back - r); // outside of the net
     if (outX < outZ) { b.x = Math.sign(b.x) * (G.halfW + r); b.vx *= -0.3; }
     else { b.z = back - r; b.vz *= -0.3; }
   }
+
+  // Over the line: it flies on along the line it was rolling, hard enough to bury itself in the net.
+  strike() {
+    const b = this.ball, speed = clamp(Math.hypot(b.vx, b.vz) * 1.7, 15, 20), a = clamp(Math.atan2(b.vx, Math.max(0.01, -b.vz)), -1.1, 1.1);
+    b.vx = Math.sin(a) * speed; b.vz = -Math.cos(a) * speed; b.vy = Math.max(b.vy, 4.6); b.grounded = false;
+  }
+
+  get starCount() { return this.stars.filter((s) => s.got).length; }
 
   // Is this player on your own side of the ball, so that a kick would help you?
   behind(d) { return d.role !== 'keeper' && d.z > this.ball.z + 0.2; }

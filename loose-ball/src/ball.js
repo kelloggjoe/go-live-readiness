@@ -59,7 +59,7 @@ const eggShape = () => new THREE.LatheGeometry(Array.from({ length: 41 }, (_, i)
 let kept = {}; const once = (k, f) => (kept[k] ??= f());
 export function ballLook(game) {
   if (game === 'football') return once('fb', () => ({ material: surface('football', { map: leather(), normalMap: pebbles(), roughness: 0.52 }), geometry: eggShape() }));
-  return once('sc', () => { const p = panels(); return { material: surface('ball', { map: p.map, normalMap: p.normal, roughness: 0.36 }), geometry: new THREE.SphereGeometry(BALL.r, 64, 40), dimples: relief(256, 128, (u, v) => hash(Math.floor(u * 90), Math.floor(v * 45)), 0.8) }; });
+  return once('sc', () => { const p = panels(); return { material: surface('ball', { map: p.map, normalMap: p.normal, roughness: 0.36 }), geometry: new THREE.SphereGeometry(BALL.r, 64, 40) }; });
 }
 
 // Pass game = 'football' for the egg.

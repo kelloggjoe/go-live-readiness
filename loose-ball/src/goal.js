@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { PITCH, GOAL } from './sim.js';
+import { PITCH, GOAL, BALL } from './sim.js';
 import { surface } from './materials.js';
 import { Builder, block, between } from './build.js';
 
-const CELL = 0.12, CORD = 0.0021;
+const CELL = 0.12, CORD = 0.0027;
 
 // A knotted net. Every cord is real: at each crossing it passes over one neighbour
 // and under the next, and the next cord along does the opposite.
@@ -31,10 +31,16 @@ function netting() {
 
 export function createGoals(soccer, football) {
   const paint = surface('goalFrame', { color: '#f6f7f9', roughness: 0.28 }), steel = new THREE.MeshStandardMaterial({ color: '#c9ced6', roughness: 0.4, metalness: 0.5 }), yellow = surface('goalFrame', { color: '#f5c518', roughness: 0.35 }), pad = new THREE.MeshStandardMaterial({ color: '#16307c', roughness: 0.6 }), white = new THREE.MeshStandardMaterial({ color: '#f2f2f2', roughness: 0.7 });
-  const { halfW: hw, height: H, depth: D } = GOAL, hit = { value: new THREE.Vector4(0, 0, 0, 0) }, still = { value: new THREE.Vector4(0, 0, 0, 0) }, geo = netting();
-  const cordMat = (h) => { const m = new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.8 }); m.onBeforeCompile = (s) => { s.uniforms.uHit = h; s.vertexShader = 'attribute float rad; uniform vec4 uHit;\n' + s.vertexShader.replace('#include <begin_vertex>', `
+  const { halfW: hw, height: H, depth: D } = GOAL, hit = { value: new THREE.Vector3() }, side = { value: 1 }, pull = { value: new THREE.Vector2() }, still = { value: new THREE.Vector2() }, geo = netting();
+  const cordMat = (h) => { const m = new THREE.MeshStandardMaterial({ color: '#f4f6f8', roughness: 0.8 }); m.onBeforeCompile = (s) => { s.uniforms.uHit = hit; s.uniforms.uSide = side; s.uniforms.uPull = h; s.vertexShader = 'attribute float rad; uniform vec3 uHit; uniform vec2 uPull; uniform float uSide;\n' + s.vertexShader.replace('#include <begin_vertex>', `
       // Never thinner than about a pixel, so the net does not sparkle or vanish far away.
-      vec3 transformed = position; float far = length((modelViewMatrix * vec4(position, 1.)).xyz); transformed += normal * max(rad, far * .00058); float pull = uHit.w * exp(-dot(position - uHit.xyz, position - uHit.xyz) * 1.1); transformed.z -= pull; transformed.y += pull * .12;`); }; return m; };
+      vec3 transformed = position; float far = length((modelViewMatrix * vec4(position, 1.)).xyz); transformed += normal * max(rad, far * .0007); 
+      // Drawn out to a point round the ball, and held where it is tied to the frame. uPull is how far
+      // the side netting (x) and the back netting (y) have been carried.
+      float near = exp(-1.05 * max(length(position - uHit) - .16, 0.)), high = smoothstep(0., .5, ${H.toFixed(2)} - position.y) * mix(.55, 1., smoothstep(0., .3, position.y));
+      float back = smoothstep(${(D - 1.1).toFixed(2)}, ${(D - 0.1).toFixed(2)}, -position.z) * mix(.3, 1., smoothstep(0., .4, ${hw.toFixed(2)} - abs(position.x)));
+      float wing = smoothstep(${(hw - 0.9).toFixed(2)}, ${(hw - 0.05).toFixed(2)}, abs(position.x)) * smoothstep(0., .3, -position.z) * mix(.3, 1., smoothstep(0., .4, position.z + ${D.toFixed(1)})) * step(0., position.x * uSide);
+      transformed.z -= uPull.y * near * high * back; transformed.x += uSide * uPull.x * near * high * wing;`); }; return m; };
   for (const s of [1, -1]) {
     const g = new THREE.Group(); g.position.z = s * GOAL.z; if (s < 0) g.rotation.y = Math.PI; soccer.add(g); const b = new Builder({ paint, steel, white });
     // Posts are oval in section, as real ones are, and meet the bar in a sleeve.
@@ -43,7 +49,7 @@ export function createGoals(soccer, football) {
     for (const e of [-1, 1]) { b.bar('steel', [e * (hw + 0.06), H + 0.03, 0], [e * (hw + 0.03), H, -D], 0.02, 8); b.bar('steel', [e * (hw + 0.03), H + 0.03, -D], [e * (hw + 0.03), 0, -D], 0.022, 8); b.bar('steel', [e * (hw + 0.06), 0.02, 0], [e * (hw + 0.03), 0.02, -D], 0.02, 8); b.add('steel', new THREE.SphereGeometry(0.026, 10, 8), e * (hw + 0.03), H + 0.02, -D); }
     b.bar('steel', [-hw, H, -D], [hw, H, -D], 0.02, 8).bar('steel', [-hw, 0.02, -D], [hw, 0.02, -D], 0.02, 8);
     for (let x = -hw + 0.12; x < hw; x += 0.36) b.box('white', 0.02, 0.05, 0.035, x, H + 0.005, -0.045, 0.004); for (const e of [-1, 1]) for (let y = 0.2; y < H; y += 0.36) b.box('white', 0.035, 0.02, 0.05, e * (hw + 0.035), y, -0.045, 0.004); // net clips
-    b.build(g, { cast: true }); const net = new THREE.Mesh(geo, cordMat(s > 0 ? hit : still)); net.castShadow = s > 0; net.receiveShadow = true; net.frustumCulled = false; g.add(net);
+    b.build(g, { cast: true }); const net = new THREE.Mesh(geo, cordMat(s > 0 ? pull : still)); net.castShadow = s > 0; net.receiveShadow = true; net.frustumCulled = false; g.add(net);
   }
   { // Football posts: a padded gooseneck set behind the line.
     const b = new Builder({ yellow, pad, white }); for (const s of [-1, 1]) b.at(0, 0, s * (PITCH.halfL + 1.7), s < 0 ? 0 : Math.PI, () => {
@@ -51,7 +57,17 @@ export function createGoals(soccer, football) {
       b.bar('yellow', [-2.82, 3.05, 1.4], [2.82, 3.05, 1.4], 0.07, 14); for (const e of [-1, 1]) { b.bar('yellow', [e * 2.82, 3.0, 1.4], [e * 2.82, 9.6, 1.4], 0.05, 12); b.add('yellow', new THREE.SphereGeometry(0.075, 14, 10), e * 2.82, 3.05, 1.4); b.box('white', 0.02, 0.9, 0.05, e * 2.82 + 0.03, 9.9, 1.4, 0.004, 0, 0, 0.25); }
     }); b.build(football, { cast: true });
   }
-  let pull = 0, speed = 0;
-  return { update(b, dt) { // the back of the net gives when the ball hits it, then settles
-    const inside = Math.abs(b.x) < hw && b.z < GOAL.z - D + 0.5 && b.y < H, want = inside ? 0.3 : 0; if (inside) hit.value.set(b.x, b.y, -D, 0); speed += ((want - pull) * 130 - speed * 9) * dt; pull += speed * dt; hit.value.w = pull; } };
+  const speed = { x: 0, y: 0 }, held = { x: false, y: false };
+  // Each sheet is carried by the ball while it is in it, then swings free and settles.
+  const swing = (k, d, dt) => {
+    const p = pull.value;
+    if (d > 0.01) { speed[k] = (d - p[k]) / Math.max(dt, 1e-3); p[k] = d; held[k] = true; return; }
+    if (held[k]) { speed[k] = THREE.MathUtils.clamp(speed[k], -6, 0); held[k] = false; }
+    speed[k] += (-p[k] * 190 - speed[k] * 3.6) * dt; p[k] += speed[k] * dt;
+  };
+  return { update(b, dt) {
+    const wide = b.netted ? Math.abs(b.x) - (hw - BALL.r) : 0, deep = b.netted ? GOAL.z - D + BALL.r - b.z : 0;
+    if (wide > 0.01 || deep > 0.01) { hit.value.set(THREE.MathUtils.clamp(b.x, -hw, hw), b.y, Math.max(-D, b.z - GOAL.z)); if (wide > 0.01) side.value = Math.sign(b.x); }
+    swing('x', wide, dt); swing('y', deep, dt);
+  } };
 }

@@ -2,7 +2,7 @@
 
 You are the soccer ball. Get into the goal before a defender boots you back up the pitch. You have three lives, and a kick or a fall costs one.
 
-There are two games. In **soccer** you roll into the goal. In **football** you are an oval ball with rigid-body physics (`src/egg.js`), and you score anywhere on the goal line.
+The title offers **Season**, **Arcade** and **Options**. A second game, **football**, is still in the code but off the menu for now: you are an oval ball with rigid-body physics (`src/egg.js`) and score anywhere on the goal line. In the browser console, `looseBall.setGame('football'); looseBall.play(0)` starts it.
 
 A 3D browser game built on three.js, with no build step.
 
@@ -28,11 +28,11 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - Hop over slide tackles.
 - You outrun most defenders, but not **sprinters** (green boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A green arrow shows one coming from behind.
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
-- Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off.
+- Rolling between a defender's legs is a nutmeg, which wins back a third of your burst. It only works along the ground and straight between the feet: otherwise you bounce off. A small comic-book burst marks the player you went through.
 
 ## The season
 
-Each game is one season of 30 matches, and you can start at any of them. New trouble arrives as it goes on:
+The season is 30 matches, and you can start at any of them. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
@@ -40,6 +40,10 @@ Each game is one season of 30 matches, and you can start at any of them. New tro
 - **Trampolines:** throw you over heads and over gaps too wide to hop.
 - **Mowers:** flatten you, and flatten defenders for a couple of seconds.
 - **Lights out:** defenders patrol with torches and only chase what the beam finds. Bursting is loud.
+
+## Arcade
+
+Round 1 is one on one. Every goal sends on another defender, up to 30, and after that they only get faster. Three lives last the whole run, and the furthest round is kept.
 
 ## Football physics
 
@@ -56,11 +60,15 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `src/gadgets.js`: draws trampolines, mowers and torch beams.
 - `src/sim.js`: all rules and physics, with no rendering.
 
-`npm test` has two bots play every level in both games: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
+`npm test` checks the rules, the net and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
 
 ## Lettering
 
 `fonts/` holds Ruckus, a typeface made for Joe Ferber's games: the fat cut for titles, scores, shirts and boards, a small cut for buttons, and a text cut for reading. `tools/ruckus-text.py` draws the text cut.
+
+## The title poster
+
+`images/poster.webp` is one of the players in flat inks and halftone dots. `tools/poster.py` makes it from a cut-out render. `src/motion.js` has the ball wipes between screens, in the style of Rooftop Ruckus.
 
 ## Remake the models and textures
 

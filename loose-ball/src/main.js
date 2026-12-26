@@ -1,35 +1,39 @@
 import * as THREE from 'three';
 import { Sim, GOAL, PITCH, BALL, MAX_KICKS, SPELLS, REF_RANGE, TD_LINE } from './sim.js';
-import { LEVELS as SOCCER, FOOTBALL } from './levels.js';
+import { LEVELS as SOCCER, FOOTBALL, arcadeRound } from './levels.js';
 import { DETAIL } from './assets.js';
 import { createStadium } from './stadium.js';
 import { createFootballer } from './footballer.js';
 import { loadKit } from './people.js';
 import { createLens } from './look.js';
 import { texturesReady, canvasTexture } from './materials.js';
-import { createGadgets } from './gadgets.js';
+import { change } from './motion.js';
+import { STAR, createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
 import { createBall } from './ball.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
 import { startAudio, setMuted, sound } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let calm = still;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('loose-ball:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('loose-ball:' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
 
 try { await Promise.race([Promise.all(['Ruckus', 'Ruckus Small', 'Ruckus Text'].map((f) => document.fonts.load(`40px "${f}"`))), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
 
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !DETAIL.effects, powerPreference: 'high-performance' }); }
-catch { $('play').textContent = 'This game needs WebGL'; throw new Error('WebGL is not available'); }
+catch { $('status').textContent = 'This game needs WebGL, which this browser has turned off.'; throw new Error('WebGL is not available'); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
-await Promise.all([loadKit('soccer'), loadKit('football')]).catch((e) => { $('play').textContent = 'Could not load. Try again'; $('play').disabled = false; $('play').onclick = () => location.reload(); throw e; });
+await Promise.all([loadKit('soccer'), loadKit('football')]).catch((e) => { $('status').textContent = 'Could not load. Refresh the page to try again.'; throw e; });
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 500);
 const stadium = createStadium(scene, renderer), gadgets = createGadgets(scene), lens = createLens(renderer);
 await texturesReady();
-let game = store.get('game', 'soccer') === 'football' ? 'football' : 'soccer', LEVELS, best, ball;
+let game = 'soccer', LEVELS, best, stars, ball;
+// Arcade: one more defender after every goal. far is the furthest round reached.
+let goalSide = 1; // which way the camera swings to watch the net
+let arcade = false, round = 1, far = 0, newFar = false, plan;
 
 // Red ring: the reach of a kick that is about to land.
 const ringGeo = new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), discGeo = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
@@ -51,9 +55,8 @@ function turf(x, z, n, power = 1) {
 let mode = 'menu'; // menu | game | paused | over
 let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
 function setGame(g) {
-  game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadBest(); store.set('game', g);
+  game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadBest(); stars = store.get(`stars-${g}`, {}); far = store.get(`arcade-${g}`, 0);
   if (ball) scene.remove(ball.mesh); ball = createBall(g); scene.add(ball.mesh); stadium.setGame(g); document.body.dataset.game = g;
-  for (const k of ['soccer', 'football']) $(k).setAttribute('aria-pressed', k === g);
   $('tagline').firstChild.textContent = g === 'football' ? 'You are the ball, and it is not round. Get over the goal line without getting booted.' : 'You are the ball. Get yourself into the goal before somebody boots you back up the pitch.';
 }
 const bestKey = () => (game === 'football' ? 'best-football-v2' : 'best-v3');
@@ -67,33 +70,51 @@ function loadBest() {
 }
 const eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
 
+// Three star icons, the first n of them filled in.
+const starPath = STAR.map(([x, y], i) => `${i ? 'L' : 'M'}${(12 + x * 9.5).toFixed(1)} ${(12.6 - y * 9.5).toFixed(1)}`).join('') + 'Z';
+const starRow = (n) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map((k) => `<svg viewBox="0 0 24 24" class="${k < n ? 'on' : ''}"><path d="${starPath}"/></svg>`).join('')}</span>`;
+
 function load(i) {
-  level = i; sim = new Sim(LEVELS[i], Math.random, game);
+  level = i; plan = arcade ? arcadeRound(round, game) : LEVELS[i]; sim = new Sim(plan, Math.random, game);
   for (const p of players) { scene.remove(p.view.group, p.ring); p.view.dispose(); }
   players = sim.defenders.map((d, n) => {
     const view = createFootballer(d, n, game), ring = new THREE.Group();
     ring.add(...(d.role === 'ref' ? [new THREE.Mesh(zoneGeo, zoneMats[d.spell][0]), new THREE.Mesh(discGeo, zoneMats[d.spell][1])] : [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)])); ring.position.y = 0.03; ring.visible = false;
     scene.add(view.group, ring); return { view, ring };
   });
-  stadium.setSky(LEVELS[i].sky); stadium.holes.set(sim.holes); gadgets.set(sim); roll = 0;
+  stadium.setSky(plan.sky); stadium.holes.set(sim.holes); gadgets.set(sim); roll = 0;
   $('slope').hidden = !sim.tilting; excitement = 0;
   snap();
-  $('levelName').textContent = LEVELS[i].name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS);
+  $('levelName').textContent = plan.name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS); $('stars').hidden = arcade; $('stars').innerHTML = starRow(0);
 }
 
 function play(i) {
-  load(i); mode = 'game'; releaseAll(); startAudio(); sound('start');
+  load(i); mode = 'game'; for (const p of pows.splice(0)) p.el.remove(); $('banner').classList.remove('on'); releaseAll(); startAudio(); sound('start');
   document.body.dataset.mode = 'game'; $('view').focus(); resize();
-  banner(LEVELS[i].name, LEVELS[i].tip, 3.2);
 }
+// Arcade rounds follow straight on from each other, and your lives have to last the whole run.
+function playRound(n, lives = MAX_KICKS) {
+  if (n === 1) newFar = false; round = n; if (n > far) { far = n; newFar = true; store.set(`arcade-${game}`, far); }
+  play(level); sim.kicksLeft = lives;
+}
+const start = () => (arcade ? playRound(1) : play(level));
 function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = title; $('bannerSub').firstChild.textContent = sub; $('banner').classList.add('on'); bannerTimer = secs; }
 
-function menu() {
-  load(level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); document.body.dataset.mode = 'menu';
-  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" class="${best[i] ? 'won' : ''}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}"><i>${i + 1}</i><b>${l.name}</b>${best[i] ? `<u>${best[i].toFixed(1)}</u>` : ''}</button>`).join('');
-  const l = LEVELS[level], facts = [`${l.defenders.length} players`, ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])]; $('fixture').innerHTML = `<b>${level + 1}. ${l.name}</b> <span>${facts.join(', ')}. ${l.tip}</span>`;
+// The three screens you see when not playing. Season is the fixture list.
+function show(screen) {
+  arcade = false; round = 1; load(level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); document.body.dataset.mode = 'menu'; document.body.dataset.screen = screen;
+  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}, ${stars[i] ?? 0} of 3 stars"><i>${i + 1}</i><b>${l.name}</b>${starRow(stars[i] ?? 0)}</button>`).join('');
+  const l = LEVELS[level], facts = [`${l.defenders.length} players`, ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])], won = Object.keys(best).length;
+  $('fixture').innerHTML = `<b>${level + 1}. ${l.name}</b> <span>${facts.join(', ')}. ${l.tip}</span>`;
+  $('seasonLine').textContent = won ? `${won} of ${LEVELS.length} matches won` : `${LEVELS.length} matches, three stars in each`;
+  $('arcadeLine').textContent = far > 1 ? `Your furthest: round ${far}` : 'One more defender every goal';
   resize();
 }
+const menu = () => show('season'), focusOn = { title: 'toSeason', season: 'play', options: 'optBack' };
+let from = 'toSeason'; // the title button to go back to
+function go(screen, back) { sound('whoosh'); change(back ? 'back' : 'on', () => { show(screen); $(screen === 'title' ? from : focusOn[screen]).focus({ preventScroll: true }); }, still); }
+const home = () => go(arcade ? 'title' : 'season', true);
+const kickOff = (fn) => { startAudio(); change('kick', fn, still); };
 // Title picture: the first few defenders bearing down on the ball.
 function pose() {
   const refs = sim.defenders.filter((d) => d.role === 'ref'), cast = [...refs.slice(0, 1), ...sim.defenders.filter((d) => d.role === 'chase' || d.role === 'hold')];
@@ -103,37 +124,39 @@ function pose() {
     d.heading = Math.atan2(sim.ball.x - d.x, sim.ball.z - d.z); d.vx = Math.sin(d.heading) * 3.4; d.vz = Math.cos(d.heading) * 3.4;
   });
 }
-function card(title, text, primary, action) {
+function card(title, text, primary, action, got = -1) {
   mode = 'over'; document.body.dataset.mode = 'over'; releaseAll();
-  $('cardTitle').textContent = title; $('cardText').textContent = text; $('primary').textContent = primary; $('primary').onclick = action;
+  $('cardStars').hidden = got < 0; $('cardStars').innerHTML = got < 0 ? '' : starRow(got); $('cardTitle').textContent = title; $('cardText').textContent = text; $('primary').textContent = primary; $('primary').onclick = action;
   $('retry').hidden = action === retry; $('primary').focus({ preventScroll: true }); resize();
 }
-const retry = () => play(level);
+const retry = () => (mode === 'menu' ? null : start());
 function finish() {
+  if (arcade) { if (sim.phase === 'goal') playRound(round + 1, sim.kicksLeft); else card(`Round ${round}`, newFar ? 'The furthest you have ever got.' : `Your furthest is round ${far}.`, 'Go again', retry); return; }
   if (sim.phase === 'goal') {
     const t = sim.time, record = !best[level] || t < best[level]; if (record) { best[level] = t; store.set(bestKey(), best); }
+    const got = sim.starCount; if (got > (stars[level] ?? 0)) { stars[level] = got; store.set(`stars-${game}`, stars); }
     const last = level === LEVELS.length - 1;
-    card(last ? 'You did it' : game === 'football' ? 'Touchdown!' : 'Goal!', `${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${best[level].toFixed(1)}`}. Lives lost: ${MAX_KICKS - sim.kicksLeft}. Nutmegs: ${sim.nutmegs}.`, last ? 'Back to menu' : `Next: ${LEVELS[level + 1].name}`, last ? menu : () => play(level + 1));
+    card(last ? 'You did it' : game === 'football' ? 'Touchdown!' : 'Goal!', `${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${best[level].toFixed(1)}`}. Lives lost: ${MAX_KICKS - sim.kicksLeft}. Nutmegs: ${sim.nutmegs}.${last ? '' : ` Up next: ${LEVELS[level + 1].tip}`}`, last ? 'Back to menu' : `Next: ${LEVELS[level + 1].name}`, last ? home : () => play(level + 1), got);
   } else card('Out of lives', LEVELS[level].tip, 'Try again', retry);
 }
 function pause(on) {
-  if (on && mode === 'game') { mode = 'paused'; document.body.dataset.mode = 'paused'; releaseAll(); $('resume').focus({ preventScroll: true }); }
+  if (on && mode === 'game') { mode = 'paused'; $('pauseRetry').textContent = arcade ? 'Start over' : 'Restart level'; document.body.dataset.mode = 'paused'; releaseAll(); $('resume').focus({ preventScroll: true }); }
   else if (!on && mode === 'paused') { mode = 'game'; document.body.dataset.mode = 'game'; $('view').focus(); }
 }
 
-let muted = store.get('muted', false);
-function mute(m) { muted = m; setMuted(m); store.set('muted', m); $('mute').textContent = m ? 'Sound off' : 'Sound on'; }
-mute(muted);
-
 $('levels').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { level = +b.dataset.i; menu(); $('level' + level).focus(); } });
-for (const g of ['soccer', 'football']) $(g).onclick = () => { setGame(g); menu(); $(g).focus(); };
-$('play').onclick = () => play(level); $('retry').onclick = retry; $('resume').onclick = () => pause(false); $('pauseRetry').onclick = retry;
-$('pause').onclick = () => pause(true); $('mute').onclick = () => mute(!muted);
-for (const b of document.querySelectorAll('[data-menu]')) b.onclick = menu;
+$('play').onclick = () => kickOff(start);
+$('toSeason').onclick = () => { startAudio(); from = 'toSeason'; go('season'); }; $('toOptions').onclick = () => { startAudio(); from = 'toOptions'; go('options'); };
+$('toArcade').onclick = () => { from = 'toArcade'; kickOff(() => { arcade = true; playRound(1); }); };
+$('back').onclick = $('optBack').onclick = () => go('title', true);
+$('retry').onclick = retry; $('resume').onclick = () => pause(false); $('pauseRetry').onclick = retry;
+$('pause').onclick = () => pause(true);
+for (const b of document.querySelectorAll('[data-menu]')) b.onclick = home;
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
+  if (e.code === 'Escape' && mode === 'menu' && document.body.dataset.screen !== 'title') { go('title', true); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') pause(mode === 'game');
-  if (e.code === 'KeyM') mute(!muted);
+  if (e.code === 'KeyM') mute();
   if (e.code === 'KeyR' && mode !== 'menu') retry();
 });
 addEventListener('blur', () => pause(true)); document.addEventListener('visibilitychange', () => document.hidden && pause(true));
@@ -150,20 +173,47 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
+// Options, kept between visits.
+const options = { sound: store.get('muted', false) ? 'off' : 'on', shake: store.get('shake', 'on'), picture: store.get('picture', 'best') }, bestRatio = ratio, bestLens = lens.on;
+function setOption(key, v) {
+  options[key] = v; if (key === 'sound') store.set('muted', v === 'off'); else store.set(key, v);
+  if (key === 'sound') { setMuted(v === 'off'); }
+  if (key === 'shake') calm = still || v === 'off';
+  if (key === 'picture') { ratio = v === 'fast' ? Math.min(1, bestRatio) : bestRatio; lens.on = v === 'fast' ? false : bestLens; resize(); }
+  for (const b of document.querySelectorAll(`[data-opt=${key}] button`)) b.setAttribute('aria-pressed', b.dataset.v === v);
+}
+for (const [k, v] of Object.entries(options)) setOption(k, v);
+$('options').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { startAudio(); setOption(b.parentElement.dataset.opt, b.dataset.v); } });
+const mute = () => setOption('sound', options.sound === 'on' ? 'off' : 'on');
+
+// A comic-book burst beside the legs you just rolled through. It is pinned to that spot on the
+// pitch, and stays put on screen for its last moment once the camera has gone past.
+const pows = [], POW_SECS = 0.95, spike = Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * Math.PI * 2, r = i % 2 ? 0.7 : 0.9 + 0.1 * Math.sin(i * 2.7); return `${(100 + Math.cos(a) * r * 98).toFixed(1)},${(60 + Math.sin(a) * r * 57).toFixed(1)}`; }).join(' ');
+function pow(d) {
+  const el = document.createElement('div'); el.className = 'pow'; el.innerHTML = `<svg viewBox="0 0 200 120"><polygon points="${spike}"/><text x="100" y="72">Nutmeg!</text></svg>`;
+  $('pows').append(el); pows.push({ el, at: new THREE.Vector3(d.x - Math.cos(yaw) * 0.72, 0.62, d.z + Math.sin(yaw) * 0.72), t: 0 });
+}
+function drawPows(dt) {
+  for (let i = pows.length; i--;) {
+    const p = pows[i]; p.t += dt; if (p.t > POW_SECS) { p.el.remove(); pows.splice(i, 1); continue; }
+    const far = local.copy(p.at).applyMatrix4(camera.matrixWorldInverse).z; if (far < -1.5) { local.applyMatrix4(camera.projectionMatrix); p.x = (local.x + 1) * 50; p.y = (1 - local.y) * 50; p.size = THREE.MathUtils.clamp(3.2 / -far, 0.8, 1.1); }
+    if (p.x === undefined) continue; const pop = calm ? 1 : p.t < 0.09 ? 0.3 + p.t * 10.5 : 1 + 0.25 * Math.exp(-(p.t - 0.09) * 14); // jumps out, then settles
+    p.el.style.cssText = `left:${THREE.MathUtils.clamp(p.x, 18, 82)}%;top:${THREE.MathUtils.clamp(p.y, 20, 78)}%;transform:translate(-50%,-50%) rotate(-7deg) scale(${p.size * pop});opacity:${Math.min(1, (POW_SECS - p.t) / 0.15)}`;
+  }
+}
+
+const livesLeft = (n) => (n > 0 ? `${n} ${n === 1 ? 'life' : 'lives'} left` : '');
+// The big lettering is kept for losing a life. Everything else speaks through the picture and the sound.
 const HANDLERS = {
-  kicked(e) { shake = 1; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', sim.kicksLeft ? `${sim.kicksLeft} ${sim.kicksLeft === 1 ? 'life' : 'lives'} left` : ''); },
-  nutmeg() { banner('Nutmeg!', 'Burst refilled', 1); },
-  goal() { excitement = 1; banner(game === 'football' ? 'Touchdown!' : 'Goal!', '', 1.8); },
+  kicked(e) { shake = 1; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', livesLeft(sim.kicksLeft)); },
+  nutmeg(e) { pow(e.who); },
+  goal() { excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, net() { shake = Math.max(shake, 0.45); },
+  star(e) { $('stars').innerHTML = starRow(sim.starCount); turf(e.x, e.z, 5, 0.6); },
   squash(e) { turf(e.x, e.z, 14); },
-  sprint() { if (bannerTimer <= 0) banner('Sprinter!', '', 0.7); },
-  spotted() { if (bannerTimer <= 0) banner('Spotted!', '', 0.7); },
-  post() { shake = 0.3; banner('Off the post!', '', 0.9); },
+  post() { shake = 0.3; },
   hop() { hopUsed(); },
-  fall() { banner('Down you go!', '', 1.2); },
-  respawn() { banner('Back on the pitch', `${sim.kicksLeft} ${sim.kicksLeft === 1 ? 'life' : 'lives'} left`, 1.2); },
-  dropped() { banner('Man down!', 'One fewer to dodge', 1); },
+  fall() { if (sim.phase === 'play') banner('Down you go!', livesLeft(sim.kicksLeft - 1)); }, // after a kick, that life has been called already
   collapse(e) { shake = Math.max(shake, 0.55); turf(e.x, e.z, 20, 1.6); },
-  spell(e) { banner(SPELLS[e.kind].name, SPELLS[e.kind].hint, 1.4); },
 
 };
 
@@ -173,8 +223,9 @@ function snap() { yaw = wantYaw(); aimCamera(); eye.copy(want); look.copy(wantLo
 const wantYaw = () => (game === 'football' ? THREE.MathUtils.clamp(sim.ball.x * 0.008, -0.3, 0.3) : THREE.MathUtils.clamp(Math.atan2(sim.ball.x, sim.ball.z - GOAL.z + 8), -1.25, 1.25));
 const EDGE_X = PITCH.halfW + PITCH.apron - 0.3, EDGE_Z = PITCH.halfL + PITCH.apron - 0.3;
 function aimCamera() {
-  const b = sim.ball, y = Math.max(-0.4, b.y), menuView = mode === 'menu', dist = menuView ? 2.1 : 3.3, a = yaw + (menuView ? Math.sin(clock * 0.25) * 0.12 : 0);
+  const b = sim.ball, y = Math.max(-0.4, b.y), menuView = mode === 'menu', scored = sim.phase === 'goal' && game === 'soccer', dist = menuView ? 2.1 : scored ? 4.6 : 3.3, a = yaw + (scored ? goalSide * 0.62 : menuView ? Math.sin(clock * 0.25) * 0.12 : 0);
   want.set(b.x + Math.sin(a) * dist, (menuView ? 0.5 : 1.25) + y * 0.55, b.z + Math.cos(a) * dist);
+  if (scored) want.x = THREE.MathUtils.clamp(want.x, -2.7, 2.7); // between the posts
   want.x = THREE.MathUtils.clamp(want.x, -EDGE_X, EDGE_X); want.z = Math.min(want.z, EDGE_Z); // stay out of the stands
   wantLook.set(b.x - Math.sin(a) * 4, (menuView ? 0.7 : 0.55) + y * 0.5, b.z - Math.cos(a) * 4);
 }
@@ -229,9 +280,10 @@ function hud() {
 function advance(dt) {
   const i = readInput(dt), c = Math.cos(yaw), s = Math.sin(yaw);
   const input = { x: i.x * c - i.y * s, z: -i.x * s - i.y * c, boost: i.boost, hop: i.hop && mode === 'game' };
+  if (sim.phase === 'goal' && game === 'soccer' && !calm && sim.phaseTime < 0.45) dt *= 0.45; // a beat of slow motion as it hits the net
   for (spare += dt; spare >= STEP; spare -= STEP) sim.step(STEP, input);
   for (const e of sim.events) { sound(e.type); HANDLERS[e.type]?.(e); } sim.events.length = 0;
-  if (mode === 'game' && ((sim.phase === 'goal' && sim.phaseTime > 1.8) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
+  if (mode === 'game' && ((sim.phase === 'goal' && sim.phaseTime > 1.9) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
 
 const STEP = 1 / 120; let last = performance.now(), spare = 0, slow = 0, frames = 0;
@@ -270,15 +322,15 @@ function draw(dt) {
   bits.instanceMatrix.needsUpdate = true;
   stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
-  hud(); warn();
+  hud(); warn(); drawPows(dt);
 }
 
 // Keep the chosen level when a new version of the page is published.
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ level, game }));
-const begin = (d) => { setGame(d?.game ?? game); level = LEVELS[d?.level] ? d.level : Math.min(LEVELS.length - 1, Object.keys(best).length); menu(); $('play').disabled = false; $('play').textContent = 'Kick off'; requestAnimationFrame(frame); };
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ level, screen: document.body.dataset.screen }));
+const begin = (d) => { setGame('soccer'); level = LEVELS[d?.level] ? d.level : Math.min(LEVELS.length - 1, Object.keys(best).length); show(focusOn[d?.screen] ? d.screen : 'title'); $('play').disabled = false; $('play').textContent = 'Kick off'; $('status').hidden = true; for (const b of document.querySelectorAll('#title .big')) b.disabled = false; requestAnimationFrame(frame); };
 if (hot?.ready) hot.ready(begin); else begin();
 
 // Handy in the browser console: looseBall.sim, looseBall.play(2).
 // skipTo(test) runs the game without drawing until test(sim) is true.
 const skipTo = (test, limit = 20) => { for (let t = 0; t < limit; t += 1 / 60) { if (test(sim) || mode !== 'game') return true; clock += 1 / 60; advance(1 / 60); draw(1 / 60); } return false; };
-window.looseBall = { lens, stage: scene, get sim() { return sim; }, get mode() { return mode; }, play, skipTo, setGame, camera, renderer, players: () => players };
+window.looseBall = { lens, stage: scene, get sim() { return sim; }, get mode() { return mode; }, play: (i) => { arcade = false; play(i); }, playRound: (n) => { arcade = true; playRound(n); }, show, menu, skipTo, setGame, camera, renderer, players: () => players };

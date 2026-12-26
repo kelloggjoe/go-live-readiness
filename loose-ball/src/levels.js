@@ -20,7 +20,7 @@
 // mowers:  as [x0, z0, x1, z1, speed]. They drive back and forth between the ends.
 // dark:    true = defenders patrol with torches and only chase what they see.
 // tilt:   { power, period }. The pitch tips a new way every period seconds.
-import { SPRINT } from './sim.js';
+import { SPRINT, PAD, inOutline } from './sim.js';
 
 // sunHeight is in degrees, sunTurn in radians (0 is behind you, towards your own goal). clouds and wet run 0 to 1.
 const day = { top: '#2a6fc4', horizon: '#bcd6ea', sun: '#fff0d8', sunPower: 4.2, ambient: 1.25, lamps: false, sunHeight: 47, sunTurn: 0.95, clouds: 0.45, wet: 0.15 };
@@ -229,7 +229,7 @@ function pickSprinters(team, count, speed = SPRINT.speed) {
   return team;
 }
 
-export const LEVELS = PLANS.map(({ rows, speed, windup, keeper, sprint = 0, refs = [], ...level }) => ({
+const SOCCER = PLANS.map(({ rows, speed, windup, keeper, sprint = 0, refs = [], ...level }) => ({
   ...level,
   defenders: [
     ...pickSprinters(rows.flatMap(([role, z, xs, slide = []]) => xs.map((x, i) => ({ role, x, z, speed: speed - (i % 3) * 0.1, windup, slide: slide.includes(i) }))), sprint),
@@ -253,7 +253,7 @@ const FOOTBALL_TEXT = {
   9: ['Field storm', 'The whole roster is on. Good luck.'],
   16: ['Bent officials', 'Purple reverses your steering. Leave the circle to break the spell.'],
 };
-export const FOOTBALL = LEVELS.map((level, i) => {
+const GRIDIRON = SOCCER.map((level, i) => {
   const [name, tip] = FOOTBALL_TEXT[i] ?? [level.name, level.tip], field = level.defenders.filter((d) => d.role !== 'keeper' && d.z > -39), { speed, windup } = level.defenders[0];
   const thin = level.dark || level.mowers || i % 10 < 5, n = thin ? 5 : 7, line = Array.from({ length: n }, (_, k) => ({ role: 'hold', x: ((k + 0.5) / n - 0.5) * 60, z: -40.5, speed, windup, slide: k % 3 === 1 }));
   // The ball is a handful, so everyone is a touch slower and easier to read.
@@ -262,3 +262,33 @@ export const FOOTBALL = LEVELS.map((level, i) => {
   const eased = [...field, ...extra, ...line].map(({ sprint, ...d }) => (d.role === 'ref' ? d : { ...d, speed: d.speed * ease.speed, windup: d.windup + ease.windup })), defenders = pickSprinters(eased, ease.sprint, SPRINT.speed * 0.95);
   return { ...level, name, tip, defenders, press: Math.max(1, level.press - 1) };
 });
+
+// Three stars a level: one near the way you would go anyway, one out wide on the other side, and one
+// wide again near the end. Each is moved to the nearest spot clear of holes, mowers and trampolines.
+function placeStars(level, i, last) {
+  const { ball, holes = [], mowers = [], pads = [] } = level, side = i % 2 ? 1 : -1, out = [];
+  const ok = (x, z) => Math.abs(x) <= 31 && z >= last && z <= ball.z - 6 && !holes.some((h) => inOutline(h, x, z, 1.3))
+    && !pads.some(([px, pz]) => Math.hypot(px - x, pz - z) < PAD.r + 1) && !out.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 8)
+    && !mowers.some(([x0, z0, x1, z1]) => { const l = (x1 - x0) ** 2 + (z1 - z0) ** 2, t = Math.max(0, Math.min(1, ((x - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / l)); return Math.hypot(x0 + (x1 - x0) * t - x, z0 + (z1 - z0) * t - z) < 2; });
+  for (const [f, across] of [[0.24, side * (3 + (i * 3) % 5)], [0.53, -side * (11 + (i * 7) % 9)], [0.84, side * (13 + (i * 5) % 12)]]) {
+    const x0 = Math.max(-31, Math.min(31, ball.x * (1 - f) + across)), z0 = ball.z + (last - ball.z) * f;
+    search: for (let r = 0; r < 40; r += 0.5) for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, x = x0 + Math.sin(a) * r, z = z0 + Math.cos(a) * r; if (ok(x, z)) { out.push([x, z]); break search; } }
+  }
+  return { ...level, stars: out };
+}
+export const LEVELS = SOCCER.map((l, i) => placeStars(l, i, -46));
+export const FOOTBALL = GRIDIRON.map((l, i) => placeStars(l, i, -38));
+
+// Arcade: round 1 is one on one, and every round after it has one more defender. The same
+// players keep their places from round to round, and they all get a little quicker. Past
+// 30 the pitch is full, so from there only the speed goes up.
+const FULL = 30, LINES = [-28, -16, -40, -22, -34, -10, -43];
+export function arcadeRound(n, game) {
+  const football = game === 'football', speed = (Math.min(6.6, 5.4 + n * 0.07) + Math.max(0, n - FULL) * 0.04) * (football ? 0.88 : 1), windup = Math.max(0.38, 0.52 - n * 0.008) + (football ? 0.06 : 0);
+  const defenders = Array.from({ length: Math.min(n, FULL) }, (_, k) => {
+    if (k === 3 && !football) return { role: 'keeper', x: 0, z: -51.6, speed: Math.min(3.7, 2.4 + n * 0.06), windup: windup - 0.08 };
+    const d = { role: k % 5 === 0 && k < 20 ? 'chase' : 'hold', x: (((k * 0.618034 + 0.5) % 1) - 0.5) * 46, z: LINES[k % LINES.length], speed: speed - (k % 3) * 0.1, windup, slide: k % 5 === 4 };
+    if (k % 6 === 5 && !d.slide) d.sprint = SPRINT.speed * (football ? 0.95 : 1); return d;
+  });
+  return { name: `Round ${n}`, tip: '', sky: [day, gold, dusk, night][Math.floor((n - 1) / 4) % 4], ball: { x: 0, z: 2 }, press: Math.min(3, 1 + Math.floor(n / 7)) , defenders };
+}

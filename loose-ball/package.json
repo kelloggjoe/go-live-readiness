@@ -1,1 +1,1 @@
-{"type":"module","private":true,"scripts":{"start":"npx http-server -c-1 .","test":"node test/collision.js && node test/egg.js && node test/balance.js && node test/balance.js football"}}
+{"type":"module","private":true,"scripts":{"start":"npx http-server -c-1 .","test":"node test/collision.js && node test/egg.js && node test/stars.js && node test/balance.js && node test/balance.js football && node test/balance.js arcade && node test/balance.js football arcade"}}
