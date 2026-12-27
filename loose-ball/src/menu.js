@@ -64,7 +64,7 @@ addEventListener('keydown', (e) => {
 });
 
 // Options, kept between visits.
-export const options = { sound: store.get('muted', false) ? 'off' : 'on', shake: store.get('shake', 'on'), picture: store.get('picture', 'best') };
+export const options = { sound: store.get('muted', false) ? 'off' : 'on', shake: store.get('shake', 'on'), picture: store.get('picture', 'best'), replay: store.get('replay', 'on') };
 function setOption(key, v) {
   options[key] = v; if (key === 'sound') { store.set('muted', v === 'off'); setMuted(v === 'off'); } else store.set(key, v);
   game?.option(key); for (const b of document.querySelectorAll(`[data-opt=${key}] button`)) b.setAttribute('aria-pressed', b.dataset.v === v);

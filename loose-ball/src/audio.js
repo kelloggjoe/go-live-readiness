@@ -86,6 +86,7 @@ const SOUNDS = {
   kicked: () => { thump(1); roar(0.4, 0.8); groan(0.42); },
   nutmeg: () => { tone('triangle', 520, 780, 0.12, 0.26); tone('triangle', 780, 1170, 0.18, 0.26, 0.1); tone('sawtooth', 160, 900, 0.34, 0.07, 0.28); tone('triangle', 1560, 1580, 0.3, 0.2, 0.6); roar(0.4, 0.8, 0.28); },
   star: () => { tone('triangle', 880, 880, 0.14, 0.24); tone('triangle', 1175, 1175, 0.14, 0.24, 0.08); tone('triangle', 1760, 1760, 0.4, 0.22, 0.16); },
+  slot: ({ k = 0 }) => { const f = [880, 1047, 1319][k]; tone('triangle', f, f, 0.22, 0.22); hiss(5200, 0.05, 0.1); if (k === 2) { for (const [i, n] of [1319, 1568, 2093].entries()) tone('triangle', n, n, 0.4, 0.18, 0.09 + i * 0.08); roar(0.35, 0.6, 0.22); } },
   whoosh: () => hiss(600, 0.34, 0.34, { to: 1700, attack: 0.05 }),
   boing: () => { tone('sine', 140, 620, 0.3, 0.5); tone('triangle', 210, 930, 0.25, 0.15); },
   squash: () => { tone('square', 110, 50, 0.25, 0.2); hiss(700, 0.2, 0.5); },
