@@ -127,7 +127,7 @@ function createBlades(root, U, shadow) {
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(all.flat()), 4, 1), count = new Array(CUT * CUT).fill(0); for (const q of all) count[square(q)]++;
   const m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, defines: { HOLES: false }, uniforms: { ...U, ...SKY, ...holeUniforms },
-    vertexShader: `attribute vec3 bend; attribute vec4 seed; uniform vec2 at; uniform vec3 uBall; uniform float uTime; varying vec3 vLit;
+    vertexShader: `attribute vec3 bend; attribute vec4 seed; uniform vec2 at; uniform vec3 uBall; uniform float uTime; centroid varying vec3 vLit; // centroid: a blade is thinner than a pixel, and measured at the middle of one its colour would run on past its edges, to black or worse
       ${TURF}${SKY_GLSL}${SHADE_GLSL}${HOLES}
       void main() {
         vec2 cell = at + mod(seed.xy * ${f(S)} - at, ${f(S)}) - ${f(S / 2)}; float away = length(cell - at); vLit = vec3(0.); gl_Position = vec4(2., 2., 2., 1.);
@@ -149,7 +149,7 @@ function createBlades(root, U, shadow) {
         rough(n, eye, reflect(-eye, n), .62, 1., soft, spec, sun, shine); float lit = inSun(p + vec3(0., .018, 0.)), through = pow(max(dot(-eye, uSunDir), 0.), 4.); // light also comes through a blade from behind
         vLit = c * (sun * lit * mix(.55, 1.15, h) + soft + vec3(1.2, 1.3, .3) * uSunColor * through * h * .35) + shine * lit * h * (.35 + uWet) + spec; vLit = soiled(vLit, soil);
       }`,
-    fragmentShader: 'varying vec3 vLit; void main() { gl_FragColor = vec4(vLit, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    fragmentShader: 'centroid varying vec3 vLit; void main() { gl_FragColor = vec4(vLit, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   });
   const group = new THREE.Group(), ball = new THREE.Sphere(new THREE.Vector3(), S / CUT * 0.72), eyes = new THREE.Frustum(), M = new THREE.Matrix4(); root.add(group); let start = 0;
   const squares = count.map((n, i) => {
@@ -157,12 +157,16 @@ function createBlades(root, U, shadow) {
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1; mesh.onBeforeRender = () => { SKY.uShadow.value = shadow.map?.texture ?? null; }; group.add(mesh); return { mesh, x: (i % CUT + 0.5) * S / CUT, z: (Math.floor(i / CUT) + 0.5) * S / CUT };
   });
   // Where a square can turn up along one axis: usually one place, but two when it straddles the edge of the patch.
-  const spots = (c, at) => { const d = THREE.MathUtils.euclideanModulo(c - at, S) - S / 2, half = S / CUT / 2; return d > S / 2 - half ? [d, d - S] : d < half - S / 2 ? [d, d + S] : [d]; };
+  const half = S / CUT / 2, spot = (c, at) => THREE.MathUtils.euclideanModulo(c - at, S) - S / 2, twin = (d) => (d > S / 2 - half ? d - S : d < half - S / 2 ? d + S : d);
+  const seen = (at, x, z) => { if (Math.hypot(x, z) >= S * 0.49 + ball.radius) return false; ball.center.set(at.x + x, 0, at.y + z); return eyes.intersectsSphere(ball); };
   return {
     group, material: m, setShare(k) { squares.forEach((q, i) => { q.mesh.geometry.instanceCount = Math.ceil(count[i] * k); }); }, setHoles(on) { if (m.defines.HOLES !== on) { m.defines.HOLES = on; m.needsUpdate = true; } },
     update(at, camera) {
       eyes.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      for (const q of squares) { let seen = false; for (const x of spots(q.x, at.x)) for (const z of spots(q.z, at.y)) if (!seen && Math.hypot(x, z) < S * 0.49 + ball.radius) { ball.center.set(at.x + x, 0, at.y + z); seen = eyes.intersectsSphere(ball); } q.mesh.visible = seen; }
+      for (const q of squares) {
+        const x = spot(q.x, at.x), z = spot(q.z, at.y), x2 = twin(x), z2 = twin(z);
+        q.mesh.visible = seen(at, x, z) || (x2 !== x && seen(at, x2, z)) || (z2 !== z && seen(at, x, z2)) || (x2 !== x && z2 !== z && seen(at, x2, z2));
+      }
     },
   };
 }

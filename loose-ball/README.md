@@ -57,14 +57,15 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 
 - `src/plans.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Add an entry and it appears in the menu. Times and stars are saved by match name, so renaming one loses them.
 - `src/levels.js`: turns those plans into teams, places the stars, and makes the football and arcade versions. Football skips matches marked `added`.
-- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/main.js` within about half a second, then remembers it.
+- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/main.js` within about half a second, then remembers it. After a long smooth stretch it tries one step finer at the next kick-off.
 - `src/light.js`: light from the sky boiled down to one small picture, which grass and crowd look up instead of working out full lighting for every pixel.
 - `src/people.js`, `src/footballer.js`: load the player models, and animate them. `src/gait.js` is the run itself: planted feet stay locked to the grass, and the stride changes from walk to sprint with speed.
 - `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
-- `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading.
+- `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading. On slower steps the scene is drawn smaller than the screen and `createLens` enlarges it, keeping edges crisp.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
 - `src/gadgets.js`: draws trampolines, mowers and torch beams.
-- `src/sim.js`: all rules and physics, with no rendering.
+- `src/sim.js`: all rules and physics, with no rendering. It takes 120 fixed steps a second. Code that runs for every player at every step hands results back through shared scratch arrays instead of new objects, so there is little to clean up mid-match.
+- `src/between.js`: screens rarely show exactly one picture per step, so each picture blends the last two. That keeps rolling smooth at 60, 90, 120 or 144 Hz.
 
 `npm test` checks the rules, the net and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
 
@@ -88,3 +89,5 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 The body comes from the MakeHuman base mesh, which is CC0. The clothes, hair, helmets, textures and stadium were made for this game. No real team, player or sponsor is shown.
 
 Add `?check` to the address to see shader errors. Checking for them slows loading, so it is off otherwise.
+
+`warmUp` in `src/main.js` builds every shader behind the title screen. A new kind of match with its own materials needs a line in its `kinds` list, or the first visit will stutter.

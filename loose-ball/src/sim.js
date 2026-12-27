@@ -46,6 +46,9 @@ export const MOWER = { r: 1.05, height: 1.1 };
 export const TORCH = { range: 13, half: 0.42 }; // metres, and half the beam's angle
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// Answers from steer() and avoid() go in here: x, z and where to look (NaN for nowhere). Handing back a
+// new object for every player at every step would leave megabytes a second to clean up.
+const GO = new Float64Array(3), TURNS = [0.5, 1, 1.5, 2];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Sim {
@@ -65,7 +68,7 @@ export class Sim {
     this.nutmegs = 0;
     this.stars = (level.stars ?? []).map(([x, z]) => ({ x, z, got: false }));
     this.events = [];
-    this.ball = { x: level.ball.x, y: BALL.r, z: level.ball.z, vx: 0, vy: 0, vz: 0, grounded: true };
+    this.ball = { x: level.ball.x, y: BALL.r, z: level.ball.z, vx: 0, vy: 0, vz: 0, grounded: true, netted: false };
     // open runs 0 to 1. Holes with an 'opens' time crack first, then give way.
     this.holes = (level.holes ?? []).map((h) => ({ ...h, open: h.opens ? 0 : 1, warn: 0 }));
     this.spot = { x: level.ball.x, z: level.ball.z }; // where to come back after a fall
@@ -78,8 +81,11 @@ export class Sim {
     this.slope = { x: 0, z: 0 }; this.slopeTo = { x: 0, z: 0 }; this.slopeNext = 2; this.slopeLast = -1;
     this.press = level.press ?? 2;
     if (this.egg) Object.assign(this.ball, { q: lying(), w: [0, 0, 0], air: 0 });
+    // Everyone gets the same fields in the same order, whatever they do. Mixed shapes make every read
+    // of a position several times slower, and leave garbage behind.
     this.defenders = level.defenders.map((d) => ({
-      ...d, vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
+      role: d.role, spell: d.spell ?? '', slide: !!d.slide, sprint: d.sprint ?? 0, speed: d.speed, windup: d.windup, x: d.x, z: d.z, y: 0, vy: 0, px: d.x, pz: d.z, gap: 0, turn: 0,
+      vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
       heading: Math.atan2(level.ball.x - d.x, level.ball.z - d.z),
       state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, dash: 0, breath: 0, hook: false,
       reach: d.role === 'keeper' ? KEEPER_REACH : REACH,
@@ -183,15 +189,17 @@ export class Sim {
 
   // Turns a wanted velocity aside if it leads into a hole, or stops at the edge.
   avoid(d, x, z) {
-    const s = Math.hypot(x, z); if (s < 0.2) return [x, z];
-    const clear = (a, b) => !this.inHole(d.x + (a / s) * 0.9, d.z + (b / s) * 0.9, 0.35) && !this.inHole(d.x + (a / s) * 2, d.z + (b / s) * 2, 0.35);
-    if (clear(x, z)) { d.turn = 0; return [x, z]; }
-    for (const a of [0.5, 1, 1.5, 2]) for (const side of d.turn ? [d.turn, -d.turn] : [1, -1]) {
-      const c = Math.cos(a * side), n = Math.sin(a * side), p = x * c - z * n, q = x * n + z * c;
-      if (clear(p, q)) { d.turn = side; return [p, q]; }
+    GO[0] = x; GO[1] = z; const s = Math.hypot(x, z); if (s < 0.2) return;
+    if (this.clear(d, x / s, z / s)) { d.turn = 0; return; }
+    for (const a of TURNS) for (let k = 0; k < 2; k++) {
+      const side = (d.turn || 1) * (k ? -1 : 1), c = Math.cos(a * side), n = Math.sin(a * side), p = x * c - z * n, q = x * n + z * c;
+      if (this.clear(d, p / s, q / s)) { d.turn = side; GO[0] = p; GO[1] = q; return; }
     }
-    return [0, 0];
+    GO[0] = GO[1] = 0;
   }
+
+  // Is there grass a step or two that way?
+  clear(d, x, z) { return !this.inHole(d.x + x * 0.9, d.z + z * 0.9, 0.35) && !this.inHole(d.x + x * 2, d.z + z * 2, 0.35); }
 
   // Chasers always go for the ball. Of the rest, only the nearest few do, and
   // the others keep their shape. level.press sets how many.
@@ -450,12 +458,12 @@ export class Sim {
       if (d.sprint && live && d.breath <= 0 && d.pressing && dist > 1.4 && dist < SPRINT.range && this.behind(d) && b.vz < -3 && !this.defenders.some((o) => o.dash > 0)) {
         d.dash = SPRINT.secs; d.breath = SPRINT.secs + SPRINT.rest; this.emit('sprint');
       }
-      const go = this.steer(d, dist); tx = go.x; tz = go.z; face = go.face;
+      this.steer(d, dist); tx = GO[0]; tz = GO[1]; if (GO[2] === GO[2]) face = GO[2];
       if (live && d.cooldown <= 0) this.chooseTackle(d, dx, dz, dist);
     }
 
     if (this.tilting && d.state !== 'slide') { tx += this.slope.x * 0.22; tz += this.slope.z * 0.22; }
-    if (this.holes.length && d.state !== 'slide') [tx, tz] = this.avoid(d, tx, tz);
+    if (this.holes.length && d.state !== 'slide') { this.avoid(d, tx, tz); tx = GO[0]; tz = GO[1]; }
     const ax = tx - d.vx, az = tz - d.vz, gap = Math.hypot(ax, az), k = gap > accel * dt ? (accel * dt) / gap : 1;
     d.vx += ax * k; d.vz += az * k;
     d.x = clamp(d.x + d.vx * dt, -PITCH.halfW, PITCH.halfW);
@@ -470,7 +478,7 @@ export class Sim {
 
   steer(d, dist) {
     const b = this.ball;
-    let gx, gz, speed = d.dash > 0 ? d.sprint : d.speed, face = null;
+    let gx, gz, speed = d.dash > 0 ? d.sprint : d.speed, face = NaN;
     if (d.role === 'keeper') {
       // Stand on the line from the ball to the centre of the goal.
       const f = clamp((GOAL.z + 1 - (GOAL.z - 2.5)) / Math.max(1, b.z - (GOAL.z - 2.5)), 0, 1);
@@ -493,7 +501,7 @@ export class Sim {
       const q = Math.hypot(ox, oz);
       if (q < 2 && q > 0) { x += (ox / q) * (2 - q) * 3; z += (oz / q) * (2 - q) * 3; }
     }
-    return { x, z, face };
+    GO[0] = x; GO[1] = z; GO[2] = face;
   }
 
   // Soonest time a runner at full speed could meet the ball on its current path.
@@ -503,8 +511,8 @@ export class Sim {
     if (Math.abs(A) < 0.01) return B < 0 ? -C / B : 0.5;
     const D = B * B - 4 * A * C;
     if (D < 0) return 0.5; // cannot catch it, so just give chase
-    const roots = [(-B - Math.sqrt(D)) / (2 * A), (-B + Math.sqrt(D)) / (2 * A)].filter((t) => t > 0);
-    return roots.length ? Math.min(...roots) : 0.5;
+    const p = (-B - Math.sqrt(D)) / (2 * A), q = (-B + Math.sqrt(D)) / (2 * A);
+    return p > 0 ? (q > 0 ? Math.min(p, q) : p) : q > 0 ? q : 0.5;
   }
 
   chooseTackle(d, dx, dz, dist) {

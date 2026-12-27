@@ -18,7 +18,8 @@ const ROW = {
 const AIR = [0.15, 0.36, 0.56, 0.76, 0.91];
 const FWD = [[-0.3, -0.42, -0.66, -0.76, -0.82], [-0.12, -0.2, -0.3, -0.36, -0.34], [0.06, 0.12, 0.08, 0.1, 0.13], [0.24, 0.4, 0.38, 0.45, 0.52], [0.3, 0.47, 0.44, 0.47, 0.5]];
 const UP = [[0.12, 0.2, 0.33, 0.46, 0.52], [0.13, 0.19, 0.43, 0.59, 0.67], [0.12, 0.13, 0.35, 0.47, 0.54], [0.1, 0.12, 0.21, 0.31, 0.38], [0.09, 0.12, 0.13, 0.16, 0.2]];
-const FLEX = [0.5, 0.25, 0.05, -0.1, -0.05]; // ankle, relative to the shin
+const FLEX = [0.5, 0.5, 0.25, 0.05, -0.1, -0.05, 0]; // ankle, relative to the shin
+const TIMES = [0, ...AIR, 1], V = new Float64Array(7), A = {}, B = {}; // scratch, so that nothing is made anew every frame
 const SOLE = 0.078, BALL = 0.12, HEEL = -0.05; // ankle height, and the ball of the foot and heel from it
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -29,9 +30,14 @@ export const strideLength = (v) => row(ROW.length, v);
 // A smooth curve through points at uneven times, with known slopes at both ends.
 function curve(T, V, u, s0, s1) {
   const n = T.length; let i = 0; while (i < n - 2 && u > T[i + 1]) i++;
-  const slope = (k) => (k === 0 ? s0 : k === n - 1 ? s1 : (V[k + 1] - V[k - 1]) / (T[k + 1] - T[k - 1]));
   const h = T[i + 1] - T[i], x = (u - T[i]) / h, x2 = x * x, x3 = x2 * x;
-  return (2 * x3 - 3 * x2 + 1) * V[i] + (x3 - 2 * x2 + x) * h * slope(i) + (3 * x2 - 2 * x3) * V[i + 1] + (x3 - x2) * h * slope(i + 1);
+  return (2 * x3 - 3 * x2 + 1) * V[i] + (x3 - 2 * x2 + x) * h * (i === 0 ? s0 : (V[i + 1] - V[i - 1]) / (T[i + 1] - T[i - 1])) + (3 * x2 - 2 * x3) * V[i + 1] + (x3 - x2) * h * (i === n - 2 ? s1 : (V[i + 2] - V[i]) / (T[i + 2] - T[i]));
+}
+
+// A foot rolling from heel to toe. s runs 0 to 1 while it is down.
+function roll(o, s, land, leave, ahead, gone) {
+  const q = land * (1 - smooth(0, 0.22, s)) + leave * smooth(0.42, 1, s) ** 1.3, p = q > 0 ? BALL : HEEL;
+  o.pitch = q; o.f = ahead - gone * s; o.foot = p + SOLE * Math.sin(q) - p * Math.cos(q); o.up = SOLE * Math.cos(q) + p * Math.sin(q); return o;
 }
 
 // Where one ankle is. f is metres along the direction of travel, foot is metres along
@@ -40,16 +46,12 @@ function curve(T, V, u, s0, s1) {
 export function footAt(phase, v, forward = 1, out = {}) {
   phase -= Math.floor(phase); const duty = row(ROW.duty, v), L = row(ROW.length, v), ahead = row(ROW.ahead, v), gone = duty * L, back = forward < 0;
   const land = back ? 0.35 : row(ROW.heel, v), leave = back ? 0.1 : row(ROW.toe, v) * (0.4 + 0.6 * forward);
-  const roll = (s, o) => { // s runs 0 to 1 while the foot is down
-    const q = land * (1 - smooth(0, 0.22, s)) + leave * smooth(0.42, 1, s) ** 1.3, p = q > 0 ? BALL : HEEL;
-    o.pitch = q; o.f = ahead - gone * s; o.foot = p + SOLE * Math.sin(q) - p * Math.cos(q); o.up = SOLE * Math.cos(q) + p * Math.sin(q); return o;
-  };
-  if (phase < duty) { roll(phase / duty, out); out.grip = 1; out.flex = 0; out.down = true; return out; }
-  const u = (phase - duty) / (1 - duty), a = roll(1, {}), b = roll(0, {}), T = [0, ...AIR, 1], tuck = back ? 0.45 : 0.45 + 0.55 * forward, rush = -L * (1 - duty);
-  out.f = curve(T, [a.f, ...FWD.map((r) => row(r, v)), b.f], u, rush * 0.7, rush * 0.6);
-  out.up = curve(T, [a.up, ...UP.map((r) => SOLE + (row(r, v) - SOLE) * tuck), b.up], u, 1.6 * tuck, -0.5);
+  if (phase < duty) { roll(out, phase / duty, land, leave, ahead, gone); out.grip = 1; out.flex = 0; out.down = true; return out; }
+  const u = (phase - duty) / (1 - duty), a = roll(A, 1, land, leave, ahead, gone), b = roll(B, 0, land, leave, ahead, gone), tuck = back ? 0.45 : 0.45 + 0.55 * forward, rush = -L * (1 - duty);
+  V[0] = a.f; for (let i = 0; i < 5; i++) V[i + 1] = row(FWD[i], v); V[6] = b.f; out.f = curve(TIMES, V, u, rush * 0.7, rush * 0.6);
+  V[0] = a.up; for (let i = 0; i < 5; i++) V[i + 1] = SOLE + (row(UP[i], v) - SOLE) * tuck; V[6] = b.up; out.up = curve(TIMES, V, u, 1.6 * tuck, -0.5);
   out.foot = a.foot * (1 - smooth(0, 0.3, u)) + b.foot * smooth(0.7, 1, u);
-  out.pitch = u < 0.5 ? a.pitch : b.pitch; out.flex = curve(T, [0.5, ...FLEX, 0], u, 0, 0); out.grip = 1 - smooth(0, 0.22, u) + smooth(0.78, 1, u); out.down = false;
+  out.pitch = u < 0.5 ? a.pitch : b.pitch; out.flex = curve(TIMES, FLEX, u, 0, 0); out.grip = 1 - smooth(0, 0.22, u) + smooth(0.78, 1, u); out.down = false;
   return out;
 }
 
