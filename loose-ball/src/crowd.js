@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DETAIL } from './assets.js';
 import { picture } from './materials.js';
-import { SKY, SKY_GLSL } from './light.js';
+import { SKY, SKY_GLSL, ROOF_GLSL } from './light.js';
 
 // The crowd. The same human models as the players were photographed once by tools/pictures.mjs,
 // sitting and then up and cheering, and every seat shows one of those pictures. Thousands of
@@ -17,17 +17,17 @@ export function createCrowd(root, seats) {
   const flat = new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3);
   const U = { uTime: { value: 0 }, uJoy: { value: 0 }, uFaces: { value: null }, ...SKY, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) }, m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, alphaToCoverage: true, fog: true, uniforms: U,
-    vertexShader: `attribute vec4 at; attribute vec3 who; uniform float uTime, uJoy; varying vec2 vPic; varying vec3 vLit, vShine; ${SKY_GLSL}
+    vertexShader: `attribute vec4 at; attribute vec3 who; uniform float uTime, uJoy; varying vec2 vPic; centroid varying vec3 vLit, vShine; ${SKY_GLSL}${ROOF_GLSL}
       #include <fog_pars_vertex>
       void main() {
         // Each fan has their own threshold for getting up, and keeps their own time.
         float c = cos(at.w), sn = sin(at.w), up = step(who.y, uJoy + .07), hop = abs(sin(uTime * (5. + who.z * 3.) + who.y * 40.)) * up * (.05 + .2 * uJoy), flip = who.z > .5 ? -1. : 1.; float part = mix(.73, 1., up); /* somebody sitting fills less of the picture, and see-through edges cost as much as faces */ vec2 q = vec2(position.x * part * ${WIDE.toFixed(2)}, position.y * part * ${TALL.toFixed(2)}); q.x += sin(uTime * .8 + who.y * 50.) * .012 * position.y;
         vec3 p = vec3(at.x + c * q.x, at.y + q.y + hop, at.z - sn * q.x), soft, spec, sun, shine; vPic = vec2((who.x + .5 + position.x * part * flip * .985) / ${COLS}., (up + mix(.004, .996, position.y * part)) * .5);
         vec4 mvPosition = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition; vec3 n = normalize(vec3(sn, .9, c)), eye = normalize(cameraPosition - p);
-        rough(n, eye, n, 1., 0., soft, spec, sun, shine); vLit = (sun + soft) * (.84 + .32 * who.y) * .8; vShine = spec + shine;
+        rough(n, eye, n, 1., 0., soft, spec, sun, shine); vec2 roof = underRoof(vec3(p.x, at.y + 1., p.z)); sun *= roof.x; shine *= roof.x; soft *= roof.y; vLit = (sun + soft) * mix(.62, 1., position.y) * (.84 + .32 * who.y) * .8; vShine = spec + shine;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform sampler2D uFaces; varying vec2 vPic; varying vec3 vLit, vShine;
+    fragmentShader: `uniform sampler2D uFaces; varying vec2 vPic; centroid varying vec3 vLit, vShine;
       #include <fog_pars_fragment>
       void main() {
         vec4 pic = texture2D(uFaces, vPic); float cut = smoothstep(.35, .6, pic.a); if (cut < .02) discard; gl_FragColor = vec4(pic.rgb * vLit + vShine, cut);

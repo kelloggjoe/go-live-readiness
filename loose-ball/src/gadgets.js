@@ -12,8 +12,8 @@ const lit = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity
 function beam() { // a torch beam on the grass, bright near the player and fading out
   const pos = [0, 0, 0], col = [1, 1, 1, 0.75], idx = [], N = 14, R = 5;
   for (let r = 1; r <= R; r++) for (let i = 0; i <= N; i++) {
-    const a = (i / N * 2 - 1) * TORCH.half, d = (r / R) * TORCH.range;
-    pos.push(Math.sin(a) * d, 0, Math.cos(a) * d); col.push(1, 1, 1, 0.75 * (1 - (r / R) * 0.75) * (Math.abs(i / N * 2 - 1) > 0.95 ? 0.6 : 1));
+    const across = i / N * 2 - 1, a = across * TORCH.half, d = (r / R) * TORCH.range;
+    pos.push(Math.sin(a) * d, 0, Math.cos(a) * d); col.push(1, 1, 1, 0.5 * (1 - (r / R) ** 2) * (Math.abs(across) > 0.95 ? 0 : 1));
     const n = 1 + (r - 1) * (N + 1) + i; if (i === N) continue;
     if (r === 1) idx.push(0, n, n + 1); else idx.push(n - N - 1, n, n + 1, n - N - 1, n + 1, n - N);
   }

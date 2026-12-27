@@ -69,6 +69,14 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `src/between.js`: screens rarely show exactly one picture per step, so each picture blends the last two. That keeps rolling smooth at 60, 90, 120 or 144 Hz.
 - `src/materials.js`: every picture is asked for as soon as this file runs, and unpacked in the background. Slots marked `first: true` in `src/assets.js` show a half-size picture at first and swap in the full one between matches. Phones keep the half-size one. `later: true` leaves a slot's pictures until the title screen is up.
 
+## Look, feel and sound
+
+- `underRoof` in `src/light.js` says how much sun and sky reaches a point in the covered stands. The stands and the crowd both use it.
+- Light worked out at the corners of a shape and passed on must be `centroid`, and capped on rails and trusses (`thin`). Without that, bars thinner than a pixel flash white.
+- `hitStop` and `hold` in `src/game.js` stop time for a goal and for a kick. `jolt` dips the camera on a landing. All of it is off when camera shake is off.
+- `closeHands` in `src/people.js` bends the model's flat fingers into loose fists once, at load. Gloves stay open.
+- `src/audio.js` draws the crowd's voices and the stadium echo in the background after the first tap. `sound(name, event, from, close)` places a sound left or right and near or far.
+
 `npm test` checks the rules, the net and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
 
 ## Lettering

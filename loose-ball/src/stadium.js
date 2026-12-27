@@ -20,13 +20,14 @@ function materials() {
   const seats = canvasTexture(256, 128, (c) => { // two folded seats, seen from the pitch
     c.clearRect(0, 0, 256, 128); for (const x of [0, 128]) { const g = c.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, '#d8343b'); g.addColorStop(0.5, '#a5161d'); g.addColorStop(0.56, '#5d0b10'); g.addColorStop(1, '#8e1219'); c.fillStyle = g; c.beginPath(); c.roundRect(x + 10, 6, 108, 74, 16); c.fill(); c.beginPath(); c.roundRect(x + 14, 72, 100, 34, 8); c.fill(); c.fillStyle = '#2a2d33'; c.fillRect(x + 22, 104, 8, 24); c.fillRect(x + 98, 104, 8, 24); c.fillStyle = '#ffffffcc'; c.fillRect(x + 56, 14, 16, 9); } });
   const ribs = canvasTexture(64, 8, (c) => { const g = c.createLinearGradient(0, 0, 64, 0); for (const [t, k] of [[0, 95], [0.12, 215], [0.38, 225], [0.5, 120], [0.62, 90], [0.88, 100], [1, 95]]) g.addColorStop(t, `rgb(${k},${k},${k})`); c.fillStyle = g; c.fillRect(0, 0, 64, 8); }); ribs.repeat.set(3, 1);
+  const panels = canvasTexture(64, 8, (c) => { c.fillStyle = '#c9c9c9'; c.fillRect(0, 0, 64, 8); c.fillStyle = '#a2a2a2'; c.fillRect(0, 0, 7, 8); }); // the underside: flat sheets with a dark joint
   const inside = canvasTexture(512, 256, (c) => { // what you glimpse through the box windows
     c.fillStyle = '#5a4128'; c.fillRect(0, 0, 512, 256); const g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#ffdf9e'); g.addColorStop(0.25, '#c98f4c'); g.addColorStop(1, '#2a1c12'); c.fillStyle = g; c.fillRect(0, 0, 512, 256); c.fillStyle = '#fff3cf'; for (let x = 40; x < 512; x += 108) c.fillRect(x, 16, 50, 7);
     for (let i = 0; i < 11; i++) { const x = 20 + ((i * 97) % 470), h = 96 + ((i * 31) % 30); c.fillStyle = ['#17181d', '#2b2230', '#3a1518', '#1b2434'][i % 4]; c.beginPath(); c.arc(x, 256 - h, 15, 0, 7); c.fill(); c.beginPath(); c.roundRect(x - 27, 256 - h + 17, 54, 130, 18); c.fill(); } });
   const M = {
     concrete: surface('concrete', { roughness: 0.9 }), dark: surface('concrete', { color: '#6d7078', tint: true, roughness: 0.9 }), paving: surface('paving', { roughness: 0.85 }),
-    steel: metal('#e6e9ee', 0.42, 0.35), frame: metal('#23272e', 0.4, 0.5), galv: metal('#a7adb5', 0.5, 0.75), red: metal('#b5151c', 0.45, 0.1), gold: metal('#f0b429', 0.5, 0.1), rubber: new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.85 }),
-    roof: new THREE.MeshStandardMaterial({ color: '#c3c9d2', roughness: 0.55, metalness: 0.35, map: ribs }), soffit: new THREE.MeshStandardMaterial({ color: '#dfe4ea', roughness: 0.7, map: ribs }), brick: new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.92, map: bricks() }),
+    steel: metal('#e6e9ee', 0.42, 0.35), frame: metal('#23272e', 0.4, 0.5), galv: metal('#a7adb5', 0.78, 0.25), red: metal('#b5151c', 0.45, 0.1), gold: metal('#f0b429', 0.5, 0.1), rubber: new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.85 }),
+    roof: new THREE.MeshStandardMaterial({ color: '#c3c9d2', roughness: 0.55, metalness: 0.35, map: ribs }), soffit: new THREE.MeshStandardMaterial({ color: '#dfe4ea', roughness: 0.7, map: panels }), brick: new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.92, map: bricks() }),
     seats: new THREE.MeshStandardMaterial({ map: seats, alphaTest: 0.5, roughness: 0.5 }), glass: new THREE.MeshPhysicalMaterial({ color: '#9fb6c4', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false }), window: new THREE.MeshStandardMaterial({ color: '#0c1014', roughness: 0.05, metalness: 0.2, emissive: '#fff', emissiveMap: inside, emissiveIntensity: 0.5 }),
     lamp: new THREE.MeshBasicMaterial({ color: '#fff' }), strip: new THREE.MeshBasicMaterial({ color: '#fff3d6' }), yellow: new THREE.MeshStandardMaterial({ color: '#e8b90c', roughness: 0.8 }), cloth: new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.85, side: THREE.DoubleSide, map: stripes() }), wood: new THREE.MeshStandardMaterial({ color: '#8a5f38', roughness: 0.75 }), white: new THREE.MeshStandardMaterial({ color: '#f4f5f7', roughness: 0.6 }),
   };
@@ -40,7 +41,7 @@ function materials() {
         float hgt = texture2D(normalMap, vNormalMapUv).b, low = .5 + .25 * sin(vSpot.x * .7 + sin(vSpot.z * .5) * 2.) + .25 * sin(vSpot.z * .43 + 1.), damp = smoothstep(.25, .75, low + (.5 - hgt) * .5) * uWet, pool = smoothstep(.62, .5, hgt) * smoothstep(.55, .8, low) * uWet;
         diffuseColor.rgb *= 1. - .42 * damp; roughnessFactor = mix(roughnessFactor, .42, damp); roughnessFactor = mix(roughnessFactor, .05, pool);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), pool * .9));'); };
-  for (const [name, m] of Object.entries(M)) if (m.isMeshStandardMaterial && !['paving', 'glass', 'window'].includes(name)) byCorners(m, name === 'concrete' || name === 'dark');
+  for (const [name, m] of Object.entries(M)) if (m.isMeshStandardMaterial && !['paving', 'glass', 'window'].includes(name)) byCorners(m, name === 'concrete' || name === 'dark', name === 'steel' || name === 'galv');
   return M;
 }
 const bricks = () => { const t = canvasTexture(256, 256, (c) => { c.fillStyle = '#8f8578'; c.fillRect(0, 0, 256, 256); for (let r = 0; r < 16; r++) for (let k = -1; k < 5; k++) { const v = ((r * 7 + k * 13) % 10) / 10; c.fillStyle = `rgb(${120 + v * 45},${52 + v * 18},${40 + v * 12})`; c.fillRect(k * 64 + (r % 2) * 32 + 2, r * 16 + 2, 60, 12); c.fillStyle = '#ffffff14'; c.fillRect(k * 64 + (r % 2) * 32 + 2, r * 16 + 2, 60, 2); } }); t.repeat.set(1 / 0.9, 1 / 1.2); return t; };
@@ -112,7 +113,7 @@ function roof(b, len, back, reach, y, slope, { bay = 8, trim = 'red', deep = 1.5
   const lap = 0.6, F = (t, dy) => { const [yt, zt] = at(t); return [yt + 0.09 + dy, zt]; }, plane = (mat, dy, flip) => b.add(mat, sheet(1, 1, (u, v) => { const q = flip ? 1 - u : u, [a, c] = F(1.02 * (1 - v), dy); return [(q - 0.5) * (len + lap * 2), a, c]; }, (u, v) => [(u * (len + lap * 2)) / 3, v])); plane('roof', 0.09, true); plane('soffit', 0, false);
   const [ye, ze] = F(1.02, 0); b.box(trim, len + lap * 2 + 0.1, 0.62, 0.09, 0, ye - 0.02, ze + 0.05, 0.015); b.add('galv', new THREE.CylinderGeometry(0.11, 0.11, len + lap * 2, 10, 1, false, 0, Math.PI), 0, ye + 0.32, ze + 0.16, Math.PI / 2 + Math.PI, 0, Math.PI / 2);
   for (const s of [-1, 1]) { b.box(trim, 0.08, 0.4, reach * 1.03 * Math.hypot(1, slope), s * (len / 2 + lap), y + slope * reach * 0.5 + 0.09, -(back - reach * 0.5), 0.015, -Math.atan(slope)); b.bar('galv', [s * (len / 2 + 0.25), y - 0.3, -back - 0.75], [s * (len / 2 + 0.25), 0, -back - 0.75], 0.06, 8); }
-  for (let x = -len / 2 + 3; x < len / 2; x += 6) { const [yl, zl] = at(0.86); b.box('frame', 1.5, 0.12, 0.28, x, yl - 0.32, zl, 0.02); b.box('strip', 1.36, 0.02, 0.18, x, yl - 0.39, zl, 0.004); }
+  for (let x = -len / 2 + 3; x < len / 2; x += 6) { const [yl, zl] = at(0.86); b.box('frame', 1.5, 0.12, 0.28, x, yl - 0.32, zl, 0.02); b.box('strip', 1.36, 0.09, 0.2, x, yl - 0.4, zl, 0.004); }
 }
 
 function pylon(b, x, z) { // floodlight mast: four braced legs and a head of shaded lamps
@@ -151,7 +152,7 @@ export function createStadium(scene, renderer) {
     const gaps = [-28, -14, 0, 14, 28].map((x) => [x, 1.6, 4, 9]); const t = tier(b, seats, { len: LX, z0: E0, y0: 1.0, rows: 24, rise: 0.46, run: 0.8, gaps, turn, place, aisle: 7 }); for (const [x, w] of gaps) portal(b, x, E0 + 4 * 0.8 + 0.1, 1.0 + 3 * 0.46, w * 2 - 0.7, 2.45, 3.4);
     b.box('brick', LX, t.yb + 4.2, 0.4, 0, (t.yb + 4.2) / 2, -t.zb - 0.2, 0.03); roof(b, LX, t.zb, 19, t.yb + 5.2, 0.1, { deep: 1.9 }); const zf = -(t.zb - 19) + 0.4, yf = t.yb + 7.1;
     b.add('red', new THREE.ExtrudeGeometry(new THREE.Shape([[-9, 0], [9, 0], [0, 3.4]].map((p) => new THREE.Vector2(...p))), { depth: 0.5, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 }), 0, yf + 0.3, zf - 0.4); for (const s of [-1, 1]) b.box('white', 9.9, 0.3, 0.8, s * 4.55, yf + 2.02, zf - 0.1, 0.04, 0, 0, -s * 0.3614);
-    b.add('frame', new THREE.CylinderGeometry(1.12, 1.12, 0.16, 40), 0, yf + 1.42, zf + 0.22, Math.PI / 2); b.add('strip', new THREE.CircleGeometry(1.0, 40), 0, yf + 1.42, zf + 0.31); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; b.box('frame', 0.05, i % 3 ? 0.12 : 0.22, 0.02, Math.sin(a) * 0.84, yf + 1.42 + Math.cos(a) * 0.84, zf + 0.33, 0.004, 0, 0, -a); } b.box('frame', 0.07, 0.62, 0.02, 0.2, yf + 1.62, zf + 0.35, 0.005, 0, 0, -0.8); b.box('frame', 0.05, 0.84, 0.02, -0.13, yf + 1.82, zf + 0.37, 0.005, 0, 0, 0.32);
+    b.add('frame', new THREE.CylinderGeometry(1.12, 1.12, 0.16, 40), 0, yf + 1.42, zf + 0.22, Math.PI / 2); b.add('white', new THREE.CircleGeometry(1.0, 40), 0, yf + 1.42, zf + 0.31); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; b.box('frame', 0.05, i % 3 ? 0.12 : 0.22, 0.02, Math.sin(a) * 0.84, yf + 1.42 + Math.cos(a) * 0.84, zf + 0.33, 0.004, 0, 0, -a); } b.box('frame', 0.07, 0.62, 0.02, 0.2, yf + 1.62, zf + 0.35, 0.005, 0, 0, -0.8); b.box('frame', 0.05, 0.84, 0.02, -0.13, yf + 1.82, zf + 0.37, 0.005, 0, 0, 0.32);
   });
   // Main stand: two tiers with a line of glass boxes, the tunnel, dugouts and a camera gantry.
   side(Math.PI / 2, (place, turn) => {
@@ -196,7 +197,8 @@ export function createStadium(scene, renderer) {
       turf.update(b, time, camera); root.userData.near(camera.position); goals.update(b, dt, camera); moving(goals.struck);
       // Moves in whole texels, so shadow edges do not crawl as you roll.
       const x = Math.round(b.x / snap) * snap, z = Math.round((b.z - 5) / snap) * snap; sun.target.position.set(x, 0, z); sun.position.set(x, 0, z).addScaledVector(from, 45);
-      marker.position.set(0, GOAL.height + 1.4 + Math.sin(time * 2.4) * 0.12, GOAL.z); marker.rotation.y = time * 1.3; moving(marker); crowd.update(time, excitement);
+      marker.position.set(0, GOAL.height + 1.4 + Math.sin(time * 2.4) * 0.12, GOAL.z); marker.rotation.y = time * 1.3; const show = b.netted ? 0 : THREE.MathUtils.clamp((b.z - GOAL.z - 5) / 5, 0, 1); marker.visible = show > 0; marker.scale.set(show, show * 1.5, show); // you can see the goal for yourself by then
+      moving(marker); crowd.update(time, excitement);
     },
     goals,
   };

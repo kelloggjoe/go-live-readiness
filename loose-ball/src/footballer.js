@@ -56,7 +56,7 @@ export function createFootballer(def, index, game = 'soccer') {
   const pose = { ...REST };
   // Nobody runs quite like anybody else.
   const own = (k) => (((index * 7919 + k * 104729) % 97) / 48.5) - 1, mine = { stride: 1 + own(1) * 0.05, arms: 1 + own(2) * 0.16, elbow: own(3) * 0.14, out: own(4) * 0.05, lean: own(5) * 0.025, toes: 0.1 + own(6) * 0.06 };
-  let stride, clock, last, yaw, since, before, plant, lod = 1;
+  let stride, clock, last, yaw, since, before, plant, lod = 1, dive = 1;
   const push = { x: 0, z: 0 }, target = new THREE.Vector3(), turn = new THREE.Quaternion(), tip = new THREE.Euler(0, 0, 0, 'YXZ'), at = {}, body = {}, bend = {};
 
   // Bones are only worked out once a frame, here, and not at all for players nobody can see.
@@ -78,7 +78,7 @@ export function createFootballer(def, index, game = 'soccer') {
   const settle = (p) => turn.setFromEuler(tip.set(p.tilt, p.py, p.sway + p.roll)).invert();
 
   // view: { sees(sphere), x, z }, where x and z are the middle of the shadow map.
-  function update(d, dt, camera, view) {
+  function update(d, dt, camera, view, ball) {
     body3.center.set(d.x, (d.y || 0) + 1, d.z); group.visible = !(d.y < -7.5) && (!view || Math.hypot(d.x - view.x, d.z - view.z) < 24 || view.sees(body3));
     if (!group.visible) { group.position.set(d.x, d.y || 0, d.z); if (last) { last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; } push.x = push.z = plant = 0; since = 1; before = d.state; return; }
     // How the body is really moving, in its own frame: along, sideways, turning, speeding up.
@@ -132,6 +132,10 @@ export function createFootballer(def, index, game = 'soccer') {
     } else if (d.state === 'crouch') set({ lean: 0.6, lh: -1.1, lk: 1.5, lf: -0.4, rh: -0.3, rk: 1.25, rf: 0.2, la: 0.8, ra: 0.8 });
     else if (d.state === 'slide') set({ lean: -0.3, tilt: -0.78, low: -0.74, air: 1, rh: -0.82, rk: 0.06, rf: 0.25, lh: -0.55, lk: 1.75, lf: 0.6, la: 0.9, ra: 0.5, lo: 0.8, ro: 1.0, nod: 0.7 });
     else if (d.state === 'getup') { ease = 7; set({ lean: 0.55, lh: -1.45, lk: 1.75, lf: -0.3, rh: -0.05, rk: 1.75, rf: 0.7, la: -0.3, ra: -0.6, low: -0.41, air: 1 }); }
+    else if (d.role === 'keeper' && d.state === 'gutted' && before === 'gutted' && since < 0.55) { // beaten: a full stretch toward the ball, too late
+      ease = 16; if (since < dt * 1.5) dive = Math.sign((ball.x - d.x) * Math.cos(d.heading) - (ball.z - d.z) * Math.sin(d.heading)) || 1; const l = dive > 0; set({ lean: 0.35, roll: -dive * 0.55, x: dive * 0.3, la: l ? -1.9 : -0.6, ra: l ? -0.6 : -1.9, lo: l ? 1.1 : 0.5, ro: l ? 0.5 : 1.1, le: l ? -0.1 : -0.7, re: l ? -0.7 : -0.1, lh: l ? -0.9 : -0.1, lk: l ? 1.1 : 0.15, rh: l ? -0.1 : -0.9, rk: l ? 0.15 : 1.1, ls: 0.25, rs: -0.25 });
+    } else if (d.state === 'gutted' && d.role !== 'keeper' && before === 'gutted' && since < (index % 5) * 0.11) { /* it takes a moment to sink in */ }
+    else if (d.role === 'keeper' && d.state === 'run' && ball && Math.hypot(ball.x - d.x, ball.z - d.z) < 9) { p.le = p.re = -0.75; p.la = p.ra = -0.35; p.lo = p.ro = 0.6; p.lean += 0.16; } // set, hands ready
     else if (d.state === 'gutted') { ease = 6; set({ lean: 0.5, lh: -0.1, lk: 0.2, lf: -0.1, rh: -0.1, rk: 0.2, rf: -0.1, la: -2.6, ra: -2.6, lo: 0.45, ro: 0.45, le: -2.1, re: -2.1, nod: 0.5 }); }
     else if (d.state === 'cheer') { const j = Math.abs(Math.sin(clock * 5.5 + index)); set({ lean: -0.1, lift: j * 0.3, la: -2.9, ra: -2.9, lo: 0.45, ro: 0.45, le: -0.25, re: -0.25, lk: 0.1 + j * 0.8, rk: 0.1 + j * 0.8, lh: -0.05 - j * 0.35, rh: -0.05 - j * 0.35, lf: j * 0.6, rf: j * 0.6, nod: -0.2 }); }
     else if (d.state === 'cast') { const q = Math.sin(d.t * 16) * 0.12; set({ lean: -0.1, la: -2.0 + q, ra: -2.0 - q, lo: 0.4, ro: 0.4, le: -0.45, re: -0.45, nod: 0.1, lh: -0.2, lk: 0.3, lf: -0.1, rh: 0.05, rk: 0.15, rf: -0.15 }); }

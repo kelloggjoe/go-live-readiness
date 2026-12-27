@@ -9,13 +9,15 @@ import { createStadium } from './stadium.js';
 import { createFootballer } from './footballer.js';
 import { loadKit } from './people.js';
 import { createLens } from './look.js';
+import { SKY } from './light.js';
 import { texturesReady, canvasTexture, sharpen } from './materials.js';
 import { createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
 import { createBall, ballLook } from './ball.js';
 import { createBetween } from './between.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
-import { startAudio, sound } from './audio.js';
+import { change } from './motion.js';
+import { startAudio, sound, step, rolling } from './audio.js';
 
 let calm = still;
 const people = loadKit('soccer'); people.catch(() => {}); // on its way while the fonts load
@@ -88,7 +90,7 @@ function load(i) {
   stadium.setSky(plan.sky); stadium.holes.set(sim.holes); stadium.turf.setHoles(sim.holes.length > 0); gadgets.set(sim); roll = 0;
   $('slope').hidden = !sim.tilting; excitement = 0;
   snap();
-  $('levelName').textContent = plan.name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS); $('stars').hidden = S.arcade; $('stars').innerHTML = starRow(0); shownBoost = 1; charge = fill = 0; $('sparks').replaceChildren(); freeze = 0; document.body.dataset.impact = ''; $('boost').classList.remove('fed'); $('boostBtn').classList.remove('fed');
+  $('levelName').textContent = plan.name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS); $('stars').hidden = S.arcade; $('stars').innerHTML = starRow(0); shownBoost = 1; charge = fill = hold = 0; $('sparks').replaceChildren(); freeze = 0; document.body.dataset.impact = ''; delete document.body.dataset.scored; gasped = 0; $('boost').classList.remove('fed'); $('boostBtn').classList.remove('fed');
 }
 
 function play(i) {
@@ -123,7 +125,7 @@ function card(title, text, primary, action, got = -1) {
 }
 const retry = () => (mode === 'menu' ? null : start());
 function finish() {
-  if (S.arcade) { if (sim.phase === 'goal') playRound(round + 1, sim.kicksLeft); else card(`Round ${round}`, newFar ? 'The furthest you have ever got.' : `Your furthest is round ${S.far}.`, 'Go again', retry); return; }
+  if (S.arcade) { if (sim.phase === 'goal') change('kick', () => { if (mode === 'game' && sim.phase === 'goal') playRound(round + 1, sim.kicksLeft); }, still); else card(`Round ${round}`, newFar ? 'The furthest you have ever got.' : `Your furthest is round ${S.far}.`, 'Go again', retry); return; }
   if (sim.phase === 'goal') {
     const t = sim.time, record = !S.best[S.level] || t < S.best[S.level]; if (record) { S.best[S.level] = t; save('best', S.best); }
     const got = sim.starCount, had = starTotal(); if (got > (S.stars[S.level] ?? 0)) { S.stars[S.level] = got; save('stars', S.stars); }
@@ -133,7 +135,7 @@ function finish() {
   } else card('Out of lives', S.levels[S.level].tip, 'Try again', retry);
 }
 function pause(on) {
-  if (on && mode === 'game') { mode = 'paused'; $('pauseRetry').textContent = S.arcade ? 'Start over' : 'Restart level'; document.body.dataset.mode = 'paused'; releaseAll(); $('resume').focus({ preventScroll: true }); }
+  if (on && mode === 'game') { mode = 'paused'; rolling(0); $('pauseRetry').textContent = S.arcade ? 'Start over' : 'Restart level'; document.body.dataset.mode = 'paused'; releaseAll(); $('resume').focus({ preventScroll: true }); }
   else if (!on && mode === 'paused') { mode = 'game'; document.body.dataset.mode = 'game'; $('view').focus(); }
 }
 
@@ -161,7 +163,7 @@ function resize() {
   dirty = 3; settled = 0;
   const w = innerWidth, h = innerHeight; ratio = quality();
   if (made.w !== w || made.h !== h || made.ratio !== ratio) { renderer.setDrawingBufferSize(w, h, ratio); Object.assign(made, { w, h, ratio }); } // even setting the same size again throws the picture away
-  lens.scale = Math.min(shrink, Math.sqrt(DETAIL.maxScene / (w * h * ratio * ratio))); lens.resize();
+  lens.scale = Math.min(shrink, Math.sqrt(DETAIL.maxScene / (w * h * ratio * ratio))); lens.resize(); SKY.uPixel.value = 1.2 / (h * ratio * lens.scale);
   camera.aspect = w / h;
   // Centre the scene in the space above whichever panel is open.
   const panel = mode === 'menu' ? document.querySelector('.foot') : mode === 'over' ? $('over') : null, cover = panel ? Math.min(panel.offsetHeight, h * 0.8) : 0;
@@ -221,44 +223,53 @@ function drawPows(dt) {
 
 const livesLeft = (n) => (n > 0 ? `${n} ${n === 1 ? 'life' : 'lives'} left` : '');
 // The big lettering is kept for losing a life. Everything else speaks through the picture and the sound.
-const HANDLERS = {
-  kicked(e) { shake = 1; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', livesLeft(sim.kicksLeft)); },
+let gasped = 0; const HANDLERS = {
+  kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', livesLeft(sim.kicksLeft)); },
   nutmeg(e) { pow(e.who); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
-  goal() { excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, net() { shake = 1.25; hitStop(); },
+  swing() { // beaten without a nutmeg: the crowd gasps, and turf flies where the kick should have landed
+    if (sim.phase !== 'play' || clock - gasped < 0.8) return; const d = sim.defenders.find((d) => d.state === 'swing' && d.t < 0.03 && Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z) < 1.7);
+    if (d) { gasped = clock; jolt.v -= 0.45; turf(d.x + Math.sin(d.heading) * 0.5, d.z + Math.cos(d.heading) * 0.5, 9, 0.8); sound('missed', {}, side(d.x, d.z)); }
+  },
+  goal() { document.body.dataset.scored = 1; excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, net() { shake = 1.25; hitStop(); },
   star(e) { $('stars').innerHTML = starRow(sim.starCount); turf(e.x, e.z, 5, 0.6); },
   squash(e) { turf(e.x, e.z, 14); },
   post() { shake = 0.3; },
-  hop() { hopUsed(); },
+  hop() { hopUsed(); ball.squash(-0.16); turf(sim.ball.x, sim.ball.z, 3, 0.5); },
+  bounce(e) { const p = Math.min(1, (e.power ?? 3) / 9); ball.squash(0.1 + p * 0.2); jolt.v -= p * 0.9; if (sim.ball.y < 0.3) turf(sim.ball.x, sim.ball.z, 2 + Math.round(p * 6), 0.4 + p * 0.5); },
+  wall(e) { shake = Math.max(shake, Math.min(0.5, (e.power ?? 3) / 14)); ball.squash(0.14); }, bump() { shake = Math.max(shake, 0.3); ball.squash(0.14); }, boing() { ball.squash(-0.25); jolt.v -= 0.6; },
   fall() { if (sim.phase === 'play') banner('Down you go!', livesLeft(sim.kicksLeft - 1)); }, // after a kick, that life has been called already
   collapse(e) { shake = Math.max(shake, 0.55); turf(e.x, e.z, 20, 1.6); },
 
 };
 
 // Jump the camera straight to where it wants to be.
-function snap() { yaw = wantYaw(); aimCamera(); eye.copy(want); look.copy(wantLook); }
+function snap() { jolt.y = jolt.v = 0; yaw = wantYaw(); aimCamera(); eye.copy(want); look.copy(wantLook); }
 // Football can score anywhere on the line, so its camera looks straight upfield.
+const jolt = { y: 0, v: 0 }; // the camera dips as the ball lands
 const wantYaw = () => (game === 'football' ? THREE.MathUtils.clamp(sim.ball.x * 0.008, -0.3, 0.3) : THREE.MathUtils.clamp(Math.atan2(sim.ball.x, sim.ball.z - GOAL.z + 8), -1.25, 1.25));
 const EDGE_X = PITCH.halfW + PITCH.apron - 0.3, EDGE_Z = PITCH.halfL + PITCH.apron - 0.3;
 function aimCamera() {
-  const b = sim.ball, y = Math.max(-0.4, b.y), menuView = mode === 'menu', scored = sim.phase === 'goal' && game === 'soccer', dist = menuView ? 2.1 : scored ? 4.6 : 3.3, a = yaw + (scored ? goalSide * 0.62 : menuView ? Math.sin(clock * 0.25) * 0.12 : 0);
+  const b = sim.ball, y = Math.max(-0.4, b.y), menuView = mode === 'menu', scored = sim.phase === 'goal' && game === 'soccer', dist = menuView ? 2.1 : scored ? 3.7 : 3.3, a = yaw + (scored ? goalSide * 0.62 : menuView ? Math.sin(clock * 0.25) * 0.12 : 0);
   want.set(b.x + Math.sin(a) * dist, (menuView ? 0.5 : 1.25) + y * 0.55, b.z + Math.cos(a) * dist);
-  if (scored) { want.x = THREE.MathUtils.clamp(b.x * 0.4 + goalSide * 2.6, -3, 3); want.z = Math.max(want.z, GOAL.z + 2.3); } // off to one side in front of the goal, to watch the net go
+  if (scored) { want.x = THREE.MathUtils.clamp(b.x * 0.4 + goalSide * 2.6, -3, 3); want.z = Math.max(want.z, GOAL.z + 1.5); } // off to one side in front of the goal, to watch the net go
   want.x = THREE.MathUtils.clamp(want.x, -EDGE_X, EDGE_X); want.z = Math.min(want.z, EDGE_Z); // stay out of the stands
   wantLook.set(b.x - Math.sin(a) * 4, (menuView ? 0.7 : 0.55) + y * 0.5, b.z - Math.cos(a) * 4);
-  if (scored) wantLook.set(b.x * 0.8, 0.5 + y * 0.5, b.z);
+  if (scored) { want.y = 0.42; want.z -= Math.min(0.9, sim.phaseTime * 0.5); wantLook.set(b.x * 0.8, 1.15 + y * 0.35, b.z); } // low and slowly closing in, so the crowd going up is behind the net
 }
 
 function follow(dt) {
   const b = sim.ball, target = wantYaw();
   yaw += (target - yaw) * (1 - Math.exp(-3 * dt)); aimCamera();
   const k = 1 - Math.exp(-(sim.phase === 'kicked' ? 5 : 14) * dt); eye.lerp(want, k); look.lerp(wantLook, k);
-  shake = Math.max(0, shake - dt * 2.4); const s = calm ? 0 : shake * shake * 0.12;
-  camera.position.set(eye.x + (Math.random() - 0.5) * s, eye.y + (Math.random() - 0.5) * s, eye.z); camera.lookAt(look);
+  shake = Math.max(0, shake - dt * 2.4); jolt.v += (-jolt.y * 260 - jolt.v * 22) * Math.min(dt, 1 / 60); jolt.y += jolt.v * Math.min(dt, 1 / 60);
+  // The shake is a few waves that never line up and not fresh dice for every picture, so it is the same shake at any frame rate.
+  const s = calm ? 0 : shake * shake, wave = (a, b, c) => Math.sin(clock * a) * 0.5 + Math.sin(clock * b + 1.7) * 0.32 + Math.sin(clock * c + 4.1) * 0.18;
+  camera.position.set(eye.x + wave(61, 97, 139) * s * 0.05, eye.y + wave(71, 89, 151) * s * 0.05 + (calm ? 0 : jolt.y), eye.z); camera.lookAt(look); if (s > 0) camera.rotateZ(wave(53, 83, 127) * s * 0.012);
   // Tipping the camera one way looks just like tipping the stadium the other.
   const sx = sim.slope.x, sz = sim.slope.z, side = sx * Math.cos(yaw) - sz * Math.sin(yaw), back = sx * Math.sin(yaw) + sz * Math.cos(yaw);
   if (sim.tilting) { roll += (side * 0.036 - roll) * (1 - Math.exp(-5 * dt)); if (!calm) { camera.rotateZ(roll); camera.rotateX(back * 0.012); }
     $('slopeDot').style.transform = `translate(${side * 4.4}px,${back * 4.4}px)`; }
-  const fov = (camera.aspect < 0.8 ? 74 : 62) + (sim.bursting && !calm ? 9 : 0);
+  const fov = (camera.aspect < 0.8 ? 74 : 62) + (sim.bursting && !calm ? 9 : 0) - (mode !== 'menu' && sim.phase === 'goal' && game === 'soccer' ? 9 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-8 * dt)); camera.updateProjectionMatrix(); }
 }
 
@@ -279,14 +290,20 @@ function warn() { // arrows for danger the camera cannot see: a defender about t
 
 // Soft dark patches where feet and the ball meet the grass, which the sun's shadow alone does not give.
 const spot = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), touch = new THREE.InstancedMesh(spot, cutHoles(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: '#000', opacity: 0.62, alphaMap: canvasTexture(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#999'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }) })), 110); touch.frustumCulled = false; touch.renderOrder = 1; scene.add(touch);
-const foot = new THREE.Vector3();
+const foot = new THREE.Vector3(), side = (x, z) => ((x - eye.x) * Math.cos(yaw) - (z - eye.z) * Math.sin(yaw)) / (3 + Math.hypot(x - eye.x, z - eye.z)); // side: how far to the left or right of the camera something is
 let marks = 0;
 function put(x, y, z, size) { if (marks >= 110) return; const s = size * (1 + Math.max(0, y) * 1.6), k = Math.max(0.001, 1 - Math.max(0, y) * 2.2); dummy.position.set(x, 0.012 + marks * 0.00004, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(k < 0.05 ? 0.0001 : s); dummy.updateMatrix(); touch.setMatrixAt(marks++, dummy.matrix); }
 function shadows() {
   marks = 0;
   if (!sim.falling) put(sim.ball.x, sim.ball.y - BALL.r, sim.ball.z, 0.4);
-  for (const { view } of players) { if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
+  for (const [i, { view }] of players.entries()) { const d = sim.defenders[i]; if (!d) continue; const speedOf = Math.hypot(d.vx, d.vz); if (view.group.visible && view.group.position.y > -0.05) putLong(view.group.position.x, view.group.position.z); if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); const down = foot.y < 0.13; if (down && b.lifted && mode === 'game') { const far = Math.hypot(foot.x - sim.ball.x, foot.z - sim.ball.z); if (far < 12 && speedOf > 1.5) step(side(foot.x, foot.z) * 0.8, (1 - far / 12) ** 2, Math.min(1, speedOf / 7)); } b.lifted = !down; put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
   dummy.scale.setScalar(1); touch.count = marks; touch.instanceMatrix.needsUpdate = true;
+}
+
+// A long soft shadow for players beyond the reach of the real ones, growing in as the real one ends.
+function putLong(x, z) {
+  const away = Math.hypot(x - sim.ball.x, z - sim.ball.z + 5), k = THREE.MathUtils.smoothstep(away, 12, 16), s = SKY.uSunDir.value, flat = Math.hypot(s.x, s.z); if (k <= 0 || marks >= 110) return;
+  const long = Math.min(5, (1.7 * flat) / Math.max(0.1, s.y)) + 0.5; dummy.position.set(x - (s.x / flat) * long * 0.42, 0.012 + marks * 0.00004, z - (s.z / flat) * long * 0.42); dummy.rotation.set(0, Math.atan2(s.x, s.z), 0); dummy.scale.set(0.95 * k, 1, long * k * 1.25); dummy.updateMatrix(); touch.setMatrixAt(marks++, dummy.matrix);
 }
 
 // Nutmegs fill the burst bar, and you should feel it without reading anything: green sparks fly from
@@ -296,8 +313,8 @@ function feed(d) {
   const bar = $('boostFill').parentElement, box = bar.getBoundingClientRect(), wrap = $('boost'); local.set(d.x, 0.35, d.z).project(camera);
   const x0 = THREE.MathUtils.clamp((local.x + 1) / 2, 0.2, 0.8) * innerWidth, y0 = local.z < 1 ? THREE.MathUtils.clamp((1 - local.y) / 2, 0.3, 0.8) * innerHeight : innerHeight * 0.7;
   if (!still) for (let i = 0; i < 12; i++) {
-    const el = document.createElement('i'), x1 = box.left + box.width * (0.08 + 0.84 * (i / 11)), y1 = box.top + box.height / 2, bend = (i % 2 ? 1 : -1) * (60 + i * 9), at = (x, y, s) => `translate(${x}px,${y}px) scale(${s})`; $('sparks').append(el);
-    el.animate([{ transform: at(x0, y0, 0.4), easing: 'cubic-bezier(.1,.8,.4,1)' }, { transform: at(x0 + bend, y0 - 30 - (i % 4) * 22, 1.5), offset: 0.38, easing: 'cubic-bezier(.6,0,.9,.5)' }, { transform: at(x1, y1, 0.7) }], { duration: 430 + i * 22, fill: 'both' }).onfinish = () => el.remove();
+    const el = document.createElement('i'), x1 = box.left + box.width * (0.08 + 0.84 * (i / 11)), y1 = box.top + box.height / 2, turn = (i + Math.random()) * 0.5236, burst = 45 + Math.random() * 110, at = (x, y, s) => `translate(${x}px,${y}px) scale(${s})`; $('sparks').append(el);
+    el.animate([{ transform: at(x0, y0, 0.4), easing: 'cubic-bezier(.1,.8,.4,1)' }, { transform: at(x0 + Math.cos(turn) * burst, y0 + Math.sin(turn) * burst * 0.7 - 30, 0.55 + Math.random() * 0.9), offset: 0.38, easing: 'cubic-bezier(.6,0,.9,.5)' }, { transform: at(x1, y1, 0.7) }], { duration: 430 + i * 22, fill: 'both' }).onfinish = () => el.remove();
   }
   fill = still ? 0 : 0.36; wrap.classList.remove('fed'); void wrap.offsetWidth; wrap.classList.add('fed'); $('boostBtn').classList.remove('fed'); void $('boostBtn').offsetWidth; $('boostBtn').classList.add('fed');
 }
@@ -311,15 +328,15 @@ function hud(dt = 0) {
   say('fill', Math.round(shownBoost * 500), (v) => { H.boostFill.style.transform = `scaleX(${v / 500})`; }); say('winded', !!(sim.winded || sim.spell?.kind === 'heavy'), (v) => H.boost.classList.toggle('winded', v));
   const s = sim.spell; say('curse', !s, (v) => { H.curse.hidden = v; });
   if (s) { say('spell', s.kind, (k) => { H.curse.style.setProperty('--c', SPELLS[k].color); H.curseName.textContent = SPELLS[k].name; }); H.curseFill.style.transform = `scaleX(${Math.max(0, s.t / s.secs)})`; }
-  const m = ball.mesh.material; if (s) { m.emissive.set(SPELLS[s.kind].color); m.emissiveIntensity = 0.55; } else { m.emissive.set('#fff'); m.emissiveIntensity = ball.glow || (sim.dark ? 0.14 : 0); if (charge > 0) { m.emissive.set('#39d353'); m.emissiveIntensity = Math.max(ball.glow, charge * 1.1); } }
+  const m = ball.mesh.material; if (s) { m.emissive.set(SPELLS[s.kind].color); m.emissiveIntensity = 0.55; } else { m.emissive.set('#fff'); m.emissiveIntensity = ball.glow || (sim.dark ? 0.2 : 0); if (charge > 0) { m.emissive.set('#39d353'); m.emissiveIntensity = Math.max(ball.glow, charge * 1.1); } }
 }
 
 // Impact frames: as the ball meets the net everything stops for a moment, and the picture is swapped for
 // two hard black and white drawings of itself with speed lines bursting from the ball. Off with camera shake.
-const FREEZE = 0.17; let freeze = 0;
+const FREEZE = 0.17; let freeze = 0, hold = 0; // hold: a kick stops everything too, but only for four pictures and with nothing drawn over it
 function hitStop() {
   if (calm) return; freeze = FREEZE; local.set(sim.ball.x, sim.ball.y, sim.ball.z).project(camera);
-  const w = innerWidth, h = innerHeight, cx = (local.x + 1) / 2 * w, cy = (1 - local.y) / 2 * h, far = Math.hypot(w, h), near = Math.min(w, h) * 0.17, at = (a, r) => `${(cx + Math.cos(a) * r).toFixed(0)},${(cy + Math.sin(a) * r).toFixed(0)}`, lines = (seed) => { let d = ''; for (let i = 0; i < 64; i++) { const a = ((i + Math.random() * 0.8) / 64) * Math.PI * 2, wide = 0.008 + Math.random() * 0.026; d += `M${at(a, near * (1 + Math.random() * seed))}L${at(a - wide, S.far)} ${at(a + wide, S.far)}Z`; } return d; };
+  document.body.style.setProperty('--flash', plan.sky.sunPower > 2.6 && !plan.sky.night ? 1.15 : 2.1); const w = innerWidth, h = innerHeight, cx = (local.x + 1) / 2 * w, cy = (1 - local.y) / 2 * h, far = Math.hypot(w, h), near = Math.min(w, h) * 0.17, at = (a, r) => `${(cx + Math.cos(a) * r).toFixed(0)},${(cy + Math.sin(a) * r).toFixed(0)}`, lines = (seed) => { let d = ''; for (let i = 0; i < 64; i++) { const a = ((i + Math.random() * 0.8) / 64) * Math.PI * 2, wide = 0.008 + Math.random() * 0.026; d += `M${at(a, near * (1 + Math.random() * seed))}L${at(a - wide, far)} ${at(a + wide, far)}Z`; } return d; };
   $('impact').innerHTML = `<path d="${lines(1.3)}"/><path d="${lines(2.4)}"/><path d="${lines(3.2)}"/>`; drawImpact();
 }
 function drawImpact() { const k = freeze > FREEZE * 0.66 ? '1' : freeze > FREEZE * 0.3 ? '2' : freeze > 0 ? '3' : ''; if (document.body.dataset.impact !== k) document.body.dataset.impact = k; }
@@ -328,10 +345,11 @@ function advance(dt, raw = dt) {
   const i = readInput(dt), c = Math.cos(yaw), s = Math.sin(yaw);
   const input = { x: i.x * c - i.y * s, z: -i.x * s - i.y * c, boost: i.boost, hop: i.hop && mode === 'game' };
   if (sim.phase === 'goal' && game === 'soccer' && !calm && sim.ball.netted && sim.phaseTime < 0.3) dt *= 0.3; // full speed into the net, then a beat of slow motion as it stretches
+  if (hold > 0) { hold -= raw; if (hold > 0) return; }
   if (freeze > 0) { freeze -= raw; drawImpact(); if (freeze > 0) return; }
   // The rules run up to or just past the present, so the blend between the last two steps lands exactly on now.
   for (spare += dt; spare > 0; spare -= STEP) { if (spare <= STEP) between.before(sim); sim.step(STEP, input); }
-  for (const e of sim.events) { sound(e.type); HANDLERS[e.type]?.(e); } sim.events.length = 0;
+  for (const e of sim.events) { const at = e.who ?? e; if (at.x === undefined) sound(e.type, e); else { const far = Math.hypot(at.x - sim.ball.x, at.z - sim.ball.z); sound(e.type, e, side(at.x, at.z), 1 / (1 + far * 0.08)); } HANDLERS[e.type]?.(e); } sim.events.length = 0;
   if (mode === 'game' && ((sim.phase === 'goal' && sim.phaseTime > 1.9) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
 
@@ -356,25 +374,26 @@ function draw(dt) {
 function picture(dt) {
   ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
   sim.defenders.forEach((d, i) => {
-    const { view, ring } = players[i]; view.update(d, dt, camera, sight);
+    const { view, ring } = players[i]; view.update(d, dt, camera, sight, sim.ball);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
     if (winding) { ring.position.set(d.x, 0.03, d.z); ring.scale.setScalar(d.reach); ring.children[1].scale.setScalar(Math.min(1, d.t / (d.state === 'crouch' ? 0.34 : d.windup))); }
     if (d.role === 'ref') {
       const casting = d.state === 'cast'; ring.visible = d.state !== 'fallen'; ring.position.set(d.x, 0.025, d.z); ring.scale.setScalar(REF_RANGE);
       ring.children[1].visible = casting; ring.children[1].scale.setScalar(Math.min(1, d.t / 1.1) || 0.01);
     }
-    if (d.dash > 0 && Math.random() < 0.25) turf(d.x, d.z, 1, 0.6);
-    if (d.state === 'slide' && Math.random() < 0.5) turf(d.x, d.z, 1, 0.8);
+    if (d.dash > 0 && Math.random() < 15 * dt) turf(d.x, d.z, 1, 0.6);
+    if (d.state === 'slide' && Math.random() < 30 * dt) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
     view.setGhost(mode !== 'menu' && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55);
   });
+  if (mode === 'game' && sim.bursting && sim.ball.y < 0.2 && Math.random() < 34 * dt) turf(sim.ball.x, sim.ball.z, 1, 0.55);
   let flying = plays < 2; // drawn once behind the title, so the first kick does not wait for its shader
   for (let i = 0; i < BITS; i++) { const p = bit[i]; if (p.y <= -5) continue; flying = true; p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.y * 9, i, p.x * 5); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); }
   bits.visible = flying; if (flying) bits.instanceMatrix.needsUpdate = true;
   stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt, camera); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
-  hud(dt); warn(); drawPows(dt);
+  hud(dt); warn(); drawPows(dt); rolling(mode === 'game' && sim.ball.y < BALL.r + 0.03 && !sim.falling ? Math.hypot(sim.ball.vx, sim.ball.vz) : 0);
 }
 
 // One of each kind of thing that throws a shadow, dressed as the renderer will draw it into the shadow map.

@@ -53,12 +53,12 @@ const PAINT = `precision highp float; varying vec2 v; uniform float uFootball, u
   }`;
 
 const TURF = `
-  uniform float uFootball, uWet; uniform sampler2D uPaint, uField, uMix;
+  uniform float uFootball, uWet, uRush; uniform sampler2D uPaint, uField, uMix;
   #define GROW 0.
   ${MARKINGS}
   vec2 fieldAt(vec2 p) { return p / vec2(${f(W * 2)}, ${f(L * 2)}) + .5; }
   // Mown stripes are one grass lying two ways, so how strong they look depends on where you stand.
-  vec3 turfTint(vec3 c, vec2 p, vec3 eye) { float s = clamp(sin(p.y * 3.14159 / 5.25) * 6., -1., 1.); return c * c * ${MOST} * (1. + .2 * s * normalize(eye.xz - p + 1e-4).y); }
+  vec3 turfTint(vec3 c, vec2 p, vec3 eye) { float s = clamp(sin(p.y * 3.14159 / 5.25) * 6., -1., 1.); return c * c * ${MOST} * (1. + .27 * s * normalize(eye.xz - p + 1e-4).y); }
   vec4 paintAt(vec2 p) { if (uFootball < .5) return vec4(0.); vec4 t = textureLod(uPaint, vec2(p.x / ${f(PITCH.halfW * 2)} + .5, .5 - p.y / ${f(PITCH.halfL * 2)}), 0.); t.a = smoothstep(.35, .65, t.a); return t; }
 `;
 
@@ -81,7 +81,7 @@ function fieldPaint() { // football's numbers and end zones, one picture for the
 }
 
 export function createTurf(root, renderer, shadow) {
-  const U = { uFootball: { value: 0 }, uWet: { value: 0 }, uPaint: { value: null }, uField: { value: null }, uMix: { value: null }, at: { value: new THREE.Vector2() }, uBall: { value: new THREE.Vector3() }, uTime: { value: 0 } }, paint = paintField(renderer, U);
+  const U = { uFootball: { value: 0 }, uWet: { value: 0 }, uPaint: { value: null }, uField: { value: null }, uMix: { value: null }, at: { value: new THREE.Vector2() }, uBall: { value: new THREE.Vector3() }, uTime: { value: 0 }, uRush: { value: 0 } }, paint = paintField(renderer, U);
   const g = new THREE.PlaneGeometry(W * 2, L * 2, 1, 1).rotateX(-Math.PI / 2), m = surface('grass', { roughness: 1 });
   m.onBeforeCompile = (s) => {
     if (m.defines.HOLES) patchHoles(s); else { s.vertexShader = 'varying vec2 vGround;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.)).xz;'); s.fragmentShader = 'varying vec2 vGround;\n' + s.fragmentShader; }
@@ -92,7 +92,7 @@ export function createTurf(root, renderer, shadow) {
     s.fragmentShader = `varying vec3 vUp, vEast, vSouth;\n${SKY_GLSL}` + s.fragmentShader;
     s.fragmentShader = s.fragmentShader.replace('void main() {', NOISE + TURF + QUICK_SHADOW + 'vec3 gHeight; float gMud, gFar; void main() {')
       .replace('#include <map_fragment>', `
-        vec2 P = vGround, dx = dFdx(P), dy = dFdy(P), aa = abs(dx) + abs(dy); gFar = smoothstep(3., 26., length(vViewPosition)); vec4 fieldC = texture2D(uField, fieldAt(P)); vec3 mixC = texture2D(uMix, fieldAt(P)).rgb;
+        vec2 P = vGround, dx = dFdx(P), dy = dFdy(P), aa = abs(dx) + abs(dy); gFar = smoothstep(3. - uRush, 26. - 8. * uRush, length(vViewPosition)); vec4 fieldC = texture2D(uField, fieldAt(P)); vec3 mixC = texture2D(uMix, fieldAt(P)).rgb;
         float pick = smoothstep(.35, .65, mixC.r); const mat2 turn = mat2(.8, .6, -.6, .8); vec3 tex = vec3(.0496, .0976, .0178); gHeight = vec3(.5);
         vec2 u1 = P / ${f(0.95)}, u2 = turn * P / 1.31 + .37; // most of the pitch shows only one of the two lays
         if (gFar < 1.) { // beyond that the grain of the grass is finer than a pixel
@@ -127,7 +127,7 @@ export function createTurf(root, renderer, shadow) {
     setWet(w) { U.uWet.value = w; },
     // Pitches without holes get a shader that knows nothing about them.
     setHoles(on) { if (m.defines.HOLES !== on) { m.defines.HOLES = on; m.needsUpdate = true; } blades?.setHoles(on); },
-    update(b, time, camera) { U.at.value.set(b.x, b.z - 1.5); U.uBall.value.set(b.x, b.y, b.z); U.uTime.value = time; blades?.update(U.at.value, camera); }, // the patch sits a little ahead of the ball, where the camera is looking
+    update(b, time, camera) { U.at.value.set(b.x, b.z - 1.5); U.uBall.value.set(b.x, b.y, b.z); U.uTime.value = time; U.uRush.value = Math.min(1.3, Math.hypot(b.vx, b.vz) * 0.085); blades?.update(U.at.value, camera); }, // the patch sits a little ahead of the ball, where the camera is looking
   };
 }
 
@@ -152,7 +152,7 @@ function createBlades(root, U, shadow) {
       ${TURF}${SKY_GLSL}${SHADE_GLSL}${HOLES}
       void main() {
         vec2 cell = at + mod(seed.xy * ${f(S)} - at, ${f(S)}) - ${f(S / 2)}; float away = length(cell - at); vLit = vec3(0.); gl_Position = vec4(2., 2., 2., 1.);
-        if (away > ${f(S * 0.485)}) return;
+        if (away > ${f(S * 0.485)} || abs(cell.x) > ${f(PITCH.halfW + PITCH.apron)} || abs(cell.y) > ${f(PITCH.halfL + PITCH.apron)}) return; float far = smoothstep(2.5, 6.5, away);
         vec4 clip = projectionMatrix * (viewMatrix * vec4(cell.x, 0., cell.y, 1.)); if (clip.w < -.3 || abs(clip.x) > clip.w + .35 || clip.y < -clip.w - .35) return; // off the screen, so there is no colour to work out
         vec4 fieldC = textureLod(uField, fieldAt(cell), 0.); if (fieldC.a > .35 + seed.w * .6) return; // trodden away
         float soil = 0.;
@@ -165,12 +165,12 @@ function createBlades(root, U, shadow) {
         vec2 off = cell - uBall.xz; float near = length(off), flatten = smoothstep(.24, .1, near) * smoothstep(.34, .15, uBall.y); p.y *= 1. - .8 * flatten; p.xz += off / (near + .01) * flatten * .05 * position.y;
         p.xz += cell; vec4 view = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * view;
 
-        float h = position.y; vec3 c = turfTint(fieldC.rgb, cell, cameraPosition) * mix(.5, 1.75, h) * (.72 + .5 * seed.w); c = mix(c, c * vec3(1.7, 1.25, .8), step(.93, seed.w) * .6);
+        float h = position.y; vec3 c = turfTint(fieldC.rgb, cell, cameraPosition) * mix(mix(.5, 1.75, h) * (.72 + .5 * seed.w), 1.45, far); c = mix(c, c * vec3(1.7, 1.25, .8), step(.93, seed.w) * .6 * (1. - far)); // far off, blades melt into the turf instead of speckling it
         if (uFootball > .5) { vec4 deco = paintAt(cell); c = mix(c, deco.rgb * deco.rgb * mix(.35, 1., h) * .9, deco.a * .85); }
         if (textureLod(uMix, fieldAt(cell), 0.).g > .004) c = mix(c, vec3(.74) * mix(.4, 1., h), markings(cell, vec2(0.), vec2(0.)) * .9); c *= 1. - .15 * uWet;
-        vec3 right = vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x), back = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z), n = normalize(vec3(0., 1., 0.) + right * bend.z * .35 + back * .15), eye = normalize(cameraPosition - p), soft, spec, sun, shine;
+        vec3 right = vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x), back = vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z), n = normalize(vec3(0., 1., 0.) + (right * bend.z * .35 + back * .15) * (1. - far)), eye = normalize(cameraPosition - p), soft, spec, sun, shine;
         rough(n, eye, reflect(-eye, n), .62, 1., soft, spec, sun, shine); float lit = inSun(p + vec3(0., .018, 0.)), through = pow(max(dot(-eye, uSunDir), 0.), 4.); // light also comes through a blade from behind
-        vLit = c * (sun * lit * mix(.55, 1.15, h) + soft + vec3(1.2, 1.3, .3) * uSunColor * through * h * .35) + shine * lit * h * (.35 + uWet) + spec; vLit = soiled(vLit, soil);
+        vLit = c * (sun * lit * mix(mix(.55, 1.15, h), 1.1, far) + soft + vec3(1.2, 1.3, .3) * uSunColor * through * h * .35) + shine * lit * h * (.35 + uWet) + spec; vLit = soiled(vLit, soil);
       }`,
     fragmentShader: 'centroid varying vec3 vLit; void main() { gl_FragColor = vec4(vLit, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   });
