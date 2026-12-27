@@ -4,6 +4,7 @@
 // margin: gap from the lines to the boards, which keep everything in play.
 // apron: how far the grass carries on behind the boards.
 import { stepEgg, lineUp, restHeight, axis, lying } from './egg.js';
+import { length2 } from './gait.js';
 
 export const PITCH = { halfW: 34, halfL: 52.5, margin: 0.3, apron: 3.5 };
 export const GOAL = { halfW: 3.66, height: 2.44, depth: 2, z: -52.5 };
@@ -55,7 +56,7 @@ const REF_CAST = 1.1; // seconds to get out of range once a cast starts
 // the same formula, so what you see is exactly what you can fall down.
 export function holeAt(h, x, z, pad = 0) {
   const u = (x - h.x) / (h.rx + pad), v = (z - h.z) / (h.rz + pad), a = Math.atan2(v, u), s = h.x * 1.7 + h.z;
-  return Math.hypot(u, v) / (1 + 0.1 * Math.sin(3 * a + s) + 0.06 * Math.sin(7 * a + 2 * s));
+  return length2(u, v) / (1 + 0.1 * Math.sin(3 * a + s) + 0.06 * Math.sin(7 * a + 2 * s));
 }
 
 // Is the point in this hole's outline, grown by pad? Checks the box first, as it is cheap.
@@ -68,7 +69,7 @@ export const TORCH = { range: 13, half: 0.42 }; // metres, and half the beam's a
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // Answers from steer() and avoid() go in here: x, z and where to look (NaN for nowhere). Handing back a
 // new object for every player at every step would leave megabytes a second to clean up.
-const GO = new Float64Array(3), TURNS = [0.5, 1, 1.5, 2];
+const GO = new Float64Array(3), NEAR = [], TURNS = [0.5, 1, 1.5, 2];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Sim {
@@ -95,7 +96,7 @@ export class Sim {
     this.falling = false;
     this.spell = null;
     this.pads = (level.pads ?? []).map(([x, z]) => ({ x, z, hit: 9 }));
-    this.mowers = (level.mowers ?? []).map(([x0, z0, x1, z1, speed]) => ({ x0, z0, x1, z1, speed, len: Math.hypot(x1 - x0, z1 - z0), at: 0, dir: 1, size: 1, hunt: false, x: x0, z: z0, heading: Math.atan2(x1 - x0, z1 - z0) }));
+    this.mowers = (level.mowers ?? []).map(([x0, z0, x1, z1, speed]) => ({ x0, z0, x1, z1, speed, len: length2(x1 - x0, z1 - z0), at: 0, dir: 1, size: 1, hunt: false, x: x0, z: z0, heading: Math.atan2(x1 - x0, z1 - z0) }));
     if (level.hunter) { const [x, z, speed, size] = level.hunter; this.mowers.push({ x0: x, z0: z, x1: x, z1: z - 1, speed, len: 1, at: 0, dir: 1, size, hunt: true, x, z, heading: 0 }); }
     this.sprinklers = (level.sprinklers ?? []).map(([x, z], i) => ({ x, z, at: (i * 2.3) % SPRINKLER.every, on: false, wet: 0 }));
     this.dark = !!level.dark;
@@ -152,7 +153,7 @@ export class Sim {
     }
     if (this.tilting) {
       if (this.tilting.boss) { // downhill is wherever he is
-        const d = this.defenders.find((q) => q.boss), x = d.x - this.ball.x, z = d.z - this.ball.z, l = Math.hypot(x, z) || 1, p = this.time > WAKE ? this.tilting.power : 0; this.slopeTo.x = (x / l) * p; this.slopeTo.z = (z / l) * p;
+        const d = this.defenders.find((q) => q.boss), x = d.x - this.ball.x, z = d.z - this.ball.z, l = length2(x, z) || 1, p = this.time > WAKE ? this.tilting.power : 0; this.slopeTo.x = (x / l) * p; this.slopeTo.z = (z / l) * p;
       } else if (this.time > this.slopeNext) {
         let i; do i = Math.floor(this.random() * 4); while (i === this.slopeLast);
         this.slopeLast = i; this.slopeNext = this.time + this.tilting.period;
@@ -166,9 +167,9 @@ export class Sim {
   }
 
   moveEgg(dt, input) {
-    const b = this.ball, over = this.falling || (this.holes.length && this.inHole(b.x, b.z)), quick = Math.hypot(b.vx, b.vz);
+    const b = this.ball, over = this.falling || (this.holes.length && this.inHole(b.x, b.z)), quick = length2(b.vx, b.vz);
     if (input && b.air < 0.13) { // rolling prefers to be side-on to where it is going
-      const l = Math.hypot(input.x, input.z); lineUp(b, [-input.z / l, 0, input.x / l], 55, dt);
+      const l = length2(input.x, input.z); lineUp(b, [-input.z / l, 0, input.x / l], 55, dt);
     } else if (this.bursting && quick > 1) { // a burst in the air tightens into a spiral
       const d = [b.vx / quick, 0, b.vz / quick], u = axis(b.q), f = Math.exp(-9 * dt), s = b.w[0] * u[0] + b.w[1] * u[1] + b.w[2] * u[2], to = Math.sign(s || 1) * Math.max(35, Math.abs(s));
       for (let i = 0; i < 3; i++) b.w[i] = b.w[i] * f + u[i] * to * (1 - f);
@@ -184,7 +185,7 @@ export class Sim {
   // How long before the ball arrives a diving keeper goes. Too soon and he is on the floor when it gets there.
   nerve() { return DIVE.early[0] + (DIVE.early[1] - DIVE.early[0]) * this.random(); }
   // How slick the grass is here, from 0 to 1.
-  wetAt(x, z) { let w = 0; for (const s of this.sprinklers) if (s.wet > w && Math.hypot(x - s.x, z - s.z) < SPRINKLER.r * (0.3 + 0.7 * Math.min(1, s.wet * 2))) w = s.wet; return Math.min(1, w * 1.6); }
+  wetAt(x, z) { let w = 0; for (const s of this.sprinklers) if (s.wet > w && length2(x - s.x, z - s.z) < SPRINKLER.r * (0.3 + 0.7 * Math.min(1, s.wet * 2))) w = s.wet; return Math.min(1, w * 1.6); }
 
   moveExtras(dt) {
     for (const s of this.sprinklers) {
@@ -202,8 +203,8 @@ export class Sim {
         const f = m.at / m.len; m.x = m.x0 + (m.x1 - m.x0) * f; m.z = m.z0 + (m.z1 - m.z0) * f;
         want = Math.atan2((m.x1 - m.x0) * m.dir, (m.z1 - m.z0) * m.dir); m.heading = wrap(m.heading + clamp(wrap(want - m.heading), -6 * dt, 6 * dt));
       }
-      if (live && this.phase === 'play' && Math.hypot(b.x - m.x, b.z - m.z) < MOWER.r * m.size + BALL.r && b.y < MOWER.height * m.size) this.kick({ heading: want, role: 'mower' });
-      for (const d of this.defenders) if (d.role !== 'keeper' && d.state !== 'fallen' && !(d.state === 'getup' && d.t < 0) && Math.hypot(d.x - m.x, d.z - m.z) < MOWER.r * m.size + 0.1) {
+      if (live && this.phase === 'play' && length2(b.x - m.x, b.z - m.z) < MOWER.r * m.size + BALL.r && b.y < MOWER.height * m.size) this.kick({ heading: want, role: 'mower' });
+      for (const d of this.defenders) if (d.role !== 'keeper' && d.state !== 'fallen' && !(d.state === 'getup' && d.t < 0) && length2(d.x - m.x, d.z - m.z) < MOWER.r * m.size + 0.1) {
         d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = Math.sin(want) * 5; d.vz = Math.cos(want) * 5; this.emit('squash', { x: d.x, z: d.z });
       }
     }
@@ -215,7 +216,7 @@ export class Sim {
     if (this.power && playing && (this.power.t -= dt) <= 0) this.power = null;
     if (this.power?.kind === 'turbo') { this.boost = 1; this.winded = false; }
     for (const p of this.drops) {
-      p.t += dt; if (p.got || !playing || p.t > DROP.stays || b.y > 1.7 || Math.hypot(b.x - p.x, b.z - p.z) > DROP.reach) continue;
+      p.t += dt; if (p.got || !playing || p.t > DROP.stays || b.y > 1.7 || length2(b.x - p.x, b.z - p.z) > DROP.reach) continue;
       p.got = true; this.taken++; this.emit('power', { kind: p.kind, x: p.x, z: p.z });
       if (p.kind === 'life') this.kicksLeft = Math.min(MAX_KICKS, this.kicksLeft + 1); else if (p.kind === 'shield') this.shield = true; else this.power = { kind: p.kind, t: POWERS[p.kind].secs, secs: POWERS[p.kind].secs };
     }
@@ -226,7 +227,7 @@ export class Sim {
 
   // In the dark they see what is in the beam, and hear what is close or bursting.
   look(d, dt) {
-    const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = Math.hypot(x, z) || 1e-6;
+    const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = length2(x, z) || 1e-6;
     const lit = l < TORCH.range * (d.boss === 'lamp' ? 1.7 : 1) && Math.abs(wrap(Math.atan2(x, z) - d.heading)) < TORCH.half, heard = l < (this.bursting ? 6 : 1.8);
     if (this.phase === 'play' && this.safe <= 0 && !this.falling && (lit || heard)) { if (d.alert <= 0) this.emit('spotted'); d.alert = 1.6; if (d.boss === 'lamp') for (const o of this.defenders) if (o.role !== 'keeper') o.alert = 1.6; }
     else d.alert = this.phase === 'play' ? Math.max(0, d.alert - dt) : 0;
@@ -248,7 +249,7 @@ export class Sim {
 
   // Turns a wanted velocity aside if it leads into a hole, or stops at the edge.
   avoid(d, x, z) {
-    GO[0] = x; GO[1] = z; const s = Math.hypot(x, z); if (s < 0.2) return;
+    GO[0] = x; GO[1] = z; const s = length2(x, z); if (s < 0.2) return;
     if (this.clear(d, x / s, z / s)) { d.turn = 0; return; }
     for (const a of TURNS) for (let k = 0; k < 2; k++) {
       const side = (d.turn || 1) * (k ? -1 : 1), c = Math.cos(a * side), n = Math.sin(a * side), p = x * c - z * n, q = x * n + z * c;
@@ -263,18 +264,18 @@ export class Sim {
   // Chasers always go for the ball. Of the rest, only the nearest few do, and
   // the others keep their shape. level.press sets how many.
   pickPressers(dt) {
-    const near = [];
+    NEAR.length = 0;
     for (const d of this.defenders) {
       if (this.dark && d.role !== 'keeper' && d.role !== 'ref') { this.look(d, dt); d.pressing = d.alert > 0 && d.state !== 'fallen'; continue; }
       d.pressing = d.role === 'chase';
       if (d.state === 'fallen') { d.pressing = false; continue; }
       if (d.dash > 0) { d.pressing = true; continue; }
       if (d.role !== 'hold') continue;
-      d.gap = Math.hypot(this.ball.x - d.x, this.ball.z - d.z);
+      d.gap = length2(this.ball.x - d.x, this.ball.z - d.z);
       if (d.sprint && d.breath <= 0 && d.gap < SPRINT.range && this.behind(d)) d.pressing = true;
-      else if (d.gap < PRESS_RANGE) near.push(d);
+      else if (d.gap < PRESS_RANGE) NEAR.push(d);
     }
-    near.sort((p, q) => p.gap - q.gap).slice(0, this.press).forEach((d) => { d.pressing = true; });
+    for (let n = Math.min(this.press, NEAR.length); n > 0; n--) { let i = 0; for (let j = 1; j < NEAR.length; j++) if (NEAR[j].gap < NEAR[i].gap) i = j; NEAR[i].pressing = true; NEAR[i] = NEAR[NEAR.length - 1]; NEAR.pop(); }
   }
 
   // Footballers cannot overlap each other.
@@ -284,7 +285,7 @@ export class Sim {
       const p = all[i], q = all[j], x = q.x - p.x, z = q.z - p.z;
       if (p.state === 'fallen' || q.state === 'fallen') continue;
       if (Math.abs(x) >= min || Math.abs(z) >= min) continue;
-      const l = Math.hypot(x, z) || 1e-6, push = (min - l) / 2;
+      const l = length2(x, z) || 1e-6, push = (min - l) / 2;
       if (push <= 0) continue;
       p.x -= (x / l) * push; p.z -= (z / l) * push; q.x += (x / l) * push; q.z += (z / l) * push;
     }
@@ -294,12 +295,12 @@ export class Sim {
   // ground, straight between the feet, while the player is standing.
   collide(d) {
     if (d.state === 'fallen') return;
-    const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = Math.hypot(x, z) || 1e-6;
+    const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = length2(x, z) || 1e-6;
     if (this.power?.kind === 'iron' && this.phase === 'play') { // nothing stops an iron ball
-      if (!d.boss && !(d.state === 'getup' && d.t < 0) && l < 0.62 && b.y < 1.8) { const v = Math.hypot(b.vx, b.vz) * 0.7; d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = (-x / l) * v; d.vz = (-z / l) * v; this.emit('flat', { who: d }); }
+      if (!d.boss && !(d.state === 'getup' && d.t < 0) && l < 0.62 && b.y < 1.8) { const v = length2(b.vx, b.vz) * 0.7; d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = (-x / l) * v; d.vz = (-z / l) * v; this.emit('flat', { who: d }); }
       if (!d.boss) return;
     }
-    const fx = Math.sin(d.heading), fz = Math.cos(d.heading), rx = b.vx - d.vx, rz = b.vz - d.vz, speed = Math.hypot(rx, rz) || 1e-6, min = BODY * d.size + BALL.r;
+    const fx = Math.sin(d.heading), fz = Math.cos(d.heading), rx = b.vx - d.vx, rz = b.vz - d.vz, speed = length2(rx, rz) || 1e-6, min = BODY * d.size + BALL.r;
     if (d.under) { this.thread(d, x, z, l, fx, fz, min); return; }
     // Whether you fit is a matter of where you are heading, not where you happen to touch: the line you are
     // rolling along, as he sees it, has to pass between his feet, and he has to be facing along it or away from it.
@@ -334,7 +335,7 @@ export class Sim {
     const b = this.ball, playing = this.phase === 'play' && !this.falling, curse = playing && this.spell?.kind, slope = this.slope, wet = this.sprinklers.length && b.grounded ? this.wetAt(b.x, b.z) : 0;
     if (curse === 'reverse') input = { ...input, x: -input.x, z: -input.z };
     if (curse === 'heavy') input = { ...input, boost: false, hop: false };
-    const push = playing ? Math.min(1, Math.hypot(input.x, input.z)) : 0;
+    const push = playing ? Math.min(1, length2(input.x, input.z)) : 0;
 
     // An emptied tank has to recover a little before it can be used again.
     if (this.boost <= 0) this.winded = true;
@@ -343,15 +344,15 @@ export class Sim {
     this.boost = clamp(this.boost + (this.bursting ? -BURST.drain : BURST.refill) * dt, 0, 1);
 
     if (push > 0.05) {
-      const len = Math.hypot(input.x, input.z);
+      const len = length2(input.x, input.z);
       let top = (this.bursting ? BALL.burst : BALL.roll) * push * (curse === 'heavy' ? 0.6 : 1);
       if (this.egg && b.grounded) { const u = axis(b.q), along = Math.abs(u[0] * input.x + u[2] * input.z) / len; top *= 1.05 - 0.35 * along; } // slow end over end
       const dx = (input.x / len) * top + slope.x * 0.62 - b.vx, dz = (input.z / len) * top + slope.z * 0.62 - b.vz;
-      const gap = Math.hypot(dx, dz), grip = (b.grounded ? (this.egg ? (this.bursting ? 24 : 14) : this.bursting ? 30 : 19) * (curse === 'ice' ? 0.2 : 1) * (1 - 0.8 * wet) : 6) * dt;
+      const gap = length2(dx, dz), grip = (b.grounded ? (this.egg ? (this.bursting ? 24 : 14) : this.bursting ? 30 : 19) * (curse === 'ice' ? 0.2 : 1) * (1 - 0.8 * wet) : 6) * dt;
       const k = gap > grip ? grip / gap : 1;
       b.vx += dx * k; b.vz += dz * k;
     } else if (b.grounded) {
-      const s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (this.phase === 'goal' ? (b.netted ? 4 : 0) : curse === 'ice' ? 0.5 : this.tilting ? 1.2 : 3.5 * (1 - 0.75 * wet)) * dt) / s : 0;
+      const s = length2(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (this.phase === 'goal' ? (b.netted ? 4 : 0) : curse === 'ice' ? 0.5 : this.tilting ? 1.2 : 3.5 * (1 - 0.75 * wet)) * dt) / s : 0;
       b.vx *= k; b.vz *= k;
       if (playing) { b.vx += slope.x * dt; b.vz += slope.z * dt; }
     }
@@ -373,7 +374,7 @@ export class Sim {
         if (b.y < -7) this.climbOut();
         return;
       }
-    } else if (b.y <= rest && this.phase === 'play' && this.pads.some((p) => Math.hypot(b.x - p.x, b.z - p.z) < PAD.r && !(p.hit = 0))) {
+    } else if (b.y <= rest && this.phase === 'play' && this.pads.some((p) => length2(b.x - p.x, b.z - p.z) < PAD.r && !(p.hit = 0))) {
       b.y = rest; b.vy = PAD.power; b.grounded = false; b.air = 1; this.emit('boing');
     } else if (this.egg) {
       b.grounded = b.air < 0.13; // it skips along, so allow for short hops
@@ -389,7 +390,7 @@ export class Sim {
     }
 
     if (this.phase === 'play' && b.grounded && !this.holes.some((h) => inOutline(h, b.x, b.z, 2.2))) { this.spot.x = b.x; this.spot.z = b.z; }
-    if (this.phase === 'play') for (const s of this.stars) if (!s.got && b.y < 1.6 && Math.hypot(b.x - s.x, b.z - s.z) < STAR_REACH) { s.got = true; this.emit('star', { x: s.x, z: s.z }); }
+    if (this.phase === 'play') for (const s of this.stars) if (!s.got && b.y < 1.6 && length2(b.x - s.x, b.z - s.z) < STAR_REACH) { s.got = true; this.emit('star', { x: s.x, z: s.z }); }
     this.goalFrame(pz, dt);
     if (this.phase === 'goal' && !this.egg) return; // the net has it now
     const wx = PITCH.halfW + PITCH.margin - BALL.r, wz = PITCH.halfL + PITCH.margin - BALL.r;
@@ -429,7 +430,7 @@ export class Sim {
       return;
     }
     for (const side of [-1, 1]) { // posts
-      const dx = b.x - side * G.halfW, dz = b.z - G.z, d = Math.hypot(dx, dz), min = r + 0.06;
+      const dx = b.x - side * G.halfW, dz = b.z - G.z, d = length2(dx, dz), min = r + 0.06;
       if (d < min && d > 0 && b.y < G.height) {
         const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
         b.x = side * G.halfW + nx * min; b.z = G.z + nz * min;
@@ -449,7 +450,7 @@ export class Sim {
 
   // Over the line: it flies on along the line it was rolling, hard enough to bury itself in the net.
   strike() {
-    const b = this.ball, speed = clamp(Math.hypot(b.vx, b.vz) * 5.5, 50, 62), a = clamp(Math.atan2(b.vx, Math.max(0.01, -b.vz)), -1.1, 1.1);
+    const b = this.ball, speed = clamp(length2(b.vx, b.vz) * 5.5, 50, 62), a = clamp(Math.atan2(b.vx, Math.max(0.01, -b.vz)), -1.1, 1.1);
     b.vx = Math.sin(a) * speed; b.vz = -Math.cos(a) * speed; b.vy = Math.max(b.vy, 16); b.grounded = false;
   }
 
@@ -466,7 +467,7 @@ export class Sim {
     const b = this.ball, drag = d.role !== 'keeper' && (this.behind(d) || Math.cos(d.heading) < -0.2);
     this.kicksLeft--; this.spell = null;
     const side = (this.random() - 0.5) * 0.9 - clamp(b.x / PITCH.halfW, -1, 1) * 0.4;
-    const dx = Math.sin(d.heading) * 0.35 + side, dz = 1.1, l = Math.hypot(dx, dz);
+    const dx = Math.sin(d.heading) * 0.35 + side, dz = 1.1, l = length2(dx, dz);
     const v = drag ? 9.5 : 12; b.vx = (dx / l) * v; b.vz = (dz / l) * v; b.vy = drag ? 4.6 : 7.2; d.dash = 0; d.hook = drag;
     b.y = Math.max(b.y, BALL.r + 0.05); b.grounded = false;
     if (this.egg) { b.air = 1; const s = 9 + this.random() * 9; b.w = [(b.vz / 12) * s, (this.random() - 0.5) * 6, (-b.vx / 12) * s]; }
@@ -482,7 +483,7 @@ export class Sim {
     d.cooldown = Math.max(0, d.cooldown - dt); d.breath = Math.max(0, d.breath - dt); d.dash = Math.max(0, d.dash - dt);
     if (d.plant > 0 || d.under) { d.plant = Math.max(0, d.plant - dt); const k = Math.exp(-14 * dt); d.vx *= k; d.vz *= k; d.x += d.vx * dt; d.z += d.vz * dt; return; } // feet planted
     let tx = 0, tz = 0, accel = 13, face = null; // wanted velocity, and where to look
-    const dx = b.x - d.x, dz = b.z - d.z, dist = Math.hypot(dx, dz) || 1e-6;
+    const dx = b.x - d.x, dz = b.z - d.z, dist = length2(dx, dz) || 1e-6;
     const live = this.phase === 'play' && this.safe <= 0 && !this.falling;
 
     if (this.phase === 'goal' || this.phase === 'lost') {
@@ -498,7 +499,7 @@ export class Sim {
           this.spell = { kind: d.spell, t: SPELLS[d.spell].secs, secs: SPELLS[d.spell].secs }; this.emit('spell', { kind: d.spell }); if (d.boss) d.spell = { reverse: 'heavy', heavy: 'ice', ice: 'reverse' }[d.spell];
         }
       } else if (this.time > WAKE) {
-        const gx = d.homeX + clamp(b.x - d.homeX, d.boss ? -16 : -5, d.boss ? 16 : 5) - d.x, gz = d.homeZ + clamp(b.z - d.homeZ, d.boss ? -16 : -3, d.boss ? 10 : 3) - d.z, l = Math.hypot(gx, gz) || 1, s = Math.min(d.speed, l);
+        const gx = d.homeX + clamp(b.x - d.homeX, d.boss ? -16 : -5, d.boss ? 16 : 5) - d.x, gz = d.homeZ + clamp(b.z - d.homeZ, d.boss ? -16 : -3, d.boss ? 10 : 3) - d.z, l = length2(gx, gz) || 1, s = Math.min(d.speed, l);
         tx = (gx / l) * s; tz = (gz / l) * s;
         if (live && d.cooldown <= 0 && !this.spell && dist < d.range - 0.4) { d.state = 'cast'; d.t = 0; this.emit('cast'); }
       }
@@ -506,14 +507,14 @@ export class Sim {
     } else if (d.state === 'stomp') {
       face = Math.atan2(dx, dz);
       if (d.t >= STOMP.up && d.t - dt < STOMP.up) {
-        const ahead = this.holes.filter((h) => h.open <= 0 && h.opens > this.time + 9).map((h) => [Math.hypot(h.x - b.x - b.vx * 0.7, h.z - b.z - Math.min(-3, b.vz) * 1.25), h]).filter(([q]) => q < 15).sort((p, q) => p[0] - q[0]).slice(0, 2); this.emit('stomp', { x: d.x, z: d.z }); for (const [, h] of ahead) h.opens = this.time + 1.15;
+        const ahead = this.holes.filter((h) => h.open <= 0 && h.opens > this.time + 9).map((h) => [length2(h.x - b.x - b.vx * 0.7, h.z - b.z - Math.min(-3, b.vz) * 1.25), h]).filter(([q]) => q < 15).sort((p, q) => p[0] - q[0]).slice(0, 2); this.emit('stomp', { x: d.x, z: d.z }); for (const [, h] of ahead) h.opens = this.time + 1.15;
       }
       if (d.t > STOMP.down) { d.state = 'run'; d.cooldown = 0.2; d.breath = STOMP.every; }
     } else if (d.state === 'windup') {
       face = Math.atan2(dx, dz);
       tx = Math.sin(d.heading) * d.speed * 0.4; tz = Math.cos(d.heading) * d.speed * 0.4;
       if (d.hook) { // run alongside, a stride off the ball, ready to reach round it
-        const top = d.dash > 0 ? d.sprint : d.speed, x = b.vx + (dx / dist) * (dist - 0.7) * 5, z = b.vz + (dz / dist) * (dist - 0.7) * 5, k = Math.min(1, top / (Math.hypot(x, z) || 1));
+        const top = d.dash > 0 ? d.sprint : d.speed, x = b.vx + (dx / dist) * (dist - 0.7) * 5, z = b.vz + (dz / dist) * (dist - 0.7) * 5, k = Math.min(1, top / (length2(x, z) || 1));
         tx = x * k; tz = z * k; accel = 6; // flat out, so a sharp swerve loses them
       }
       if (d.role === 'keeper') { tx = clamp(dx * 4, -d.speed, d.speed); tz = 0; }
@@ -545,7 +546,7 @@ export class Sim {
       if (d.t > 0.8) { d.state = 'run'; d.cooldown = 1.2; }
     } else if (this.dark && d.role !== 'keeper' && d.alert <= 0) { // on patrol, sweeping the torch about
       d.walk += dt;
-      const gx = d.homeX + Math.sin(d.walk * 0.45) * 5 - d.x, gz = d.homeZ + Math.sin(d.walk * 0.31 + 1) * 3 - d.z, l = Math.hypot(gx, gz) || 1, s = Math.min(1.8, l);
+      const gx = d.homeX + Math.sin(d.walk * 0.45) * 5 - d.x, gz = d.homeZ + Math.sin(d.walk * 0.31 + 1) * 3 - d.z, l = length2(gx, gz) || 1, s = Math.min(1.8, l);
       tx = (gx / l) * s; tz = (gz / l) * s; face = Math.sin(d.walk * 0.7) * 1.9;
     } else if (this.time > WAKE) {
       if (d.sprint && live && d.breath <= 0 && d.pressing && dist > 1.4 && dist < SPRINT.range && this.behind(d) && b.vz < -3 && !this.defenders.some((o) => o.dash > 0)) {
@@ -559,15 +560,15 @@ export class Sim {
     if (this.tilting && d.state !== 'slide') { tx += this.slope.x * 0.22; tz += this.slope.z * 0.22; }
     if (this.sprinklers.length && d.state !== 'dive') { // boots lose their hold too, and a sharp turn takes somebody's feet away
       const wet = this.wetAt(d.x, d.z); accel *= 1 - 0.78 * wet;
-      if (wet > 0.5 && d.state === 'run' && d.role !== 'keeper' && !d.boss && Math.hypot(d.vx, d.vz) > 4.5 && Math.hypot(tx - d.vx, tz - d.vz) > 6.5) { d.state = 'getup'; d.t = -0.7; d.pressing = false; this.emit('slip', { x: d.x, z: d.z }); }
+      if (wet > 0.5 && d.state === 'run' && d.role !== 'keeper' && !d.boss && length2(d.vx, d.vz) > 4.5 && length2(tx - d.vx, tz - d.vz) > 6.5) { d.state = 'getup'; d.t = -0.7; d.pressing = false; this.emit('slip', { x: d.x, z: d.z }); }
     }
     if (this.holes.length && d.state !== 'slide') { this.avoid(d, tx, tz); tx = GO[0]; tz = GO[1]; }
-    const ax = tx - d.vx, az = tz - d.vz, gap = Math.hypot(ax, az), k = gap > accel * dt ? (accel * dt) / gap : 1;
+    const ax = tx - d.vx, az = tz - d.vz, gap = length2(ax, az), k = gap > accel * dt ? (accel * dt) / gap : 1;
     d.vx += ax * k; d.vz += az * k;
     d.x = clamp(d.x + d.vx * dt, -PITCH.halfW, PITCH.halfW);
     d.z = clamp(d.z + d.vz * dt, GOAL.z + 0.5, PITCH.halfL);
 
-    if (face === null && d.state === 'run' && Math.hypot(d.vx, d.vz) > 0.4) face = Math.atan2(d.vx, d.vz);
+    if (face === null && d.state === 'run' && length2(d.vx, d.vz) > 0.4) face = Math.atan2(d.vx, d.vz);
     if (face !== null) {
       const rate = (d.state === 'windup' ? 3 : this.dark && d.alert <= 0 && d.role !== 'keeper' ? 1.4 : 8) * dt;
       d.heading = wrap(d.heading + clamp(wrap(face - d.heading), -rate, rate));
@@ -593,12 +594,12 @@ export class Sim {
       gx = b.x + b.vx * lead; gz = b.z + b.vz * lead;
     }
     let x = gx - d.x, z = gz - d.z;
-    const l = Math.hypot(x, z) || 1e-6, s = Math.min(speed, l * 4);
+    const l = length2(x, z) || 1e-6, s = Math.min(speed, l * 4);
     x = (x / l) * s; z = (z / l) * s;
     if (d.role !== 'keeper') for (const o of this.defenders) { // do not bunch up
       const ox = d.x - o.x, oz = d.z - o.z;
       if (o === d || o.state === 'fallen' || Math.abs(ox) > 2 || Math.abs(oz) > 2) continue;
-      const q = Math.hypot(ox, oz);
+      const q = length2(ox, oz);
       if (q < 2 && q > 0) { x += (ox / q) * (2 - q) * 3; z += (oz / q) * (2 - q) * 3; }
     }
     GO[0] = x; GO[1] = z; GO[2] = face;
@@ -624,7 +625,7 @@ export class Sim {
     const b = this.ball, T = d.windup, own = d.role === 'keeper' ? 0 : 0.4 * T;
     const px = dx + b.vx * T - Math.sin(d.heading) * d.speed * own, pz = dz + b.vz * T - Math.cos(d.heading) * d.speed * own;
     const facing = (Math.sin(d.heading) * dx + Math.cos(d.heading) * dz) / dist;
-    if (dist < 9 && facing > 0.3 && Math.hypot(px, pz) < d.reach * 0.85) {
+    if (dist < 9 && facing > 0.3 && length2(px, pz) < d.reach * 0.85) {
       d.state = 'windup'; d.t = 0; this.emit('windup');
     } else if (d.slide && dist > 2.4 && dist < 5 && facing > 0.75) {
       d.state = 'crouch'; d.t = 0; this.emit('windup');

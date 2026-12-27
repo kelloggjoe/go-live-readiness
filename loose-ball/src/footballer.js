@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SPELLS, BOSSES } from './sim.js';
 import { DETAIL } from './assets.js';
 import { kit, personMaterial, skeleton, SHADE } from './people.js';
-import { strideLength, footAt, bodyAt, leg, smooth } from './gait.js';
+import { strideLength, footAt, bodyAt, leg, smooth, length2 } from './gait.js';
 
 // A footballer: a real human model, dressed by role and posed in code.
 // main.js only uses { group, update(d, dt, camera), setGhost(on), dispose() }.
@@ -82,10 +82,10 @@ export function createFootballer(def, index, game = 'soccer') {
 
   // view: { sees(sphere), x, z }, where x and z are the middle of the shadow map.
   function update(d, dt, camera, view, ball) {
-    body3.center.set(d.x, (d.y || 0) + (def.boss ? size : 1), d.z); group.visible = !(d.y < -7.5) && (!view || Math.hypot(d.x - view.x, d.z - view.z) < 24 || view.sees(body3));
+    body3.center.set(d.x, (d.y || 0) + (def.boss ? size : 1), d.z); group.visible = !(d.y < -7.5) && (!view || length2(d.x - view.x, d.z - view.z) < 24 || view.sees(body3));
     if (!group.visible) { group.position.set(d.x, d.y || 0, d.z); if (last) { last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; } push.x = push.z = plant = 0; since = 1; before = d.state; return; }
     // How the body is really moving, in its own frame: along, sideways, turning, speeding up.
-    const c = Math.cos(d.heading), n = Math.sin(d.heading), v = Math.hypot(d.vx, d.vz) / size, vs = (d.vx * c - d.vz * n) / size, vf = (d.vx * n + d.vz * c) / size;
+    const c = Math.cos(d.heading), n = Math.sin(d.heading), v = length2(d.vx, d.vz) / size, vs = (d.vx * c - d.vz * n) / size, vf = (d.vx * n + d.vz * c) / size;
     if (!last) last = { vx: d.vx, vz: d.vz, heading: d.heading };
     const h = Math.max(dt, 1e-4), near = 1 - Math.exp(-9 * dt), gx = clamp((d.vx - last.vx) / h, -14, 14), gz = clamp((d.vz - last.vz) / h, -14, 14), turning = Math.min(6, Math.abs(Math.atan2(Math.sin(d.heading - last.heading), Math.cos(d.heading - last.heading))) / h);
     if (dt > 0) { push.x += (gx * c - gz * n - push.x) * near; push.z += (gx * n + gz * c - push.z) * near; last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; }
@@ -102,7 +102,7 @@ export function createFootballer(def, index, game = 'soccer') {
     p.tilt = lean * 0.38; p.lean = lean * 0.62; p.py = yaw + body.pelvis * go; p.cy = -yaw + body.chest * go; p.roll = -ls * 0.42 * go; p.sway = body.drop * go + Math.sin(clock * 0.9) * 0.02 * idle;
     p.la = body.la * mine.arms * go + (-0.25 + breathe * 0.02) * idle; p.ra = body.ra * mine.arms * go + (-0.25 - breathe * 0.02) * idle; p.lo = p.ro = mix(0.42, 0.17 + mine.out + Math.abs(ls) * 0.35, go);
     p.le = mix(-0.95, body.le + mine.elbow, go); p.re = mix(-0.95, body.re + mine.elbow, go); p.nod = mix(0.16, 0.04, go); p.air = 1; p.lift = 0;
-    p.low = mix(0.885 + breathe * 0.004, body.hip - Math.hypot(lf, ls) * 0.05, go) + S.drop - S.rest; p.x = ls * 0.2 * go + Math.sin(clock * 0.9) * 0.025 * idle + body.sway * go; p.z = lf * 0.16 * go - 0.03 * idle;
+    p.low = mix(0.885 + breathe * 0.004, body.hip - length2(lf, ls) * 0.05, go) + S.drop - S.rest; p.x = ls * 0.2 * go + Math.sin(clock * 0.9) * 0.025 * idle + body.sway * go; p.z = lf * 0.16 * go - 0.03 * idle;
     settle(p); const fx = Math.sin(yaw), fz = Math.cos(yaw);
     for (const side of [1, -1]) {
       footAt(stride + (side > 0 ? 0 : 0.5), v, forward, at); const wide = body.width * side + (1 - Math.abs(forward)) * side * 0.05, still = side * 0.17, q = at.f * Math.min(1, v / 0.6);
@@ -152,7 +152,7 @@ export function createFootballer(def, index, game = 'soccer') {
     else if (d.role === 'keeper' && d.state === 'gutted' && before === 'gutted' && since < 0.55) { // beaten: a full stretch toward the ball, too late
       ease = 16; if (since < dt * 1.5) dive = Math.sign((ball.x - d.x) * Math.cos(d.heading) - (ball.z - d.z) * Math.sin(d.heading)) || 1; const l = dive > 0; set({ lean: 0.35, roll: -dive * 0.55, x: dive * 0.3, la: l ? -1.9 : -0.6, ra: l ? -0.6 : -1.9, lo: l ? 1.1 : 0.5, ro: l ? 0.5 : 1.1, le: l ? -0.1 : -0.7, re: l ? -0.7 : -0.1, lh: l ? -0.9 : -0.1, lk: l ? 1.1 : 0.15, rh: l ? -0.1 : -0.9, rk: l ? 0.15 : 1.1, ls: 0.25, rs: -0.25 });
     } else if (d.state === 'gutted' && d.role !== 'keeper' && before === 'gutted' && since < (index % 5) * 0.11) { /* it takes a moment to sink in */ }
-    else if (d.role === 'keeper' && d.state === 'run' && ball && Math.hypot(ball.x - d.x, ball.z - d.z) < 9) { p.le = p.re = -0.75; p.la = p.ra = -0.35; p.lo = p.ro = 0.6; p.lean += 0.16; } // set, hands ready
+    else if (d.role === 'keeper' && d.state === 'run' && ball && length2(ball.x - d.x, ball.z - d.z) < 9) { p.le = p.re = -0.75; p.la = p.ra = -0.35; p.lo = p.ro = 0.6; p.lean += 0.16; } // set, hands ready
     else if (d.state === 'gutted' && d.role !== 'keeper' && index % 4) { // everyone takes it differently
       ease = 6; const sag = Math.sin(clock * 1.6) * 0.02;
       if (index % 4 === 1) set({ lean: 0.95 + sag, lh: -0.5, lk: 0.7, lf: -0.2, rh: -0.5, rk: 0.7, rf: -0.2, ls: 0.12, rs: -0.12, la: -0.95, ra: -0.95, lo: 0.12, ro: 0.12, le: -0.12, re: -0.12, nod: 0.45 }); // bent double, hands on knees
@@ -191,7 +191,7 @@ export function createFootballer(def, index, game = 'soccer') {
     place.call(group, true); S.solve(); S.place('anL', group.matrixWorld); S.place('anR', group.matrixWorld);
   }
   return {
-    group, update, reset, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
+    group, update, reset, cycle: () => { const v = length2(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
     act(m, wait = 0) { mood = m; moodAt = -wait; },
     // See-through when standing between the camera and the ball.
     setFrost(k) { U.uFrost.value = k; }, setFire(k) { U.uFire.value = k; }, size, setGhost(on) { U.uGhost.value = on ? 0.8 : 0; },

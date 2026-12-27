@@ -136,6 +136,12 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 
 `images/poster.webp` is one of the players in flat inks and halftone dots. `tools/poster.py` makes it from a cut-out render. `src/motion.js` has the ball wipes between screens, in the style of Rooftop Ruckus.
 
+## Built to be quick
+
+- `vendor/three.module.min.js` is three.js with only the parts this game uses. `tools/three.mjs` makes it. **Run it again after using a new `THREE.Something`**, or that part will be missing.
+- `sw.js` keeps the game on the player's device, so coming back needs no download and it works offline. It is only switched on where the page has an `asset-version` tag and every file has a `?v=` address, as on joeferber.com.
+- Things in the stands without pictures share one painted material (`painted` in `src/stadium.js`), so they are one draw.
+
 ## Remake the models and textures
 
 `models/` and `textures/` are generated, so change the scripts and not the files. They need Python with `bpy` (Blender), `numpy`, `scipy` and `pillow`, and a checkout of `makehumancommunity/mpfb2` for the body shape:

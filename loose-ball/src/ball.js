@@ -4,11 +4,12 @@ import { EGG } from './egg.js';
 import { SHELF } from './balls.js';
 import { surface, canvasTexture } from './materials.js';
 import { rope, block } from './build.js';
+import { length2, length3 } from './gait.js';
 
 // Turns a height function into a normal map. wrap: how much x is stretched at each row, for globes.
 function relief(w, h, height, strength) {
   const H = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) H[j * w + i] = height(i / w, j / h);
-  const t = canvasTexture(w, h, (c) => { const img = c.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4, dx = (H[j * w + ((i + 1) % w)] - H[j * w + ((i + w - 1) % w)]) * strength / Math.max(0.15, Math.sin(((j + 0.5) / h) * Math.PI)), dy = (H[Math.min(h - 1, j + 1) * w + i] - H[Math.max(0, j - 1) * w + i]) * strength, l = Math.hypot(dx, dy, 1); img.data[k] = 127 - (dx / l) * 127; img.data[k + 1] = 127 + (dy / l) * 127; img.data[k + 2] = 127 + (1 / l) * 127; img.data[k + 3] = 255; } c.putImageData(img, 0, 0); }); t.colorSpace = THREE.NoColorSpace; return t;
+  const t = canvasTexture(w, h, (c) => { const img = c.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4, dx = (H[j * w + ((i + 1) % w)] - H[j * w + ((i + w - 1) % w)]) * strength / Math.max(0.15, Math.sin(((j + 0.5) / h) * Math.PI)), dy = (H[Math.min(h - 1, j + 1) * w + i] - H[Math.max(0, j - 1) * w + i]) * strength, l = length3(dx, dy, 1); img.data[k] = 127 - (dx / l) * 127; img.data[k + 1] = 127 + (dy / l) * 127; img.data[k + 2] = 127 + (1 / l) * 127; img.data[k + 3] = 255; } c.putImageData(img, 0, 0); }); t.colorSpace = THREE.NoColorSpace; return t;
 }
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -36,7 +37,7 @@ export const ballFor = (id) => BALLS.find((b) => b.id === id) ?? BALLS[0];
 // whichever pentagon or hexagon face it pokes through.
 const FACES = (() => {
   const g = (1 + Math.sqrt(5)) / 2, h = 1 / g, faces = [];
-  const add = (x, y, z, d, pent) => { const l = Math.hypot(x, y, z); faces.push([x / l / d, y / l / d, z / l / d, pent]); };
+  const add = (x, y, z, d, pent) => { const l = length3(x, y, z); faces.push([x / l / d, y / l / d, z / l / d, pent]); };
   for (const a of [-1, 1]) for (const b of [-g, g]) { add(0, a, b, 2.327, 1); add(a, b, 0, 2.327, 1); add(b, 0, a, 2.327, 1); }
   for (const a of [-1, 1]) for (const b of [-1, 1]) {
     for (const c of [-1, 1]) add(a, b, c, 2.267, 0);
@@ -82,7 +83,7 @@ const leather = () => canvasTexture(1024, 512, (c, w, h) => {
   c.fillStyle = '#f4d9a6'; c.font = '38px Ruckus, Impact, sans-serif'; c.save(); c.translate(w * 0.25, h * 0.5); c.rotate(Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('LOOSE BALL', 0, 0); c.restore();
 });
 const pebbles = () => { // staggered dots of raised leather, flat on the seams and the painted hoops
-  const w = 1024, h = 512; return relief(w, h, (u, v) => { const q = Math.min((u * 4) % 1, 1 - ((u * 4) % 1)); const seam = smooth(0, 0.012, q), y = v * 86, r = Math.floor(y), x = u * 150 + (r % 2) * 0.5, d = Math.hypot((x % 1) - 0.5 + (hash(Math.floor(x), r) - 0.5) * 0.3, (y % 1) - 0.5); const hoop = (v > 0.235 && v < 0.283) || (v > 0.72 && v < 0.768) ? 0.35 : 1; return seam * 1.4 + smooth(0.48, 0.15, d) * 0.55 * hoop; }, 1.3);
+  const w = 1024, h = 512; return relief(w, h, (u, v) => { const q = Math.min((u * 4) % 1, 1 - ((u * 4) % 1)); const seam = smooth(0, 0.012, q), y = v * 86, r = Math.floor(y), x = u * 150 + (r % 2) * 0.5, d = length2((x % 1) - 0.5 + (hash(Math.floor(x), r) - 0.5) * 0.3, (y % 1) - 0.5); const hoop = (v > 0.235 && v < 0.283) || (v > 0.72 && v < 0.768) ? 0.35 : 1; return seam * 1.4 + smooth(0.48, 0.15, d) * 0.55 * hoop; }, 1.3);
 };
 const eggShape = () => new THREE.LatheGeometry(Array.from({ length: 41 }, (_, i) => {
   const t = (i / 40) * Math.PI - Math.PI / 2; return new THREE.Vector2(Math.max(0.0005, EGG.b * Math.cos(t) ** 1.12), EGG.a * 1.04 * Math.sin(t));
@@ -123,7 +124,7 @@ export function createBall(game = 'soccer', id = 'classic') {
   const axis = new THREE.Vector3(), turn = new THREE.Quaternion(), pull = new THREE.Matrix4(); let flat = 0, rate = 0, long = 0, soiledBefore = true; mesh.matrixAutoUpdate = false;
   // Leather gives: flat is how far it is squashed from top to bottom, long how far it is drawn out along its flight.
   const place = (b) => {
-    mesh.matrix.makeRotationFromQuaternion(mesh.quaternion); const v = Math.hypot(b.vx, b.vy, b.vz), up = 1 - flat, wide = 1 + flat * 0.5;
+    mesh.matrix.makeRotationFromQuaternion(mesh.quaternion); const v = length3(b.vx, b.vy, b.vz), up = 1 - flat, wide = 1 + flat * 0.5;
     if (Math.abs(flat) > 0.002) mesh.matrix.premultiply(pull.makeScale(wide, up, wide));
     if (long > 0.002 && v > 1) { const x = b.vx / v, y = b.vy / v, z = b.vz / v, a = 1 - long * 0.4, k = long * 1.4; mesh.matrix.premultiply(pull.set(a + k * x * x, k * x * y, k * x * z, 0, k * x * y, a + k * y * y, k * y * z, 0, k * x * z, k * y * z, a + k * z * z, 0, 0, 0, 0, 1)); }
     mesh.matrix.setPosition(b.x, b.y - BALL.r * Math.max(0, flat) * (b.y < 0.3 ? 1 : 0), b.z); mesh.matrixWorldNeedsUpdate = true;
@@ -131,12 +132,12 @@ export function createBall(game = 'soccer', id = 'classic') {
   return {
     mesh, clean() { dirt.value.set(0, 0, Math.random() * 40); },
     // Rolling, and landing most of all. A wet pitch is muddier.
-    soil(b, dt, wet) { if (egg) return; const d = dirt.value, low = b.y < BALL.r + 0.05, v = Math.hypot(b.vx, b.vz); if (low && !soiledBefore) { d.x += (MOST - d.x) * 0.06; d.y += (MOST - d.y) * 0.06; } soiledBefore = low; if (!low) return; d.x += (MOST - d.x) * v * dt * (0.008 + wet * 0.02); d.y += (MOST - d.y) * v * dt * 0.018; },
+    soil(b, dt, wet) { if (egg) return; const d = dirt.value, low = b.y < BALL.r + 0.05, v = length2(b.vx, b.vz); if (low && !soiledBefore) { d.x += (MOST - d.x) * 0.06; d.y += (MOST - d.y) * 0.06; } soiledBefore = low; if (!low) return; d.x += (MOST - d.x) * v * dt * (0.008 + wet * 0.02); d.y += (MOST - d.y) * v * dt * 0.018; },
     squash(k) { if (!egg) { flat = k; rate = 0; } }, glow: !egg && ballFor(id).glow ? 1.3 : 0,
     update(b, dt) {
-      mesh.position.set(b.x, b.y, b.z); const t = Math.min(dt, 1 / 60), fast = Math.hypot(b.vx, b.vy, b.vz); rate += (-flat * 900 - rate * 26) * t; flat += rate * t; long += (Math.min(0.16, Math.max(0, fast - 11) * 0.02) - long) * Math.min(1, dt * 18);
+      mesh.position.set(b.x, b.y, b.z); const t = Math.min(dt, 1 / 60), fast = length3(b.vx, b.vy, b.vz); rate += (-flat * 900 - rate * 26) * t; flat += rate * t; long += (Math.min(0.16, Math.max(0, fast - 11) * 0.02) - long) * Math.min(1, dt * 18);
       if (b.q) { mesh.quaternion.set(...b.q); flat = long = 0; place(b); return; } // the football has real physics
-      const s = Math.hypot(b.vx, b.vz);
+      const s = length2(b.vx, b.vz);
       if (s > 0.01) {
         axis.set(b.vz / s, 0, -b.vx / s);
         mesh.quaternion.premultiply(turn.setFromAxisAngle(axis, (s / BALL.r) * dt));

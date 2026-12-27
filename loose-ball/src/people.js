@@ -84,6 +84,7 @@ const ROUGH = { skin: 0.52, jersey: 0.78, shorts: 0.8, socks: 0.92, boots: 0.34,
 // Shadows of players. Three.js would share one material between these and everything else, and look its
 // shader up again at every switch from one to the other.
 export const SHADE = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+Object.defineProperty(SHADE, 'map', { get: () => null, set() {} }); // the shadow map hands it the kit's picture, which a shadow has no use for
 
 // look: { colors: { part: '#hex' }, trim: { part: '#hex' }, hair, number, zebra, glow }
 export function personMaterial(K, look) {

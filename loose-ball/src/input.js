@@ -1,5 +1,6 @@
 // Keyboard, touch and gamepad, all reduced to { x, y, boost, hop }.
 // x is right and y is forward, as seen by the camera.
+import { length2 } from './gait.js';
 const KEYS = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'boost', ShiftRight: 'boost', Space: 'hop' };
 const held = {}, stick = { x: 0, y: 0 };
 let hopQueued = 0;
@@ -24,7 +25,7 @@ export function createInput(el, active) {
   });
   el.pad.addEventListener('pointermove', (e) => {
     if (e.pointerId !== id) return;
-    let x = e.clientX - ox, y = e.clientY - oy; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; }
+    let x = e.clientX - ox, y = e.clientY - oy; const l = length2(x, y); if (l > R) { x *= R / l; y *= R / l; }
     knob.style.transform = `translate(${x}px,${y}px)`; stick.x = x / R; stick.y = -y / R;
   });
   const up = (e) => { if (e.pointerId === id) { id = null; stick.x = stick.y = 0; knob.style.transform = ''; el.stick.style.cssText = ''; } };
@@ -41,12 +42,12 @@ export function readInput(dt) {
   let x = (held.right ? 1 : 0) - (held.left ? 1 : 0) + stick.x, y = (held.up ? 1 : 0) - (held.down ? 1 : 0) + stick.y, boost = !!held.boost;
   let pad = null; try { const all = navigator.getGamepads(); for (let i = 0; i < all.length && !pad; i++) pad = all[i]; } catch { /* blocked in some frames */ }
   if (pad) {
-    if (Math.hypot(pad.axes[0], pad.axes[1]) > 0.18) { x += pad.axes[0]; y -= pad.axes[1]; }
+    if (length2(pad.axes[0], pad.axes[1]) > 0.18) { x += pad.axes[0]; y -= pad.axes[1]; }
     boost ||= pad.buttons[7]?.pressed || pad.buttons[2]?.pressed;
     if (pad.buttons[0]?.pressed && !padHop) hopQueued = 0.15;
     padHop = !!pad.buttons[0]?.pressed;
   }
-  const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+  const l = length2(x, y); if (l > 1) { x /= l; y /= l; }
   // A press just before landing still counts.
   const hop = hopQueued > 0; hopQueued = Math.max(0, hopQueued - dt);
   return { x, y, boost, hop };

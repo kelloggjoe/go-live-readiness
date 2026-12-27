@@ -4,6 +4,7 @@ import { DETAIL } from './assets.js';
 import { surface, canvasTexture } from './materials.js';
 import { patchHoles, holeUniforms, HOLES } from './holes.js';
 import { SKY, SKY_GLSL, SHADE_GLSL, QUICK_SHADOW, relight } from './light.js';
+import { length2 } from './gait.js';
 
 // The pitch: ground, markings, wear, damp and 3D grass. Markings are worked out in
 // the shader, so they stay sharp up close and the grass standing in them is painted too.
@@ -127,7 +128,7 @@ export function createTurf(root, renderer, shadow) {
     setWet(w) { U.uWet.value = w; },
     // Pitches without holes get a shader that knows nothing about them.
     setHoles(on) { if (m.defines.HOLES !== on) { m.defines.HOLES = on; m.needsUpdate = true; } blades?.setHoles(on); },
-    update(b, time, camera) { U.at.value.set(b.x, b.z - 1.5); U.uBall.value.set(b.x, b.y, b.z); U.uTime.value = time; U.uRush.value = Math.min(1.3, Math.hypot(b.vx, b.vz) * 0.085); blades?.update(U.at.value, camera); }, // the patch sits a little ahead of the ball, where the camera is looking
+    update(b, time, camera) { U.at.value.set(b.x, b.z - 1.5); U.uBall.value.set(b.x, b.y, b.z); U.uTime.value = time; U.uRush.value = Math.min(1.3, length2(b.vx, b.vz) * 0.085); blades?.update(U.at.value, camera); }, // the patch sits a little ahead of the ball, where the camera is looking
   };
 }
 
@@ -181,7 +182,7 @@ function createBlades(root, U, shadow) {
   });
   // Where a square can turn up along one axis: usually one place, but two when it straddles the edge of the patch.
   const half = S / CUT / 2, spot = (c, at) => THREE.MathUtils.euclideanModulo(c - at, S) - S / 2, twin = (d) => (d > S / 2 - half ? d - S : d < half - S / 2 ? d + S : d);
-  const seen = (at, x, z) => { if (Math.hypot(x, z) >= S * 0.49 + ball.radius) return false; ball.center.set(at.x + x, 0, at.y + z); return eyes.intersectsSphere(ball); };
+  const seen = (at, x, z) => { if (length2(x, z) >= S * 0.49 + ball.radius) return false; ball.center.set(at.x + x, 0, at.y + z); return eyes.intersectsSphere(ball); };
   return {
     group, material: m, setShare(k) { squares.forEach((q, i) => { q.fine.instanceCount = q.plain.instanceCount = Math.ceil(count[i] * k); }); }, setHoles(on) { if (m.defines.HOLES !== on) { m.defines.HOLES = on; m.needsUpdate = true; } },
     update(at, camera) {
@@ -189,7 +190,7 @@ function createBlades(root, U, shadow) {
       for (const q of squares) {
         const x = spot(q.x, at.x), z = spot(q.z, at.y), x2 = twin(x), z2 = twin(z);
         q.mesh.visible = seen(at, x, z) || (x2 !== x && seen(at, x2, z)) || (z2 !== z && seen(at, x, z2)) || (x2 !== x && z2 !== z && seen(at, x2, z2));
-        q.mesh.geometry = x2 === x && z2 === z && Math.hypot(at.x + x - camera.position.x, at.y + z - camera.position.z) > NEAR ? q.plain : q.fine; // one that straddles the edge is in two places, so it stays fine
+        q.mesh.geometry = x2 === x && z2 === z && length2(at.x + x - camera.position.x, at.y + z - camera.position.z) > NEAR ? q.plain : q.fine; // one that straddles the edge is in two places, so it stays fine
       }
     },
   };
