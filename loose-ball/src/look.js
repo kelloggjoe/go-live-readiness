@@ -20,14 +20,14 @@ export function createSky(scene, renderer) {
         vec3 d = normalize(p); float y = d.y, s = max(dot(d, dir), 0.);
         vec3 c = mix(low, top, pow(clamp(y, 0., 1.), .42)); c += sun * (.1 * pow(s, 5.) + .28 * pow(s, 48.)) * disc;
         if (y > .0) {
-          c += stars * step(.9985, hash(floor(d.xz / (y + .35) * 260.))) * smoothstep(.05, .3, y) * .8;
+          if (stars > 0.) { vec2 g = d.xz / (y + .35) * 150., id = floor(g), o = fract(g) - .5 - (vec2(hash(id + 7.), hash(id + 3.)) - .5) * .5; float b = hash(id + 11.); c += vec3(.85 + .3 * hash(id + 5.), 1., 1.1) * stars * step(.991, hash(id)) * smoothstep(.12 + .16 * b, .02, length(o)) * (.12 + 1.5 * b * b * b) * smoothstep(.05, .3, y); }
           vec2 q = d.xz / (y + .16) * 1.15; vec2 warp = vec2(fbm(q * 1.3 + 4.), fbm(q * 1.3 + 9.)) * .5;
           float n = fbm(q + warp), m = smoothstep(.72 - .42 * clouds, .98 - .34 * clouds, n), lit = fbm(q + warp + dir.xz * .22 / (dir.y + .4));
           float thick = clamp((lit - n) * 2.2 + .55, 0., 1.); // the side facing the sun is bright, the belly is not
           vec3 cl = mix(mix(top, low, .55) * .75 + sun * .06, low * .5 + sun * .42 + .08 * disc, thick); cl += sun * pow(s, 10.) * .5 * (1. - m) * disc;
           c = mix(c, cl, m * smoothstep(.02, .16, y) * .93);
         }
-        c += sun * disc * (forLight > .5 ? 0. : 1.) * smoothstep(.99955, .9998, s) * 24.;
+        c += sun * disc * (forLight > .5 ? 0. : 1.) * smoothstep(.99982, .99993, s) * 30.;
         // Ground and a tree line, for what shows past the corners of the stands.
         float a = atan(d.x, d.z) * 40., ridge = .012 + .018 * fbm(vec2(a * .35, 2.)) + .012 * vn(vec2(a * 3., 1.));
         vec3 land = mix(low * .2, vec3(.03, .045, .025) * (.3 + dot(low, vec3(.6))), .6); c = mix(land, c, smoothstep(ridge - .002, ridge + .002, y));

@@ -31,7 +31,8 @@ body[data-mode=game] #hud,body[data-mode=paused] #hud{display:block}
 #hud header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 18px}
 #hud header>div{flex:1}#hud header>:nth-child(2){text-align:center}#hud header>:last-child{text-align:right}
 #levelName{font:400 21px/1.1 var(--mid)}
-#distance{font:400 50px/.9 var(--fat)}
+#distance{display:block;font:400 50px/.9 var(--fat)}#unit{display:inline-block;margin-top:4px;background:var(--club);padding:2px 8px 1px;text-shadow:none}
+#hud header>div,#boost,#pause{transition:opacity .2s}body[data-scored] #hud header>:nth-child(n+2),body[data-scored] #boost{opacity:0}
 #kicks{display:flex;gap:6px;margin-top:6px}
 #kicks i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#1a1d25 0 30%,#fff 33%);box-shadow:0 1px 3px #0008}
 #kicks i.gone{background:none;border:2px solid #fff9}
@@ -41,17 +42,17 @@ body[data-mode=game] #hud,body[data-mode=paused] #hud{display:block}
 #boostFill{height:100%;background:#fff;transform-origin:left;will-change:transform}
 .winded #boostFill{background:#ff5148}
 #impact{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none}#impact path{display:none}
-body[data-impact="1"] #view{filter:grayscale(1) contrast(7) brightness(1.15)}body[data-impact="2"] #view{filter:grayscale(1) contrast(7) invert(1)}body:is([data-impact="1"],[data-impact="2"],[data-impact="3"]) #impact{display:block}
+body[data-impact="1"] #view{filter:grayscale(1) brightness(var(--flash,1.15)) contrast(7)}body[data-impact="2"] #view{filter:grayscale(1) contrast(7) invert(1)}body:is([data-impact="1"],[data-impact="2"],[data-impact="3"]) #impact{display:block}
 body[data-impact="1"] #impact path:nth-child(1){display:block;fill:#090b10}body[data-impact="2"] #impact path:nth-child(2){display:block;fill:#f52232}body[data-impact="3"] #impact path:nth-child(3){display:block;fill:#fff}
 #sparks i{position:fixed;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#39d353;border:3px solid #fff}
-#boost.fed>div{animation:fed 1.25s .34s}#boost.fed #boostFill{animation:fedFill 1.25s .34s}@keyframes fed{0%{transform:none}14%{transform:scale(1.22,2.5);border-color:#fff;box-shadow:0 0 0 7px #39d353}45%{transform:scale(1.1,1.8);box-shadow:0 0 0 4px #39d353}70%{box-shadow:0 0 0 14px #39d35300}100%{transform:none;box-shadow:0 0 0 0 #39d35300}}@keyframes fedFill{0%,75%{background:#39d353}100%{background:#fff}}
+#boost.fed>div{animation:fed 1.25s .34s}#boost.fed #boostFill{animation:fedFill 1.25s .34s}@keyframes fed{0%{transform:none}14%{transform:scale(1.07,1.55);border-color:#fff;box-shadow:0 0 0 3px #39d353}45%{transform:scale(1.03,1.25);box-shadow:0 0 0 2px #39d353}70%{box-shadow:0 0 0 10px #39d35300}100%{transform:none;box-shadow:0 0 0 0 #39d35300}}@keyframes fedFill{0%,75%{background:#39d353}100%{background:#fff}}
 #boostBtn.fed{animation:fedBtn 1.25s .34s}@keyframes fedBtn{0%,60%{background:#39d353;color:#090b10}18%{scale:1.22}}
 @media(prefers-reduced-motion:reduce){#boost.fed>div,#boostBtn.fed{animation:none}}
 #banner{position:absolute;top:21%;left:16px;right:16px;text-align:center;opacity:0;transition:opacity .2s}
 #banner.on{opacity:1}#bannerTitle{font:400 clamp(34px,7.4vw,74px)/1 var(--fat)}#bannerSub{font-size:17px;text-wrap:balance;line-height:1.72;margin-top:9px;text-shadow:none}#bannerSub span{background:var(--club);padding:5px 10px 3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}#bannerSub span:empty{display:none}
 #arrows{position:absolute;inset:0;contain:strict}#arrows i{position:absolute;left:0;top:0;will-change:transform;width:0;height:0;margin:-15px;border:15px solid transparent;border-left:24px solid #fff;border-right:0;filter:drop-shadow(0 1px 2px #0009)}
 #arrows i.near{border-left-color:#ff4336}
-#arrows i.fast{border-left-color:#19d65b;border-width:21px 0 21px 33px;margin:-21px}
+#arrows i.fast{border-left-color:#ff4336;border-width:19px 0 19px 27px;margin:-19px}#arrows i.fast::after{content:'';position:absolute;left:-49px;top:-19px;border:19px solid transparent;border-left:27px solid #ff4336;border-right:0;animation:dart .3s infinite alternate}@keyframes dart{to{opacity:.25}}
 .pow{position:absolute;left:0;top:0;will-change:transform;width:min(146px,32vw);text-shadow:none}.pow svg{display:block;overflow:visible}
 .pow polygon{fill:#fff;stroke:var(--ink);stroke-width:6;stroke-linejoin:round}.pow text{font:400 30px var(--fat);text-anchor:middle;fill:var(--club)}
 #slope{display:flex;align-items:center;gap:8px;margin-top:10px}

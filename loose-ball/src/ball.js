@@ -92,7 +92,7 @@ let kept = {}; const once = (k, f) => (kept[k] ??= f());
 export function ballLook(game, id, w = 512) { // the ball is never more than about 150 pixels across
   if (game === 'football') return once('fb', () => ({ material: surface('football', { map: leather(), normalMap: pebbles(), roughness: 0.52 }), geometry: eggShape() }));
   const kind = ballFor(id);
-  return once(kind.id + w, () => { const p = panels(kind, w, w / 2); return { material: surface('ball', { map: p.map, normalMap: p.normal, ...(p.glow ? { emissiveMap: p.glow } : {}), roughness: 0.36, ...kind.look }), geometry: once('sphere', () => new THREE.SphereGeometry(BALL.r, 64, 40)) }; });
+  return once(kind.id + w, () => { const p = panels(kind, w, w / 2); return { material: surface('ball', { map: p.map, normalMap: p.normal, ...(p.glow ? { emissiveMap: p.glow } : { emissiveMap: p.map }), roughness: 0.36, ...kind.look }), geometry: once('sphere', () => new THREE.SphereGeometry(BALL.r, 64, 40)) }; });
 }
 
 // Small pictures of the balls for the shop, made by tools/pictures.mjs.
@@ -106,17 +106,25 @@ export function createBall(game = 'soccer', id = 'classic') {
     for (const s of [-1, 1]) for (const g of rope(Array.from({ length: 9 }, (_, i) => { const y = -0.058 + i * 0.0145; return [s * 0.0035, y, -r(y) - 0.0012]; }), 0.0032, { strands: 2, twist: 160 })) add(g);
     for (let i = 0; i < 8; i++) { const y = -0.052 + i * 0.0149; for (const g of rope(Array.from({ length: 7 }, (_, k) => { const x = (k / 6 - 0.5) * 0.044, dip = Math.abs(k - 3) === 3 ? 0.004 : 0; return [x, y, -Math.sqrt(Math.max(0, r(y) ** 2 - x * x)) - 0.0035 + dip]; }), 0.0036, { strands: 2, twist: 160 })) add(g); }
   }
-  const axis = new THREE.Vector3(), turn = new THREE.Quaternion();
+  const axis = new THREE.Vector3(), turn = new THREE.Quaternion(), pull = new THREE.Matrix4(); let flat = 0, rate = 0, long = 0; mesh.matrixAutoUpdate = false;
+  // Leather gives: flat is how far it is squashed from top to bottom, long how far it is drawn out along its flight.
+  const place = (b) => {
+    mesh.matrix.makeRotationFromQuaternion(mesh.quaternion); const v = Math.hypot(b.vx, b.vy, b.vz), up = 1 - flat, wide = 1 + flat * 0.5;
+    if (Math.abs(flat) > 0.002) mesh.matrix.premultiply(pull.makeScale(wide, up, wide));
+    if (long > 0.002 && v > 1) { const x = b.vx / v, y = b.vy / v, z = b.vz / v, a = 1 - long * 0.4, k = long * 1.4; mesh.matrix.premultiply(pull.set(a + k * x * x, k * x * y, k * x * z, 0, k * x * y, a + k * y * y, k * y * z, 0, k * x * z, k * y * z, a + k * z * z, 0, 0, 0, 0, 1)); }
+    mesh.matrix.setPosition(b.x, b.y - BALL.r * Math.max(0, flat) * (b.y < 0.3 ? 1 : 0), b.z); mesh.matrixWorldNeedsUpdate = true;
+  };
   return {
-    mesh, glow: !egg && ballFor(id).glow ? 1.3 : 0,
+    mesh, squash(k) { if (!egg) { flat = k; rate = 0; } }, glow: !egg && ballFor(id).glow ? 1.3 : 0,
     update(b, dt) {
-      mesh.position.set(b.x, b.y, b.z);
-      if (b.q) { mesh.quaternion.set(...b.q); return; } // the football has real physics
+      mesh.position.set(b.x, b.y, b.z); const t = Math.min(dt, 1 / 60), fast = Math.hypot(b.vx, b.vy, b.vz); rate += (-flat * 900 - rate * 26) * t; flat += rate * t; long += (Math.min(0.16, Math.max(0, fast - 11) * 0.02) - long) * Math.min(1, dt * 18);
+      if (b.q) { mesh.quaternion.set(...b.q); flat = long = 0; place(b); return; } // the football has real physics
       const s = Math.hypot(b.vx, b.vz);
       if (s > 0.01) {
         axis.set(b.vz / s, 0, -b.vx / s);
         mesh.quaternion.premultiply(turn.setFromAxisAngle(axis, (s / BALL.r) * dt));
       }
+      place(b);
     },
   };
 }

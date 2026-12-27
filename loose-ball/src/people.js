@@ -35,8 +35,25 @@ async function written(name) {
 }
 const model = (name) => ('DecompressionStream' in window ? compact(name).catch(() => written(name)) : written(name));
 
+// The model's hands are spread flat. A runner's are loosely closed, so the fingers are bent once, here.
+// u runs along the hand, w across it to the thumb, n out of the palm. Gloves are left open.
+function closeHands(d) {
+  const skin = d.parts.indexOf('skin'), wr = [d.bones.indexOf('wrL'), d.bones.indexOf('wrR')], from = 0.062, bend = 23;
+  for (const f of d.faces) for (const [k, sx] of [[0, 1], [1, -1]]) {
+    const J = f.joints[k ? 'wrR' : 'wrL'], E = f.joints[k ? 'elR' : 'elL'], u = new THREE.Vector3(...J).sub(new THREE.Vector3(...E)).normalize(); u.x *= sx; const w = new THREE.Vector3(-0.581, 0.422, 0.696); w.addScaledVector(u, -w.dot(u)).normalize(); const n = u.clone().cross(w), p = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let i = 0; i < d.count; i++) {
+      if (d.part[i] !== skin || d.skin[i * 4] !== wr[k]) continue; p.set((f.position[i * 3] - J[0]) * sx, f.position[i * 3 + 1] - J[1], f.position[i * 3 + 2] - J[2]);
+      const s = p.dot(u), over = s - from; if (over <= 0) continue; const side = p.dot(w), h = p.dot(n) - 0.03, a = over * bend * (side > 0.06 ? 0.5 : 1), c = Math.cos(a), t = Math.sin(a), r = over / a, close = 1 - 0.42 * Math.min(1, over / 0.05);
+      p.set(0, 0, 0).addScaledVector(u, from + t * r - h * t).addScaledVector(n, 0.03 + (1 - c) * r + h * c).addScaledVector(w, 0.012 + (side - 0.012) * close);
+      f.position[i * 3] = J[0] + p.x * sx; f.position[i * 3 + 1] = J[1] + p.y; f.position[i * 3 + 2] = J[2] + p.z;
+      q.set(f.normal[i * 4] * sx, f.normal[i * 4 + 1], f.normal[i * 4 + 2]); const qu = q.dot(u), qn = q.dot(n), qw = q.dot(w); q.set(0, 0, 0).addScaledVector(u, qu * c - qn * t).addScaledVector(n, qu * t + qn * c).addScaledVector(w, qw); f.normal[i * 4] = q.x * sx; f.normal[i * 4 + 1] = q.y; f.normal[i * 4 + 2] = q.z;
+    }
+  }
+}
+
 export function loadKit(name) {
   return (kits[name] ??= Promise.all([model(name), texture(`models/${name}_color.webp`), texture(`models/${name}_normal.webp`)]).then(([d, color, normal]) => {
+    closeHands(d);
     const attr = (list, n, norm) => new THREE.BufferAttribute(list, n, norm), index = d.index, cache = new Map();
     const shared = { uv: attr(d.uv, 2, true), part: attr(d.part, 1), skinIndex: attr(d.skin, 4), skinWeight: attr(d.weight, 4, true) };
     const faces = d.faces.map((f) => ({ joints: f.joints, position: attr(f.position, 3), normal: attr(f.normal, 4, true) }));
@@ -57,7 +74,7 @@ export const kit = (name) => kits[name]?.ready;
 
 // Numbers 0 to 31, drawn once and shared.
 let digits; function numbers() {
-  if (digits) return digits; const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '116px "Ruckus Small", Impact, sans-serif';
+  if (digits) return digits; const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 1024); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '132px "Ruckus Text", Impact, sans-serif';
   for (let i = 1; i < 32; i++) x.fillText(i, (i % 6) * 170 + 85, Math.floor(i / 6) * 170 + 94);
   digits = new THREE.CanvasTexture(c); digits.anisotropy = 8; digits.generateMipmaps = true; return digits;
 }
@@ -79,7 +96,7 @@ export function personMaterial(K, look) {
   m.userData.u = U;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); const N = K.parts.length, id = (p) => K.parts.indexOf(p);
-    s.vertexShader = 'attribute float part; varying float vPart; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part; vRest = position; if (abs(part - ' + id('skin').toFixed(1) + ') < .5 && abs(position.x) < .27) transformed -= normal * .016 * smoothstep(.6, .68, position.y) * step(position.y, 1.);');
+    s.vertexShader = 'attribute float part; varying float vPart; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part; vRest = position; if (abs(part - ' + id('skin').toFixed(1) + ') < .5 && abs(position.x) < .27) transformed -= normal * .016 * (smoothstep(.6, .68, position.y) * step(position.y, 1.) * (1. + smoothstep(.72, .8, position.y)) + 2.4 * (1. - smoothstep(.46, .53, position.y))); /* kept well inside the clothes, which bend differently */ if (abs(part - ' + id('socks').toFixed(1) + ') < .5) transformed -= normal * .018 * smoothstep(.125, .085, position.y); if (abs(part - ' + id('jersey').toFixed(1) + ') < .5 && abs(position.x) < .27) transformed -= normal * .02 * smoothstep(1.02, .97, position.y);');
     s.fragmentShader = `varying float vPart; varying vec3 vRest; uniform vec3 uPal[${N}], uTrim[${N}], uHair, uInk, uGlow; uniform float uRough[${N}], uNumber, uZebra, uGlowing, uGhost; uniform sampler2D uNumbers; uniform vec2 uEye; uniform vec3 uIris;
       float gShine, gAO; bool gSkin;
       float printed(vec2 q) { if (abs(q.x) > .5 || abs(q.y) > .5 || uNumber < .5) return 0.; float n = floor(uNumber + .5); return texture2D(uNumbers, (vec2(mod(n, 6.) * 170. + 85. + q.x * 160., 1024. - floor(n / 6.) * 170. - 85. + q.y * 160.)) / 1024.).r; }\n` + s.fragmentShader

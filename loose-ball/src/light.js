@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PITCH } from './sim.js';
 
 // Light from the sky, boiled down to one small picture. Grass and crowd are so fine that working
 // out full lighting for every pixel is wasted, so they look it up here once per corner instead.
@@ -7,7 +8,7 @@ import * as THREE from 'three';
 const SIZE = 32;
 export const SKY = {
   uSky: { value: null }, uSkyPower: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() },
-  uShadow: { value: null }, uShadowAt: { value: new THREE.Matrix4() }, uShadowTexel: { value: 1 / 2048 },
+  uShadow: { value: null }, uShadowAt: { value: new THREE.Matrix4() }, uShadowTexel: { value: 1 / 2048 }, uPixel: { value: 0.0012 }, // uPixel: how much one pixel covers, a metre away
 };
 
 export const SKY_GLSL = `uniform sampler2D uSky; uniform float uSkyPower; uniform vec3 uSunDir, uSunColor;
@@ -23,6 +24,18 @@ export const SKY_GLSL = `uniform sampler2D uSky; uniform float uSkyPower; unifor
     vec3 h = normalize(uSunDir + eye); float al = r * r, a2 = al * al, nh = clamp(dot(n, h), 0., 1.), vh = clamp(dot(eye, h), 0., 1.), den = nh * nh * (a2 - 1.) + 1.;
     float vis = .5 / max(nl * sqrt(a2 + (1. - a2) * nv * nv) + nv * sqrt(a2 + (1. - a2) * nl * nl), 1e-6), f = exp2((-5.55473 * vh - 6.98316) * vh); f = .04 * (1. - f) + f;
     sun = uSunColor * nl * .3183099; shine = uSunColor * nl * (f * vis * .3183099 * a2 / (den * den));
+  }\n`;
+// The three covered stands, as seen from the pitch: how far back the roof starts and ends, and how high it is.
+const WALK = 2.9, D = PITCH.halfW + PITCH.apron + WALK, E = PITCH.halfL + PITCH.apron + WALK, LONG = D - WALK + 2.4, WIDE = E - WALK + 2.4, g = (n) => n.toFixed(2);
+// What a roof does to the light under it: x is whether the sun gets in, y how much of the sky does.
+export const ROOF_GLSL = `vec2 underRoof(vec3 p) {
+    vec3 r; vec2 way; float deep;
+    if (-p.z > ${g(E - 0.3)} && abs(p.x) < ${g(LONG)}) { way = vec2(0., -1.); deep = -p.z - ${g(E)}; r = vec3(.2, 19.6, 17.9); }
+    else if (-p.x > ${g(D - 0.3)} && abs(p.z) < ${g(WIDE)}) { way = vec2(-1., 0.); deep = -p.x - ${g(D)}; r = vec3(-.6, 19.8, 23.6); }
+    else if (p.x > ${g(D - 0.3)} && abs(p.z) < ${g(WIDE)}) { way = vec2(1., 0.); deep = p.x - ${g(D)}; r = vec3(1.1, 13.9, 11.3); }
+    else return vec2(1.);
+    float gap = r.z - p.y; if (gap < .2 || deep > r.y) return vec2(1.);
+    float hit = deep + gap * dot(uSunDir.xz, way) / max(uSunDir.y, .2); return vec2(1. - smoothstep(r.x - .4, r.x + .4, hit), 1. - .62 * smoothstep(0., 1.6, (deep - r.x) / gap));
   }\n`;
 export const SHADE_GLSL = `uniform sampler2D uShadow; uniform mat4 uShadowAt; uniform float uShadowTexel;
   float inSun(vec3 p) { // four looks at the shadow map, blended by the corners of a blade
@@ -76,26 +89,29 @@ export function relight(s, code) {
 // The stands are big, plain and far off. Light hardly changes across any one piece of them, so it is worked out
 // at the corners and only the picture, its bumps and the shadows are done for every pixel. The result is the
 // same light the standard material gives. packed: the material has one of our own height-and-bump pictures.
-export function byCorners(m, packed = false) {
-  const old = packed ? () => {} : m.onBeforeCompile, key = 'corners' + packed + (packed ? '' : m.onBeforeCompile.toString());
+// centroid: on a bar thinner than a pixel these would otherwise be read past its edge, and flash.
+export function byCorners(m, packed = false, thin = false) {
+  const old = packed ? () => {} : m.onBeforeCompile, key = 'corners' + packed + thin + (packed ? '' : m.onBeforeCompile.toString());
   m.onBeforeCompile = (s, r) => {
     old.call(m, s, r); Object.assign(s.uniforms, SKY);
-    s.vertexShader = `varying vec3 vSoft, vMirror, vSunny; varying vec3 vSheen; uniform float roughness;\n${SKY_GLSL}` + s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+    s.vertexShader = `centroid varying vec3 vSoft, vMirror, vSunny, vSheen; centroid varying float vOpen; uniform float roughness, uPixel;\n${SKY_GLSL}${ROOF_GLSL}` + s.vertexShader
+      // Rails and trusses are never thinner than about a pixel, or they break up into dots that crawl as you move.
+      .replace('#include <begin_vertex>', `#include <begin_vertex>${thin ? '\ntransformed += objectNormal * max(0., distance(cameraPosition, (modelMatrix * vec4(position, 1.)).xyz) * uPixel * .55 - .035);' : ''}`).replace('#include <fog_vertex>', `#include <fog_vertex>
       { vec3 at = (modelMatrix * vec4(transformed, 1.)).xyz, n = normalize(mat3(modelMatrix) * objectNormal), eye = normalize(cameraPosition - at); if (dot(n, eye) < 0.) n = -n; // thin sheets are seen from either side
         float r = roughness, nv = clamp(dot(n, eye), 0., 1.), nl = dot(n, uSunDir); vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float k = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y;
         vec3 a = abs(n), along = a.x > .7 && a.y <= .7 ? vec3(0., 0., 1.) : vec3(1., 0., 0.), up = a.y > .7 ? vec3(0., 0., 1.) : vec3(0., 1., 0.); vSunny = vec3(nl, dot(along, uSunDir), dot(up, uSunDir));
-        vSoft = skyLight(n, 0.); vMirror = r > .75 ? vSoft : skyLight(normalize(mix(reflect(-eye, n), n, r * r)), step(r, .8));
+        vec2 roof = underRoof(at + n * .05); vOpen = roof.x; vSoft = skyLight(n, 0.) * mix(1., roof.y, clamp(n.y * .6 + .6, 0., 1.)); vMirror = r > .75 ? vSoft : skyLight(normalize(mix(reflect(-eye, n), n, r * r)), step(r, .8));
         vec3 h = normalize(uSunDir + eye); float al = max(r * r, .42), a2 = al * al, nh = clamp(dot(n, h), 0., 1.), l = clamp(nl, 0., 1.), den = nh * nh * (a2 - 1.) + 1.;
         // The sun's glint is kept broad, as one caught at the corner of a thin bar would light up the whole bar.
         vSheen = vec3(vec2(-1.04, 1.04) * k + q.zw, l * .3183099 * a2 / (den * den) * .5 / max(l * sqrt(a2 + (1. - a2) * nv * nv) + nv * sqrt(a2 + (1. - a2) * l * l), 1e-4)); }`);
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec3 vSoft, vMirror, vSunny, vSheen; uniform vec3 uSunColor;\n${QUICK_SHADOW}\nvoid main() {`);
-    relight(s, `float nl = vSunny.x; vec3 soft = vSoft;
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `centroid varying vec3 vSoft, vMirror, vSunny, vSheen; centroid varying float vOpen; uniform vec3 uSunColor;\n${QUICK_SHADOW}\nvoid main() {`);
+    relight(s, `float nl = ${thin ? 'min(vSunny.x, 1.)' : 'vSunny.x'}; vec3 soft = ${thin ? 'min(vSoft, vec3(1.5))' : 'vSoft'}, sheen = ${thin ? 'clamp(vSheen, 0., 1.)' : 'vSheen'}, mirror = ${thin ? 'min(vMirror, vec3(1.5))' : 'vMirror'};
       ${packed ? `#ifdef USE_NORMALMAP
         vec3 T = vec3(.5, .5, .722); float away = smoothstep(16., 30., length(vViewPosition)); if (away < 1.) T = mix(texture2D(normalMap, vNormalMapUv).xyz, T, away); /* further off the bumps are finer than a pixel */ vec2 tilt = (T.xy * 2. - 1.) * normalScale; diffuseColor.rgb *= .55 + .7 * T.b; nl += dot(tilt, vSunny.yz); soft *= 1. + .35 * tilt.y;
       #endif` : ''}
-      float lit = nl > 0. ? quickShadow() : 0.; vec3 base = mix(vec3(.04), diffuseColor.rgb, metalnessFactor), own = diffuseColor.rgb * (1. - metalnessFactor);
+      float lit = nl > 0. ? quickShadow() * vOpen : 0.; vec3 base = mix(vec3(.04), diffuseColor.rgb, metalnessFactor), own = diffuseColor.rgb * (1. - metalnessFactor);
       reflectedLight.directDiffuse = own * uSunColor * (max(nl, 0.) * lit * .3183099); reflectedLight.indirectDiffuse = own * soft;
-      reflectedLight.directSpecular = base * uSunColor * (vSheen.z * lit); reflectedLight.indirectSpecular = vMirror * (base * vSheen.x + vSheen.y);`);
+      reflectedLight.directSpecular = base * uSunColor * (sheen.z * lit); reflectedLight.indirectSpecular = mirror * (base * sheen.x + sheen.y);`);
   };
   m.customProgramCacheKey = () => key; return m;
 }
