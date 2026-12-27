@@ -21,8 +21,8 @@ export function createCrowd(root, seats) {
       #include <fog_pars_vertex>
       void main() {
         // Each fan has their own threshold for getting up, and keeps their own time.
-        float c = cos(at.w), sn = sin(at.w), up = step(who.y, uJoy + .07), hop = abs(sin(uTime * (5. + who.z * 3.) + who.y * 40.)) * up * (.05 + .2 * uJoy), flip = who.z > .5 ? -1. : 1.; vec2 q = vec2(position.x * ${WIDE.toFixed(2)}, position.y * ${TALL.toFixed(2)}); q.x += sin(uTime * .8 + who.y * 50.) * .012 * position.y;
-        vec3 p = vec3(at.x + c * q.x, at.y + q.y + hop, at.z - sn * q.x), soft, spec, sun, shine; vPic = vec2((who.x + .5 + position.x * flip * .985) / ${COLS}., (up + mix(.004, .996, position.y)) * .5);
+        float c = cos(at.w), sn = sin(at.w), up = step(who.y, uJoy + .07), hop = abs(sin(uTime * (5. + who.z * 3.) + who.y * 40.)) * up * (.05 + .2 * uJoy), flip = who.z > .5 ? -1. : 1.; float part = mix(.73, 1., up); /* somebody sitting fills less of the picture, and see-through edges cost as much as faces */ vec2 q = vec2(position.x * part * ${WIDE.toFixed(2)}, position.y * part * ${TALL.toFixed(2)}); q.x += sin(uTime * .8 + who.y * 50.) * .012 * position.y;
+        vec3 p = vec3(at.x + c * q.x, at.y + q.y + hop, at.z - sn * q.x), soft, spec, sun, shine; vPic = vec2((who.x + .5 + position.x * part * flip * .985) / ${COLS}., (up + mix(.004, .996, position.y * part)) * .5);
         vec4 mvPosition = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition; vec3 n = normalize(vec3(sn, .9, c)), eye = normalize(cameraPosition - p);
         rough(n, eye, n, 1., 0., soft, spec, sun, shine); vLit = (sun + soft) * (.84 + .32 * who.y) * .8; vShine = spec + shine;
         #include <fog_vertex>
@@ -36,8 +36,9 @@ export function createCrowd(root, seats) {
         #include <fog_fragment>
       }`,
   });
-  picture('textures/crowd.webp').then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; U.uFaces.value = t; }).catch(() => {});
+  picture('textures/crowd.webp', { first: true }).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; U.uFaces.value = t; }).catch(() => {});
   for (const list of Object.values(stands)) {
+    list.sort((a, b) => taken[a][1] - taken[b][1]); // front rows first, so whoever they hide is not worked out
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3(); g.setAttribute('position', flat); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((i) => taken[i])), 4)); g.setAttribute('who', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((i) => who[i])), 3)); g.instanceCount = list.length;
     for (const i of list) box.expandByPoint(v.fromArray(taken[i])); g.boundingBox = box; g.boundingSphere = box.expandByScalar(2).getBoundingSphere(new THREE.Sphere());

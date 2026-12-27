@@ -47,7 +47,7 @@ Round 1 is one on one. Every goal sends on another defender, up to 30, and after
 
 ## Ball shop
 
-Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 279). They only change how the ball looks. Each one is a line in `BALLS` in `src/ball.js`: a name, a star count and a function that paints it.
+Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 279). They only change how the ball looks. Each one is a line in `SHELF` in `src/balls.js` (name and star count) and one in `LOOKS` in `src/ball.js` (a function that paints it).
 
 ## Football physics
 
@@ -55,18 +55,19 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 
 ## Change it
 
+- `src/main.js`: what the page starts with. It opens the menus at once and fetches the 3D game behind them, so nothing it imports may use three.js. `src/menu.js` is every screen, `src/saved.js` is what is kept between visits, and `src/game.js` is the game itself, which plugs in through `ready()`. A match picked too early starts by itself when it can.
 - `src/plans.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Add an entry and it appears in the menu. Times and stars are saved by match name, so renaming one loses them.
 - `src/levels.js`: turns those plans into teams, places the stars, and makes the football and arcade versions. Football skips matches marked `added`.
-- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/main.js` within about half a second, then remembers it. After a long smooth stretch it tries one step finer at the next kick-off.
-- `src/light.js`: light from the sky boiled down to one small picture, which grass and crowd look up instead of working out full lighting for every pixel.
-- `src/people.js`, `src/footballer.js`: load the player models, and animate them. `src/gait.js` is the run itself: planted feet stay locked to the grass, and the stride changes from walk to sprint with speed.
+- `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/game.js` within about half a second, then remembers it. After a long smooth stretch it tries one step finer at the next kick-off.
+- `src/light.js`: light from the sky boiled down to one small picture, which grass and crowd look up instead of working out full lighting for every pixel. `byCorners(material)` lights the stands at their corners, as they are plain and far off.
+- `src/people.js`, `src/footballer.js`: load the player models, and animate them. `src/bones.js` works out everybody's skeleton into one shared table, sent to the graphics card once a picture. `src/gait.js` is the run itself: planted feet stay locked to the grass, and the stride changes from walk to sprint with speed.
 - `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
-- `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading. On slower steps the scene is drawn smaller than the screen and `createLens` enlarges it, keeping edges crisp.
+- `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading. The scene is drawn at up to `DETAIL.maxScene` pixels and `createLens` enlarges it to the screen, keeping edges crisp. Its `rehearse` draws everything once, two pixels wide, so the first match does not stutter.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
 - `src/gadgets.js`: draws trampolines, mowers and torch beams.
 - `src/sim.js`: all rules and physics, with no rendering. It takes 120 fixed steps a second. Code that runs for every player at every step hands results back through shared scratch arrays instead of new objects, so there is little to clean up mid-match.
 - `src/between.js`: screens rarely show exactly one picture per step, so each picture blends the last two. That keeps rolling smooth at 60, 90, 120 or 144 Hz.
-- `src/materials.js`: every picture is asked for as soon as this file runs, and unpacked in the background. `later: true` on a slot in `src/assets.js` leaves its pictures until the title screen is up.
+- `src/materials.js`: every picture is asked for as soon as this file runs, and unpacked in the background. Slots marked `first: true` in `src/assets.js` show a half-size picture at first and swap in the full one between matches. Phones keep the half-size one. `later: true` leaves a slot's pictures until the title screen is up.
 
 `npm test` checks the rules, the net and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
 
@@ -86,9 +87,12 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
     python tools/players.py <mpfb2> <work> soccer models   # also football
     python tools/textures.py textures
     node tools/pictures.mjs                                # crowd and shop ball pictures, needs playwright
+    python tools/pack.py                                   # small versions for a quick start. Run after any of the above
 
 The body comes from the MakeHuman base mesh, which is CC0. The clothes, hair, helmets, textures and stadium were made for this game. No real team, player or sponsor is shown.
 
+A new script in `src/` also needs a `modulepreload` line in `index.html`, or it is fetched late.
+
 Add `?check` to the address to see shader errors. Checking for them slows loading, so it is off otherwise.
 
-`warmUp` in `src/main.js` builds every shader behind the title screen. A new kind of match with its own materials needs a line in its `kinds` list, or the first visit will stutter.
+`warmUp` in `src/game.js` builds every shader behind the title screen. A new kind of match with its own materials needs a line in its `kinds` list, or the first visit will stutter.

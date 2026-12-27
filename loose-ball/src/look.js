@@ -37,8 +37,9 @@ export function createSky(scene, renderer) {
         gl_FragColor = vec4(c, 1.);
       }`,
   }));
-  const box = new THREE.Scene(); box.add(dome);
-  const seen = new THREE.WebGLCubeRenderTarget(DETAIL.sky, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 100, seen), pm = new THREE.PMREMGenerator(renderer); const light = skyLight(renderer); let last = null; const envs = new Map(); // the light from each sky is kept, as there are only a handful
+  const box = new THREE.Scene(); box.add(dome);   const seen = new THREE.WebGLCubeRenderTarget(DETAIL.sky, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 100, seen), pm = new THREE.PMREMGenerator(renderer); const light = skyLight(renderer); let last = null; const envs = new Map(); // the light from each sky is kept, as there are only a handful
+  // Set going now, so that it is ready by the time the first sky is painted.
+  renderer.setRenderTarget(seen); renderer.compile(box, eye.children[0]); renderer.setRenderTarget(null);
   // Drawn last and at the very back, so only the sky you can see is ever worked out.
   const back = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sky: { value: seen.texture }, power: { value: 1 } },
     vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww; }',
@@ -60,39 +61,52 @@ const quad = (fragmentShader, uniforms, extra) => new THREE.ShaderMaterial({ dep
 // Draws the scene in high dynamic range, lets bright things glow, then grades it.
 export function createLens(renderer) {
   // The glow needs range but not precision, so its pictures use the small 32-bit float format where there is one.
-  const small = renderer.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}, LEVELS = 5;
+  const small = renderer.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } : {}, LEVELS = 4;
   let target = null, samples = 4, scale = 1; const mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...small }));
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene(), plane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); plane.frustumCulled = false; scene.add(plane);
-  const first = quad(`uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o) { vec3 c = min(texture2D(t, v + o * px).rgb, 40.); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(.95, 2.2, l) / (1. + l * .08); }
+  const first = quad(`uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o) { vec3 c = min(texture2D(t, v + o * px).rgb, 40.); // each look takes in four pixels
+      float l = max(c.r, max(c.g, c.b)); return c * smoothstep(.95, 2.2, l) / (1. + l * .08); }
     void main() { gl_FragColor = vec4((g(vec2(-1, -1)) + g(vec2(1, -1)) + g(vec2(-1, 1)) + g(vec2(1, 1))) * .25, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
   const down = quad(`uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o) { return texture2D(t, v + o * px).rgb; }
     void main() { gl_FragColor = vec4(g(vec2(0)) * .2 + (g(vec2(-1, -1)) + g(vec2(1, -1)) + g(vec2(-1, 1)) + g(vec2(1, 1))) * .125 + (g(vec2(-2, 0)) + g(vec2(2, 0)) + g(vec2(0, -2)) + g(vec2(0, 2))) * .075, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } });
   const up = quad(`uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o) { return texture2D(t, v + o * px).rgb; } void main() { gl_FragColor = vec4((g(vec2(-.6, -.6)) + g(vec2(.6, -.6)) + g(vec2(-.6, .6)) + g(vec2(.6, .6))) * .25, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
-  const grade = quad(`uniform sampler2D t, glow; uniform vec2 px;
-    // The scene may be drawn smaller than the screen. Stretched plainly it goes soft, so it is enlarged along
-    // a curve that keeps edges crisp, held between the colours nearby so nothing rings.
-    vec3 enlarge(vec3 lo, vec3 hi) {
+  // Grading is done at the size of the scene. When that is smaller than the screen the finished colours are then enlarged,
+  // which takes a few looks a pixel, where grading the big picture would do all of these sums over again for no gain.
+  const GRAIN = 'gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + time * 5.6, vec2(.06711056, .00583715)))) - .5) * .012;';
+  const grade = quad(`uniform sampler2D t, glow; uniform vec2 px; uniform vec3 warm; uniform float time, hurt, light;
+    // The engine's own film curve, which it leaves out of anything not drawn straight to the screen.
+    vec3 film(vec3 c) {
+      c = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777) * (c * light / .6);
+      c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .432951) + .238081);
+      return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * c, 0., 1.);
+    }
+    void main() {
+      vec3 c = texture2D(t, v).rgb;
+      #if !LATER
+        vec3 soft = (texture2D(t, v + vec2(px.x, 0)).rgb + texture2D(t, v - vec2(px.x, 0)).rgb + texture2D(t, v + vec2(0, px.y)).rgb + texture2D(t, v - vec2(0, px.y)).rgb) * .25; c = max(c + clamp(c - soft, -.12, .12) * .35, 0.);
+      #endif
+      vec3 k = film(c + texture2D(glow, v).rgb * .16); float l = dot(k, vec3(.2126, .7152, .0722)); k = mix(vec3(l), k, 1.06); k *= mix(warm, vec3(1.02, 1., .97), smoothstep(.0, .6, l));
+      vec2 q = v - .5; k *= 1. - dot(q, q) * .42; k = mix(k, k * vec3(1.15, .55, .5), hurt * smoothstep(.12, .5, dot(q, q)));
+      gl_FragColor = sRGBTransferOETF(vec4(max(k, 0.), 1.));
+      #if !LATER
+        ${GRAIN}
+      #endif
+    }`, { t: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, warm: { value: new THREE.Color(0.95, 0.99, 1.07) }, time: { value: 0 }, hurt: { value: 0 }, light: { value: 1 } }, { defines: { LATER: 0 }, toneMapped: false });
+  // Stretched plainly the picture goes soft, so it is enlarged along a curve that keeps edges crisp,
+  // held between the colours nearby so nothing rings. Five looks do for sixteen.
+  const enlarge = quad(`uniform sampler2D t; uniform vec2 px; uniform float time;
+    void main() {
       vec2 p = v / px, c = floor(p - .5) + .5, f = p - c, w0 = f * (-.5 + f * (1. - .5 * f)), w3 = f * f * (-.5 + .5 * f), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = 1. - w0 - w1 - w3, w = w1 + w2, m = (c + w2 / w) * px, a = (c - 1.) * px, b = (c + 2.) * px;
       float s1 = w.x * w0.y, s2 = w0.x * w.y, s3 = w.x * w.y, s4 = w3.x * w.y, s5 = w.x * w3.y;
-      vec3 k = texture2D(t, vec2(m.x, a.y)).rgb * s1 + texture2D(t, vec2(a.x, m.y)).rgb * s2 + texture2D(t, m).rgb * s3 + texture2D(t, vec2(b.x, m.y)).rgb * s4 + texture2D(t, vec2(m.x, b.y)).rgb * s5;
-      return clamp(k / (s1 + s2 + s3 + s4 + s5), lo, hi);
-    }
-    uniform vec3 warm; uniform float time, hurt; 
-    void main() {
-      vec3 c = texture2D(t, v).rgb, E = texture2D(t, v + vec2(px.x, 0)).rgb, W = texture2D(t, v - vec2(px.x, 0)).rgb, N = texture2D(t, v + vec2(0, px.y)).rgb, S = texture2D(t, v - vec2(0, px.y)).rgb, soft = (E + W + N + S) * .25;
-      #if ENLARGE
-        c = enlarge(min(c, min(min(N, S), min(E, W))), max(c, max(max(N, S), max(E, W))));
-      #endif
-      c = max(c + clamp(c - soft, -.12, .12) * .35, 0.); c += texture2D(glow, v).rgb * .16;
-      gl_FragColor = vec4(c, 1.);
-      #include <tonemapping_fragment>
-      vec3 k = gl_FragColor.rgb; float l = dot(k, vec3(.2126, .7152, .0722)); k = mix(vec3(l), k, 1.06); k *= mix(warm, vec3(1.02, 1., .97), smoothstep(.0, .6, l));
-      vec2 q = v - .5; k *= 1. - dot(q, q) * .42; k = mix(k, k * vec3(1.15, .55, .5), hurt * smoothstep(.12, .5, dot(q, q)));
-      gl_FragColor.rgb = max(k, 0.);
-      #include <colorspace_fragment>
-      gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .014;
-    }`, { t: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, warm: { value: new THREE.Color(0.95, 0.99, 1.07) }, time: { value: 0 }, hurt: { value: 0 } }, { defines: { ENLARGE: 0 } });
+      vec3 N = texture2D(t, vec2(m.x, a.y)).rgb, W = texture2D(t, vec2(a.x, m.y)).rgb, C = texture2D(t, m).rgb, E = texture2D(t, vec2(b.x, m.y)).rgb, S = texture2D(t, vec2(m.x, b.y)).rgb, k = (N * s1 + W * s2 + C * s3 + E * s4 + S * s5) / (s1 + s2 + s3 + s4 + s5);
+      k += clamp(k - (N + W + E + S) * .25, -.12, .12) * .3;
+      gl_FragColor = vec4(clamp(k, min(C, min(min(N, S), min(E, W))), max(C, max(max(N, S), max(E, W)))), 1.);
+      ${GRAIN}
+    }`, { t: { value: null }, px: { value: new THREE.Vector2() }, time: { value: 0 } });
+  let done = null; // the finished colours, before they are enlarged
   const pass = (mat, to) => { plane.material = mat; renderer.setRenderTarget(to); renderer.render(scene, cam); };
+  // Until the graphics card has done everything asked of it so far.
+  const caughtUp = async () => { const gl = renderer.getContext(), mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); for (let t = performance.now(); mark && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost() && performance.now() - t < 2500;) await new Promise((r) => setTimeout(r, 4)); if (mark) gl.deleteSync(mark); };
   const size = new THREE.Vector2(), read = (mat, from) => { mat.uniforms.t.value = from.texture; mat.uniforms.px.value.set(1 / from.width, 1 / from.height); return mat; };
   const lens = {
     on: DETAIL.effects, hurt: 0,
@@ -102,17 +116,39 @@ export function createLens(renderer) {
     // they are only set going here, and browsers build them in the background.
     warm(world, camera) { renderer.setRenderTarget(lens.on ? target : null); renderer.compile(world, camera); renderer.setRenderTarget(null);
       world.traverse((o) => { if (o.material) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (o.material[k]?.image) renderer.initTexture(o.material[k]); }); },
+    // The same for the finishing touches and for shadows, then waits until all of them are built. The page stays
+    // quick meanwhile, where drawing straight away would freeze it until every last one was done.
+    async built(shades) {
+      if (lens.on) { for (const [mat, to] of [[first, mips[0]], [down, mips[1]], [up, mips[0]], [grade, done], ...(done ? [[enlarge, null]] : [])]) { plane.material = mat; renderer.setRenderTarget(to); renderer.compile(scene, cam); } }
+      renderer.setRenderTarget(mips[0]); for (const o of shades) renderer.compile(o, cam); renderer.setRenderTarget(null);
+      for (let t = performance.now(); renderer.info.programs.some((p) => !p.isReady()) && performance.now() - t < 5000;) await new Promise((r) => setTimeout(r, 12));
+    },
+    // Draws everything for the first time into a corner two pixels wide, a few materials at a time. Graphics cards put
+    // off a lot of work until something is first drawn, and all at once that is a long stop. going() says to carry on,
+    // and hurry() that somebody is waiting to play.
+    async rehearse(world, camera, going, hurry) {
+      const kinds = new Map(), all = [], eye = camera.clone(); world.traverseVisible((o) => { if (o.isLight) o.layers.enable(1); else if (o.material) { const k = o.material.uuid; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(o); all.push([o, o.frustumCulled]); o.frustumCulled = false; } });
+      eye.layers.set(1); const lists = [...kinds.values()], back = () => { for (const [o, was] of all) o.frustumCulled = was; }, front = () => { for (const [o] of all) o.frustumCulled = false; };
+      for (let i = 0, n = 4; i < lists.length && going(); i += n) {
+        n = hurry() ? 10 : 4;
+        front(); const some = lists.slice(i, i + n).flat(), to = lens.on ? target : null, auto = renderer.shadowMap.autoUpdate; for (const o of some) o.layers.enable(1); renderer.shadowMap.autoUpdate = i === 0;
+        if (to) { to.scissor.set(0, 0, 2, 2); to.scissorTest = true; } renderer.setRenderTarget(to); renderer.render(world, eye); renderer.setRenderTarget(null);
+        if (to) { to.scissor.set(0, 0, to.width, to.height); to.scissorTest = false; } renderer.shadowMap.autoUpdate = auto; for (const o of some) o.layers.disable(1); back();
+        await (hurry() ? new Promise((r) => requestAnimationFrame(r)) : caughtUp());
+      }
+    },
     resize() {
-      renderer.getDrawingBufferSize(size); const w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale)); if (!lens.on) { if (target) { target.dispose(); target = null; } return; }
-      target ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false, ...(samples < 4 ? small : {}) }) /* a machine that is struggling gets half as much to move about */; target.setSize(w, h); mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
-      const bigger = scale < 0.98 ? 1 : 0; if (grade.defines.ENLARGE !== bigger) { grade.defines.ENLARGE = bigger; grade.needsUpdate = true; }
+      renderer.getDrawingBufferSize(size); const w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale)); if (!lens.on) { if (target) { target.dispose(); target = null; } if (done) { done.dispose(); done = null; } return; }
+      target ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false, ...small }); target.setSize(w, h); mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))));
+      const later = scale < 0.98 ? 1 : 0; if (grade.defines.LATER !== later) { grade.defines.LATER = later; grade.needsUpdate = true; }
+      if (later) { done ??= new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); done.setSize(w, h); } else if (done) { done.dispose(); done = null; }
     },
     render(world, camera, clock) {
       if (!lens.on) { renderer.setRenderTarget(null); renderer.render(world, camera); return; }
       const auto = renderer.autoClear; renderer.setRenderTarget(target); renderer.render(world, camera); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; // every pass covers its whole picture, so nothing needs clearing first
       let from = target; mips.forEach((m, i) => { pass(read(i ? down : first, from), m); from = m; });
       for (let i = LEVELS - 1; i > 0; i--) pass(read(up, mips[i]), mips[i - 1]);
-      const g = read(grade, target).uniforms; g.glow.value = mips[0].texture; g.time.value = (clock * 60) % 97; g.hurt.value = lens.hurt; pass(grade, null); renderer.autoClear = auto; renderer.shadowMap.autoUpdate = true;
+      const g = read(grade, target).uniforms; g.glow.value = mips[0].texture; g.time.value = (clock * 60) % 97; g.hurt.value = lens.hurt; g.light.value = renderer.toneMappingExposure; pass(grade, done); if (done) { read(enlarge, done).uniforms.time.value = g.time.value; pass(enlarge, null); } renderer.autoClear = auto; renderer.shadowMap.autoUpdate = true;
     },
   };
   return lens;

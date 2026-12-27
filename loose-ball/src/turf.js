@@ -3,7 +3,7 @@ import { PITCH, GOAL, TD_LINE } from './sim.js';
 import { DETAIL } from './assets.js';
 import { surface, canvasTexture } from './materials.js';
 import { patchHoles, holeUniforms, HOLES } from './holes.js';
-import { SKY, SKY_GLSL, SHADE_GLSL } from './light.js';
+import { SKY, SKY_GLSL, SHADE_GLSL, QUICK_SHADOW, relight } from './light.js';
 
 // The pitch: ground, markings, wear, damp and 3D grass. Markings are worked out in
 // the shader, so they stay sharp up close and the grass standing in them is painted too.
@@ -63,7 +63,7 @@ const TURF = `
 `;
 
 function paintField(renderer, U) {
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene(), part = { value: 0 }, rt = (w, h) => { const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); t.texture.anisotropy = 4; return t; }, field = rt(1024, 1536), mix = rt(512, 768);
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene = new THREE.Scene(), part = { value: 0 }, rt = (w, h) => { const t = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); t.texture.anisotropy = 2; return t; }, field = rt(1024, 1536), mix = rt(512, 768);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending, uniforms: { uFootball: U.uFootball, uPart: part }, vertexShader: 'varying vec2 v; void main() { v = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: PAINT })); quad.frustumCulled = false; scene.add(quad);
   U.uField.value = field.texture; U.uMix.value = mix.texture;
   return () => { const was = renderer.getRenderTarget(); for (const [i, t] of [field, mix].entries()) { part.value = i; renderer.setRenderTarget(t); renderer.render(scene, cam); } renderer.setRenderTarget(was); };
@@ -85,21 +85,38 @@ export function createTurf(root, renderer, shadow) {
   const g = new THREE.PlaneGeometry(W * 2, L * 2, 1, 1).rotateX(-Math.PI / 2), m = surface('grass', { roughness: 1 });
   m.onBeforeCompile = (s) => {
     if (m.defines.HOLES) patchHoles(s); else { s.vertexShader = 'varying vec2 vGround;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.)).xz;'); s.fragmentShader = 'varying vec2 vGround;\n' + s.fragmentShader; }
-    Object.assign(s.uniforms, U, holeUniforms);
-    s.fragmentShader = s.fragmentShader.replace('void main() {', NOISE + TURF + 'vec3 gHeight; float gMud, gFar; void main() {')
+    Object.assign(s.uniforms, U, SKY, holeUniforms);
+    // Light from the sky on flat ground is the same all over, so it is looked up once at the corners, with how it changes as a blade leans.
+    s.vertexShader = `varying vec3 vUp, vEast, vSouth;\n${SKY_GLSL}` + s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+      vUp = skyLight(vec3(0., 1., 0.), 0.); vEast = (skyLight(normalize(vec3(.4, 1., 0.)), 0.) - skyLight(normalize(vec3(-.4, 1., 0.)), 0.)) / .8; vSouth = (skyLight(normalize(vec3(0., 1., .4)), 0.) - skyLight(normalize(vec3(0., 1., -.4)), 0.)) / .8;`);
+    s.fragmentShader = `varying vec3 vUp, vEast, vSouth;\n${SKY_GLSL}` + s.fragmentShader;
+    s.fragmentShader = s.fragmentShader.replace('void main() {', NOISE + TURF + QUICK_SHADOW + 'vec3 gHeight; float gMud, gFar; void main() {')
       .replace('#include <map_fragment>', `
         vec2 P = vGround, dx = dFdx(P), dy = dFdy(P), aa = abs(dx) + abs(dy); gFar = smoothstep(3., 26., length(vViewPosition)); vec4 fieldC = texture2D(uField, fieldAt(P)); vec3 mixC = texture2D(uMix, fieldAt(P)).rgb;
-        float pick = smoothstep(.35, .65, mixC.r); const mat2 turn = mat2(.8, .6, -.6, .8); vec3 tex = vec3(0.); gHeight = vec3(0.);
+        float pick = smoothstep(.35, .65, mixC.r); const mat2 turn = mat2(.8, .6, -.6, .8); vec3 tex = vec3(.0496, .0976, .0178); gHeight = vec3(.5);
         vec2 u1 = P / ${f(0.95)}, u2 = turn * P / 1.31 + .37; // most of the pitch shows only one of the two lays
-        if (pick < .99) { tex = texture2D(map, u1).rgb * (1. - pick); gHeight = texture2D(normalMap, u1).xyz * (1. - pick); }
-        if (pick > .01) { tex += texture2D(map, u2).rgb * pick; gHeight += texture2D(normalMap, u2).xyz * pick; }
+        if (gFar < 1.) { // beyond that the grain of the grass is finer than a pixel
+          tex = gHeight = vec3(0.);
+          if (pick < .99) { tex = texture2D(map, u1).rgb * (1. - pick); gHeight = texture2D(normalMap, u1).xyz * (1. - pick); }
+          if (pick > .01) { tex += texture2D(map, u2).rgb * pick; gHeight += texture2D(normalMap, u2).xyz * pick; }
+        }
         tex /= vec3(.0496, .0976, .0178); vec3 c = turfTint(fieldC.rgb, P, cameraPosition) * mix(tex, vec3(1.), gFar * .7) * mix(.62 + .75 * gHeight.b, .92, gFar);
         gMud = fieldC.a; if (gMud > .004) { vec3 mud = vec3(.115, .072, .038) * (.55 + .6 * vnoise(P * 23.) + .3 * vnoise(P * 71.)); c = mix(c, mix(mud, c, .25 + .5 * smoothstep(.4, .7, gHeight.b)), gMud); }
         float grain = .55 + .75 * gHeight.b; if (uFootball > .5) { vec4 deco = paintAt(P); c = mix(c, deco.rgb * deco.rgb * .8 * grain + c * .12, deco.a * .9); }
-        if (mixC.g > .004 || max(aa.x, aa.y) > .25) c = mix(c, vec3(.66) * grain, markings(P, dx, dy) * (.82 + .18 * vnoise(P * 30.)) * (1. - gMud * .6) * .93);
+        if (mixC.g > .004) c = mix(c, vec3(.66) * grain, markings(P, dx, dy) * (.82 + .18 * vnoise(P * 30.)) * (1. - gMud * .6) * .93);
         diffuseColor.rgb = c * (1. - .22 * uWet);`)
       .replace('#include <roughnessmap_fragment>', `float puddle = smoothstep(.5, .85, gMud * (.6 + .7 * mixC.b)) * uWet, roughnessFactor = mix(mix(.95, .62, uWet * (1. - gFar * .4)), .06, puddle); diffuseColor.rgb *= 1. - .45 * puddle;`)
-      .replace('#include <normal_fragment_maps>', `vec2 e = (gHeight.xy * 2. - 1.) * (1. - gFar) * .75 * (1. - puddle); normal = normalize((viewMatrix * vec4(e.x, 1., -e.y, 0.)).xyz);`);
+;
+    // The same sums the standard material does for rough ground, without the parts that come out the same everywhere.
+    relight(s, `vec2 e = (gHeight.xy * 2. - 1.) * (1. - gFar) * .75 * (1. - puddle); vec3 n = normalize(vec3(e.x, 1., -e.y)), eye = normalize(cameraPosition - vec3(P.x, 0., P.y));
+      float r = roughnessFactor, nl = dot(n, uSunDir), nv = clamp(dot(n, eye), 0., 1.), lit = nl > 0. ? quickShadow() : 0.; nl = max(nl, 0.);
+      vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float k = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; vec2 ab = vec2(-1.04, 1.04) * k + q.zw;
+      vec3 soft = vUp + vEast * e.x - vSouth * e.y, mirror = soft;
+      if (uWet > 0.) { vec3 way = reflect(-eye, n); way = normalize(mix(way, n, r * r)); mirror = puddle > .005 ? textureCubeUV(envMap, way, r).rgb * uSkyPower : skyLight(way, step(r, .8)); }
+      vec3 h = normalize(uSunDir + eye); float al = r * r, a2 = al * al, nh = clamp(dot(n, h), 0., 1.), den = nh * nh * (a2 - 1.) + 1., f = .04 + .96 * exp2((-5.55473 * dot(eye, h) - 6.98316) * dot(eye, h));
+      float shine = f * a2 / (den * den) * .5 / max(nl * sqrt(a2 + (1. - a2) * nv * nv) + nv * sqrt(a2 + (1. - a2) * nl * nl), 1e-4);
+      reflectedLight.directDiffuse = diffuseColor.rgb * uSunColor * (nl * lit * .3183099); reflectedLight.indirectDiffuse = diffuseColor.rgb * soft;
+      reflectedLight.directSpecular = uSunColor * (nl * lit * shine * .3183099); reflectedLight.indirectSpecular = mirror * (.04 * ab.x + ab.y);`);
   };
   m.defines.HOLES = false; m.customProgramCacheKey = () => 'turf' + m.defines.HOLES;
   const ground = new THREE.Mesh(g, m); ground.receiveShadow = true; ground.renderOrder = 2; root.add(ground); // after everything that stands on it
@@ -124,7 +141,9 @@ function createBlades(root, U, shadow) {
     idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4); }
   const P = new THREE.Float32BufferAttribute(pos, 3), Bd = new THREE.Float32BufferAttribute(bend, 3), I = new THREE.Uint16BufferAttribute(idx, 1);
   // Further off a blade is a pixel wide and its bend cannot be seen, so it is one triangle and not three.
-  const few = new THREE.Uint16BufferAttribute(Array.from({ length: B }, (_, b) => [b * 5, b * 5 + 1, b * 5 + 4]).flat(), 1), NEAR = 5;
+  const NEAR = 4, P2 = [], Bd2 = []; for (let b = 0; b < B; b += 2) { const q = b * 5, mid = [0, 1, 2].map((k) => (pos[q * 3 + k] + pos[q * 3 + 3 + k]) / 2); // and half as many, twice as wide
+    for (const v of [q, q + 1, q + 4]) { for (let k = 0; k < 3; k++) P2.push(v === q + 4 ? pos[v * 3 + k] : mid[k] + (pos[v * 3 + k] - mid[k]) * 2); Bd2.push(...bend.slice(v * 3, v * 3 + 3)); } }
+  const thick = [P, Bd, I], thin = [new THREE.Float32BufferAttribute(P2, 3), new THREE.Float32BufferAttribute(Bd2, 3), null];
   const all = Array.from({ length: DETAIL.tufts }, () => [Math.random(), Math.random(), Math.random(), Math.random()]), square = ([x, z]) => Math.floor(x * CUT) + Math.floor(z * CUT) * CUT; all.sort((a, b) => square(a) - square(b));
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(all.flat()), 4, 1), count = new Array(CUT * CUT).fill(0); for (const q of all) count[square(q)]++;
   const m = new THREE.ShaderMaterial({
@@ -133,7 +152,9 @@ function createBlades(root, U, shadow) {
       ${TURF}${SKY_GLSL}${SHADE_GLSL}${HOLES}
       void main() {
         vec2 cell = at + mod(seed.xy * ${f(S)} - at, ${f(S)}) - ${f(S / 2)}; float away = length(cell - at); vLit = vec3(0.); gl_Position = vec4(2., 2., 2., 1.);
-        if (away > ${f(S * 0.485)}) return; vec4 fieldC = textureLod(uField, fieldAt(cell), 0.); if (fieldC.a > .35 + seed.w * .6) return; // trodden away
+        if (away > ${f(S * 0.485)}) return;
+        vec4 clip = projectionMatrix * (viewMatrix * vec4(cell.x, 0., cell.y, 1.)); if (clip.w < -.3 || abs(clip.x) > clip.w + .35 || clip.y < -clip.w - .35) return; // off the screen, so there is no colour to work out
+        vec4 fieldC = textureLod(uField, fieldAt(cell), 0.); if (fieldC.a > .35 + seed.w * .6) return; // trodden away
         float soil = 0.;
         #ifdef HOLES
           soil = soilAt(cell, -1); if (soil < 0.) return;
@@ -155,7 +176,7 @@ function createBlades(root, U, shadow) {
   });
   const group = new THREE.Group(), ball = new THREE.Sphere(new THREE.Vector3(), S / CUT * 0.72), eyes = new THREE.Frustum(), M = new THREE.Matrix4(); root.add(group); let start = 0;
   const squares = count.map((n, i) => {
-    const seeds = new THREE.InterleavedBufferAttribute(buf, 4, start * 4), [fine, plain] = [I, few].map((index) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', P); g.setAttribute('bend', Bd); g.setIndex(index); g.setAttribute('seed', seeds); g.instanceCount = n; return g; }); start += n;
+    const seeds = new THREE.InterleavedBufferAttribute(buf, 4, start * 4), [fine, plain] = [thick, thin].map(([P, Bd, I]) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', P); g.setAttribute('bend', Bd); g.setIndex(I); g.setAttribute('seed', seeds); g.instanceCount = n; return g; }); start += n;
     const mesh = new THREE.Mesh(fine, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1; mesh.onBeforeRender = () => { SKY.uShadow.value = shadow.map?.texture ?? null; }; group.add(mesh); return { mesh, fine, plain, x: (i % CUT + 0.5) * S / CUT, z: (Math.floor(i / CUT) + 0.5) * S / CUT };
   });
   // Where a square can turn up along one axis: usually one place, but two when it straddles the edge of the patch.

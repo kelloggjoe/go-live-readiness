@@ -46,7 +46,7 @@ export function createFootballer(def, index, game = 'soccer') {
   const S = skeleton(K, face), B = S.bones, size = 1 + (((index * 37) % 9) - 4) * 0.008, group = new THREE.Group();
   const mesh = new THREE.SkinnedMesh(K.geometry(face, pieces, 1), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = SHADE;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.9); // covers every pose
-  group.add(B.hips, mesh); group.updateMatrixWorld(true); mesh.bind(S.skeleton); group.scale.setScalar(size);
+  group.add(mesh); S.attach(mesh); group.scale.setScalar(size);
 
   for (const n of UP_BONES) B[n].rotation.order = 'YXZ'; // turn first, then lean the way you are facing
 
@@ -159,7 +159,7 @@ export function createFootballer(def, index, game = 'soccer') {
       const far = group.position.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) / 0.6 / DETAIL.lod, close = far < (lod === 0 ? 9 : 7.5) ? 0 : far < (lod === 2 ? 27 : 31) ? 1 : 2;
       if (close !== lod) { lod = close; mesh.geometry = K.geometry(face, pieces, lod); }
     }
-    place.call(group, true);
+    place.call(group, true); S.solve(); S.place('anL', group.matrixWorld); S.place('anR', group.matrixWorld);
   }
   return {
     group, update, reset, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],

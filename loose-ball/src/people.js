@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { file, grab } from './assets.js';
+import { file, grab, early } from './assets.js';
 import { picture } from './materials.js';
+import { rig } from './bones.js';
 
 // Loads the player models made by tools/players.py: real human shapes with three
 // levels of detail, one texture atlas per kit, and one skeleton.
@@ -8,18 +9,37 @@ import { picture } from './materials.js';
 
 const kits = {};
 const bytes = (s) => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s).buffer; const t = atob(s), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out.buffer; };
-const texture = (url) => picture(url).then((t) => { t.anisotropy = 8; return t; });
+const texture = (url) => picture(url, { first: true }).then((t) => { t.anisotropy = 8; return t; });
+
+// The model as tools/pack.py leaves it: columns of numbers, each kept as its difference from the one before, squeezed
+// together. Browsers that cannot unsqueeze it get the same thing written out as text, which is over twice the size.
+async function compact(name) {
+  const file = new Response((await early(`models/${name}.bin`)).stream().pipeThrough(new DecompressionStream('gzip'))), all = await file.arrayBuffer(), size = new DataView(all).getUint32(0, true), d = JSON.parse(new TextDecoder().decode(new Uint8Array(all, 4, size)));
+  const from = new Uint8Array(all, 4 + size), n = d.count; let at = 0;
+  const plain = () => from.subarray(at, at += n), column = (Type, n) => { const lo = from.subarray(at, at + n), hi = from.subarray(at + n, at += n * 2), out = new Type(n); let sum = 0; for (let i = 0; i < n; i++) { const z = lo[i] | hi[i] << 8; out[i] = sum += z & 1 ? -(z + 1) / 2 : z / 2; } return out; };
+  const weave = (Type, cols) => { const k = cols.length, out = new Type(n * k); cols.forEach((c, j) => { for (let i = 0; i < n; i++) out[i * k + j] = c[i]; }); return out; }, times = (k, f) => Array.from({ length: k }, f);
+  if (d.wide) { const lo = column(Uint32Array, d.corners), hi = column(Uint32Array, d.corners); d.index = lo.map((v, i) => v + hi[i] * 65536); } else d.index = column(Uint16Array, d.corners);
+  d.uv = weave(Uint16Array, times(2, () => column(Uint16Array, n))); d.part = plain().slice(); d.skin = weave(Uint8Array, times(4, plain)); d.weight = weave(Uint8Array, times(4, plain));
+  const unit = d.scale * d.step / 32767; let one = null;
+  for (const f of d.faces) { // the other faces are kept as how they differ from the first
+    const p = times(3, () => column(Int32Array, n)), q = times(3, () => new Int8Array(plain())); f.position = new Float32Array(n * 3); f.normal = new Int8Array(n * 4);
+    for (let k = 0; k < 3; k++) for (let i = 0; i < n; i++) { if (one) { p[k][i] += one.p[k][i]; q[k][i] += one.q[k][i]; } f.position[i * 3 + k] = p[k][i] * unit; f.normal[i * 4 + k] = q[k][i]; }
+    one ??= { p, q };
+  }
+  return d;
+}
+async function written(name) {
+  const d = await (await grab(file(`models/${name}.json`))).json();
+  for (const f of d.faces) { const p = new Int16Array(bytes(f.position)); f.position = new Float32Array(d.count * 3); for (let i = 0; i < d.count; i++) for (let k = 0; k < 3; k++) f.position[i * 3 + k] = (p[i * 4 + k] / 32767) * d.scale; f.normal = new Int8Array(bytes(f.normal)); }
+  d.index = new (d.wide ? Uint32Array : Uint16Array)(bytes(d.index)); d.uv = new Uint16Array(bytes(d.uv)); for (const k of ['part', 'skin', 'weight']) d[k] = new Uint8Array(bytes(d[k])); return d;
+}
+const model = (name) => ('DecompressionStream' in window ? compact(name).catch(() => written(name)) : written(name));
 
 export function loadKit(name) {
-  return (kits[name] ??= Promise.all([grab(file(`models/${name}.json`)).then((r) => r.json()), texture(`models/${name}_color.webp`), texture(`models/${name}_normal.webp`)]).then(([d, color, normal]) => {
-    const attr = (Type, s, n, norm) => new THREE.BufferAttribute(new Type(bytes(s)), n, norm);
-    const shared = { uv: attr(Uint16Array, d.uv, 2, true), part: attr(Uint8Array, d.part, 1), skinIndex: attr(Uint8Array, d.skin, 4), skinWeight: attr(Uint8Array, d.weight, 4, true) };
-    const faces = d.faces.map((f) => {
-      const p = new Int16Array(bytes(f.position)), out = new Float32Array(d.count * 3); for (let i = 0; i < d.count; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = (p[i * 4 + k] / 32767) * d.scale;
-      return { joints: f.joints, position: new THREE.BufferAttribute(out, 3), normal: attr(Int8Array, f.normal, 4, true) };
-    });
-    const index = new (d.wide ? Uint32Array : Uint16Array)(bytes(d.index)), cache = new Map();
-    for (const k of ['uv', 'part', 'skin', 'weight', 'index']) delete d[k]; for (const q of d.faces) { delete q.position; delete q.normal; } // a megabyte of text, unpacked by now
+  return (kits[name] ??= Promise.all([model(name), texture(`models/${name}_color.webp`), texture(`models/${name}_normal.webp`)]).then(([d, color, normal]) => {
+    const attr = (list, n, norm) => new THREE.BufferAttribute(list, n, norm), index = d.index, cache = new Map();
+    const shared = { uv: attr(d.uv, 2, true), part: attr(d.part, 1), skinIndex: attr(d.skin, 4), skinWeight: attr(d.weight, 4, true) };
+    const faces = d.faces.map((f) => ({ joints: f.joints, position: attr(f.position, 3), normal: attr(f.normal, 4, true) }));
     return (kits[name].ready = {
       name, color, normal, parts: d.parts, bones: d.bones, faces,
       // One geometry per face, outfit and level of detail, shared by everyone who looks like that.
@@ -97,9 +117,13 @@ export function personMaterial(K, look) {
   return m;
 }
 
-const down = new THREE.Vector3(0, -1, 0), v = new THREE.Vector3();
+const down = new THREE.Vector3(0, -1, 0), v = new THREE.Vector3(), built = new Map();
 // Bones point straight down their limb at zero rotation, whatever stance the model was built in.
 export function skeleton(K, face) {
+  const key = `${K.name} ${face}`; if (!built.has(key)) built.set(key, measure(K, face)); const { names, parent, at, inverse, order, ...sizes } = built.get(key);
+  return { ...rig(names, parent, at, inverse, order), ...sizes };
+}
+function measure(K, face) {
   const J = Object.fromEntries(Object.entries(K.faces[face].joints).map(([k, p]) => [k, new THREE.Vector3(...p)])), B = {}, turn = {};
   const chain = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', shL: 'chest', elL: 'shL', wrL: 'elL', shR: 'chest', elR: 'shR', wrR: 'elR', hipL: 'hips', knL: 'hipL', anL: 'knL', hipR: 'hips', knR: 'hipR', anR: 'knR' };
   const aim = { shL: 'elL', elL: 'wrL', shR: 'elR', elR: 'wrR', hipL: 'knL', knL: 'anL', hipR: 'knR', knR: 'anR' };
@@ -109,5 +133,7 @@ export function skeleton(K, face) {
   B.hips.position.copy(J.hips);
   for (const n in chain) { const p = chain[n], inv = turn[p].clone().invert(); B[p].add(B[n]); B[n].position.copy(J[n]).sub(J[p]).applyQuaternion(inv); B[n].quaternion.copy(inv).multiply(turn[n]); }
   B.hips.updateMatrixWorld(true);
-  return { bones: B, skeleton: new THREE.Skeleton(K.bones.map((n) => B[n])), J, thigh: J.hipL.distanceTo(J.knL), shin: J.knL.distanceTo(J.anL), ankle: J.anL.y, drop: J.hips.y - J.hipL.y, rest: B.hips.position.y };
+  const names = K.bones, parent = names.map((n) => names.indexOf(chain[n])), order = [], add = (i) => { if (order.includes(i)) return; if (parent[i] >= 0) add(parent[i]); order.push(i); }; names.forEach((_, i) => add(i));
+  const inverse = new Float64Array(names.flatMap((n) => { const e = B[n].matrixWorld.clone().invert().elements; return [e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14]]; }));
+  return { names, parent, order, inverse, at: names.flatMap((n) => B[n].position.toArray()), J, thigh: J.hipL.distanceTo(J.knL), shin: J.knL.distanceTo(J.anL), ankle: J.anL.y, drop: J.hips.y - J.hipL.y, rest: B.hips.position.y };
 }

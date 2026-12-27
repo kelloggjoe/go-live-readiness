@@ -54,3 +54,48 @@ if (soft.includes(head)) {
   THREE.ShaderChunk.shadowmap_pars_fragment = `${soft.slice(0, open)}shadow = ${look('-dx', '-dy')} + ${look('2. * dx', '-dy')} + ${look('-dx', '2. * dy')} + ${look('2. * dx', '2. * dy')} + ${look('0.', '0.')};
     if ( shadow < .5 || shadow > 4.5 ) shadow *= .2; else ${soft.slice(open, close)}${soft.slice(close)}`;
 }
+
+// The edge of a shadow for standard materials, in four looks and not the usual twenty-five. The shadow map is
+// fine enough round the ball for that, and outside it nothing is looked up at all.
+export const QUICK_SHADOW = `
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+    float quickShadow() {
+      vec3 s = vDirectionalShadowCoord[0].xyz; if (s.x < .002 || s.x > .998 || s.y < .002 || s.y > .998 || s.z > 1.) return 1.;
+      s.z += directionalLightShadows[0].shadowBias; vec2 size = directionalLightShadows[0].shadowMapSize, p = s.xy * size - .5, c = (floor(p) + .5) / size, f = fract(p), px = 1. / size;
+      #define LOOK(x, y) texture2DCompare(directionalShadowMap[0], c + vec2(x, y) * px, s.z)
+      return mix(mix(LOOK(0., 0.), LOOK(1., 0.), f.x), mix(LOOK(0., 1.), LOOK(1., 1.), f.x), f.y);
+    }
+  #else
+    float quickShadow() { return 1.; }
+  #endif\n`;
+const NO_LIGHTS = ['normal_fragment_begin', 'normal_fragment_maps', 'clearcoat_normal_fragment_begin', 'clearcoat_normal_fragment_maps', 'lights_physical_fragment', 'lights_fragment_begin', 'lights_fragment_maps', 'aomap_fragment'];
+// Takes the standard lighting out of a shader and puts code in its place, which fills in reflectedLight.
+export function relight(s, code) {
+  for (const k of NO_LIGHTS) s.fragmentShader = s.fragmentShader.replace(`#include <${k}>`, ''); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', code);
+}
+// The stands are big, plain and far off. Light hardly changes across any one piece of them, so it is worked out
+// at the corners and only the picture, its bumps and the shadows are done for every pixel. The result is the
+// same light the standard material gives. packed: the material has one of our own height-and-bump pictures.
+export function byCorners(m, packed = false) {
+  const old = packed ? () => {} : m.onBeforeCompile, key = 'corners' + packed + (packed ? '' : m.onBeforeCompile.toString());
+  m.onBeforeCompile = (s, r) => {
+    old.call(m, s, r); Object.assign(s.uniforms, SKY);
+    s.vertexShader = `varying vec3 vSoft, vMirror, vSunny; varying vec3 vSheen; uniform float roughness;\n${SKY_GLSL}` + s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+      { vec3 at = (modelMatrix * vec4(transformed, 1.)).xyz, n = normalize(mat3(modelMatrix) * objectNormal), eye = normalize(cameraPosition - at); if (dot(n, eye) < 0.) n = -n; // thin sheets are seen from either side
+        float r = roughness, nv = clamp(dot(n, eye), 0., 1.), nl = dot(n, uSunDir); vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float k = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y;
+        vec3 a = abs(n), along = a.x > .7 && a.y <= .7 ? vec3(0., 0., 1.) : vec3(1., 0., 0.), up = a.y > .7 ? vec3(0., 0., 1.) : vec3(0., 1., 0.); vSunny = vec3(nl, dot(along, uSunDir), dot(up, uSunDir));
+        vSoft = skyLight(n, 0.); vMirror = r > .75 ? vSoft : skyLight(normalize(mix(reflect(-eye, n), n, r * r)), step(r, .8));
+        vec3 h = normalize(uSunDir + eye); float al = max(r * r, .42), a2 = al * al, nh = clamp(dot(n, h), 0., 1.), l = clamp(nl, 0., 1.), den = nh * nh * (a2 - 1.) + 1.;
+        // The sun's glint is kept broad, as one caught at the corner of a thin bar would light up the whole bar.
+        vSheen = vec3(vec2(-1.04, 1.04) * k + q.zw, l * .3183099 * a2 / (den * den) * .5 / max(l * sqrt(a2 + (1. - a2) * nv * nv) + nv * sqrt(a2 + (1. - a2) * l * l), 1e-4)); }`);
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec3 vSoft, vMirror, vSunny, vSheen; uniform vec3 uSunColor;\n${QUICK_SHADOW}\nvoid main() {`);
+    relight(s, `float nl = vSunny.x; vec3 soft = vSoft;
+      ${packed ? `#ifdef USE_NORMALMAP
+        vec3 T = vec3(.5, .5, .722); float away = smoothstep(16., 30., length(vViewPosition)); if (away < 1.) T = mix(texture2D(normalMap, vNormalMapUv).xyz, T, away); /* further off the bumps are finer than a pixel */ vec2 tilt = (T.xy * 2. - 1.) * normalScale; diffuseColor.rgb *= .55 + .7 * T.b; nl += dot(tilt, vSunny.yz); soft *= 1. + .35 * tilt.y;
+      #endif` : ''}
+      float lit = nl > 0. ? quickShadow() : 0.; vec3 base = mix(vec3(.04), diffuseColor.rgb, metalnessFactor), own = diffuseColor.rgb * (1. - metalnessFactor);
+      reflectedLight.directDiffuse = own * uSunColor * (max(nl, 0.) * lit * .3183099); reflectedLight.indirectDiffuse = own * soft;
+      reflectedLight.directSpecular = base * uSunColor * (vSheen.z * lit); reflectedLight.indirectSpecular = vMirror * (base * vSheen.x + vSheen.y);`);
+  };
+  m.customProgramCacheKey = () => key; return m;
+}
