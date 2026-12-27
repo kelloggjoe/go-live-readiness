@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPELLS } from './sim.js';
+import { SPELLS, BOSSES } from './sim.js';
 import { DETAIL } from './assets.js';
 import { kit, personMaterial, skeleton, SHADE } from './people.js';
 import { strideLength, footAt, bodyAt, leg, smooth } from './gait.js';
@@ -30,21 +30,21 @@ const BASE = ['head', 'arms', 'legs', 'eyes', 'jersey', 'shorts', 'socks', 'boot
 
 function dress(def, index, game) {
   const keeper = def.role === 'keeper', ref = def.role === 'ref', fb = game === 'football' && !ref, K = kit(fb ? 'football' : 'soccer'), magic = ref ? SPELLS[def.spell].color : null, skin = SKIN[index % 7];
-  const main = keeper ? '#e8b90c' : ref ? '#101014' : fb ? '#132c78' : '#c8141c', other = keeper ? '#15181f' : ref ? '#26262e' : fb ? '#f0b429' : '#f3f3f0', sock = def.sprint ? LIME : main, boots = def.sprint ? LIME : ['#101116', '#eef0f2', '#12b5a6'][index % 3];
+  const giant = !!def.boss && !ref; const main = giant ? '#15181f' : keeper ? '#e8b90c' : ref ? '#101014' : fb ? '#132c78' : '#c8141c', other = giant ? '#c8141c' : keeper ? '#15181f' : ref ? '#26262e' : fb ? '#f0b429' : '#f3f3f0', sock = def.sprint ? LIME : main, boots = def.sprint ? LIME : ['#101116', '#eef0f2', '#12b5a6'][index % 3];
   const style = fb ? null : ref ? null : STYLE[index % 7], face = FACE[index % 7];
   return {
     K, face, pieces: [...BASE, keeper || ref ? 'gloves' : 'hands', ...(style ? ['hair_' + style] : []), ...(fb ? ['helmet', 'mask', 'strap'] : []), ...(ref ? ['hat', 'band'] : [])],
     look: {
-      colors: { skin, jersey: main, shorts: keeper ? '#15181f' : ref ? '#101014' : fb ? '#c9ced8' : '#efefec', socks: sock, boots, hair: HAIR[index % 7], eyes: '#fff6ee', helmet: '#e0a012', gloves: ref ? '#1a1a22' : '#f4f4f4', mask: '#c4c8d0', hat: '#20143c', band: ref ? magic : '#e8e8e8', sole: def.sprint ? '#f4f4f4' : '#1a1b20' },
-      trim: { jersey: other, shorts: fb ? '#132c78' : keeper || ref ? '#101014' : main, socks: def.sprint ? '#101116' : other, boots: boots === '#eef0f2' ? '#101116' : '#f4f4f4', helmet: '#132c78', gloves: main },
-      face, iris: ['#2e1a0e', '#4d6a7a', '#1f1109', '#4a3018', '#33200f', '#566b4a', '#24140b'][index % 7], hair: HAIR[index % 7], number: ref ? 0 : keeper ? 1 : index + 2, ink: keeper ? '#15181f' : '#fff', zebra: ref && game === 'football', glow: magic,
+      colors: { skin, jersey: main, shorts: keeper || giant ? '#15181f' : ref ? '#101014' : fb ? '#c9ced8' : '#efefec', socks: sock, boots, hair: HAIR[index % 7], eyes: '#fff6ee', helmet: '#e0a012', gloves: ref ? '#1a1a22' : giant ? '#c8141c' : '#f4f4f4', mask: '#c4c8d0', hat: '#20143c', band: ref ? magic : '#e8e8e8', sole: def.sprint ? '#f4f4f4' : '#1a1b20' },
+      trim: { jersey: other, shorts: fb ? '#132c78' : giant ? '#c8141c' : keeper || ref ? '#101014' : main, socks: def.sprint ? '#101116' : other, boots: boots === '#eef0f2' ? '#101116' : '#f4f4f4', helmet: '#132c78', gloves: main },
+      face, iris: ['#2e1a0e', '#4d6a7a', '#1f1109', '#4a3018', '#33200f', '#566b4a', '#24140b'][index % 7], hair: HAIR[index % 7], number: ref ? 0 : keeper ? 1 : index + 2, ink: keeper && !giant ? '#15181f' : '#fff', zebra: ref && game === 'football', glow: magic,
     },
   };
 }
 
 export function createFootballer(def, index, game = 'soccer') {
   const { K, face, pieces, look } = dress(def, index, game), ref = def.role === 'ref', mat = personMaterial(K, look), U = mat.userData.u;
-  const S = skeleton(K, face), B = S.bones, size = 1 + (((index * 37) % 9) - 4) * 0.008, group = new THREE.Group();
+  const S = skeleton(K, face), B = S.bones, size = def.boss ? BOSSES[def.boss].size : 1 + (((index * 37) % 9) - 4) * 0.008, group = new THREE.Group();
   const mesh = new THREE.SkinnedMesh(K.geometry(face, pieces, 1), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = SHADE;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.9); // covers every pose
   group.add(mesh); S.attach(mesh); group.scale.setScalar(size);
@@ -61,7 +61,7 @@ export function createFootballer(def, index, game = 'soccer') {
   const push = { x: 0, z: 0 }, target = new THREE.Vector3(), turn = new THREE.Quaternion(), tip = new THREE.Euler(0, 0, 0, 'YXZ'), at = {}, body = {}, bend = {};
 
   // Bones are only worked out once a frame, here, and not at all for players nobody can see.
-  const place = group.updateMatrixWorld; group.updateMatrixWorld = () => {}; const body3 = new THREE.Sphere(new THREE.Vector3(), 2.1);
+  const place = group.updateMatrixWorld; group.updateMatrixWorld = () => {}; const body3 = new THREE.Sphere(new THREE.Vector3(), 2.1 * (def.boss ? size : 1));
 
   // Height of the lowest point of a foot below the hip joint.
   const reach = (h, k, f) => { const a = pose.tilt + h, b = a + k, c = b + f, y = -(S.thigh * Math.cos(a) + S.shin * Math.cos(b)); return Math.min(y - S.ankle * Math.cos(c) + 0.07 * Math.sin(c), y - S.ankle * Math.cos(c) - 0.16 * Math.sin(c)); };
@@ -74,13 +74,13 @@ export function createFootballer(def, index, game = 'soccer') {
     p[n + 'f'] = clamp(mix(flex, pitch - shin, grip), -0.65, 1); p[n + 'r'] = -(bend.s + p.sway + p.roll) * grip;
   }
   // Back to how a player starts a match, so trying again does not mean making everyone again.
-  function reset() { blend(pose, REST, REST, 0); stride = index * 0.37; clock = index * 1.7; last = null; yaw = plant = 0; since = 1; before = mood = ''; push.x = push.z = 0; U.uGhost.value = 0; group.visible = true; }
+  function reset() { blend(pose, REST, REST, 0); stride = index * 0.37; clock = index * 1.7; last = null; yaw = plant = 0; since = 1; before = mood = ''; push.x = push.z = 0; U.uGhost.value = U.uFrost.value = U.uFire.value = 0; group.visible = true; }
   reset();
   const settle = (p) => turn.setFromEuler(tip.set(p.tilt, p.py, p.sway + p.roll)).invert();
 
   // view: { sees(sphere), x, z }, where x and z are the middle of the shadow map.
   function update(d, dt, camera, view, ball) {
-    body3.center.set(d.x, (d.y || 0) + 1, d.z); group.visible = !(d.y < -7.5) && (!view || Math.hypot(d.x - view.x, d.z - view.z) < 24 || view.sees(body3));
+    body3.center.set(d.x, (d.y || 0) + (def.boss ? size : 1), d.z); group.visible = !(d.y < -7.5) && (!view || Math.hypot(d.x - view.x, d.z - view.z) < 24 || view.sees(body3));
     if (!group.visible) { group.position.set(d.x, d.y || 0, d.z); if (last) { last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; } push.x = push.z = plant = 0; since = 1; before = d.state; return; }
     // How the body is really moving, in its own frame: along, sideways, turning, speeding up.
     const c = Math.cos(d.heading), n = Math.sin(d.heading), v = Math.hypot(d.vx, d.vz) / size, vs = (d.vx * c - d.vz * n) / size, vf = (d.vx * n + d.vz * c) / size;
@@ -121,6 +121,10 @@ export function createFootballer(def, index, game = 'soccer') {
     } else if (d.role === 'keeper' && (d.state === 'windup' || d.state === 'swing')) {
       const out = d.state === 'swing' && d.t < 0.45;
       set({ lean: out ? 1.0 : 0.6, lh: out ? -1.5 : -0.9, lk: out ? 1.9 : 1.2, rh: out ? -0.7 : -0.9, rk: out ? 1.7 : 1.2, la: -1.6, ra: -1.6, lo: 0.3, ro: 0.3, le: -0.1, re: -0.1, lf: -0.3, rf: 0.3 });
+    } else if (d.state === 'stomp') { // the knee comes right up, and the boot comes down
+      ease = 22; const t = d.t; if (t < 0.6) set({ lean: -0.12, rh: -1.75, rk: 1.7, rf: 0.1, lh: 0.02, lk: 0.08, la: -0.5, ra: -0.9, lo: 1.15, ro: 1.15, le: -0.5, re: -0.5, nod: 0.25 }); else set({ lean: 0.55, rh: -0.75, rk: 0.75, rf: 0, lh: -0.35, lk: 0.7, lf: -0.3, la: 0.55, ra: 0.55, lo: 0.75, ro: 0.75, le: -0.4, re: -0.4, nod: 0.2 });
+    } else if (d.boss === 'tall' && d.state === 'swing' && ball && d.t < 0.45 && ball.y > 1.2) { ease = 30; set({ lean: d.t < 0.1 ? -0.3 : 0.55, lift: Math.sin(Math.min(1, d.t / 0.4) * Math.PI) * 0.22, la: 0.6, ra: 0.6, lo: 0.8, ro: 0.8, lk: 0.7, rk: 0.9, lh: -0.1, rh: 0.1, lf: 0.5, rf: 0.5, nod: d.t < 0.1 ? -0.5 : 0.7 });
+    } else if (d.dummy) { set({ ls: 0.2, rs: -0.2, lh: -0.12, rh: -0.12, lk: 0.2, rk: 0.2, lf: -0.1, rf: -0.1, lo: 0.55, ro: 0.55, la: -0.3, ra: -0.3, le: -0.7, re: -0.7, lean: 0.18, nod: 0.35 });
     } else if (d.hook && d.state === 'windup') { // flat out beside the ball, getting an arm across
       p.lo += 0.35; p.ro += 0.35; p.lean += 0.1;
     } else if (!d.hook && (d.state === 'windup' || (d.state === 'swing' && d.t < 0.5))) {
@@ -176,7 +180,7 @@ export function createFootballer(def, index, game = 'soccer') {
     // Level of detail by how big the player is on screen. The gap between the two
     // thresholds stops anyone flickering back and forth on the boundary.
     if (camera) {
-      const far = group.position.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) / 0.6 / DETAIL.lod, close = far < (lod === 0 ? 9 : 7.5) ? 0 : far < (lod === 2 ? 27 : 31) ? 1 : 2;
+      const far = group.position.distanceTo(camera.position) * Math.tan((camera.fov * Math.PI) / 360) / 0.6 / DETAIL.lod / (def.boss ? size : 1), close = far < (lod === 0 ? 9 : 7.5) ? 0 : far < (lod === 2 ? 27 : 31) ? 1 : 2;
       if (close !== lod) { lod = close; mesh.geometry = K.geometry(face, pieces, lod); }
     }
     place.call(group, true); S.solve(); S.place('anL', group.matrixWorld); S.place('anR', group.matrixWorld);
@@ -185,7 +189,7 @@ export function createFootballer(def, index, game = 'soccer') {
     group, update, reset, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
     act(m, wait = 0) { mood = m; moodAt = -wait; }, kneeling: () => mood === 'slide' && moodAt > 0.35,
     // See-through when standing between the camera and the ball.
-    setGhost(on) { U.uGhost.value = on ? 0.8 : 0; },
+    setFrost(k) { U.uFrost.value = k; }, setFire(k) { U.uFire.value = k; }, size, setGhost(on) { U.uGhost.value = on ? 0.8 : 0; },
     dispose() { mat.dispose(); S.skeleton.dispose(); },
   };
 }

@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { Sim, GOAL, PITCH, BALL, MAX_KICKS, SPELLS, REF_RANGE, TD_LINE } from './sim.js';
-import { LEVELS as SOCCER, arcadeRound } from './levels.js';
+import { Sim, GOAL, PITCH, BALL, MAX_KICKS, SPELLS, POWERS, TD_LINE } from './sim.js';
+import { LEVELS as SOCCER, LESSON, isBoss, arcadeRound } from './levels.js';
 import { S, store, pick, save, starTotal, unlocked, myBall } from './saved.js';
 import { SHELF } from './balls.js';
+import { award, news, icon, watchMatch, watchRound, watch, saw, wonSeason } from './trophies.js';
+import { createCoach } from './coach.js';
+import { powerIcon } from './powers.js';
 import { $, still, starRow, draw as drawScreen, home, options, ready, waiting } from './menu.js';
 import { DETAIL } from './assets.js';
 import { createStadium } from './stadium.js';
@@ -79,29 +82,29 @@ const swaps = []; const sharper = () => { const s = swaps.shift(); if (s) { for 
 let plays = 0; // goes up with every match started
 function load(i) {
   plays++; spare = 0; sharper(); tape.clear(); again.on = again.done = false; intro = 0; delete document.body.dataset.film;
-  S.level = i; plan = S.arcade ? arcadeRound(round, game) : S.levels[i]; sim = new Sim(plan, Math.random, game);
+  S.level = i; plan = S.lesson ? LESSON : S.arcade ? arcadeRound(round, game) : S.levels[i]; sim = new Sim(plan, Math.random, game);
   // Anyone who looks the same as last time stays, so trying again starts at once. The rest are thrown away
   // after the next picture, so that new players can take over their shaders.
   const were = players; players = sim.defenders.map((d, n) => {
-    const like = `${game} ${d.role} ${d.spell} ${!!d.sprint}`, old = were[n]; if (old?.like === like) { were[n] = null; old.view.reset(); old.ring.visible = false; return old; }
+    const like = `${game} ${d.role} ${d.spell} ${!!d.sprint} ${d.boss}`, old = were[n]; if (old?.like === like) { were[n] = null; old.view.reset(); old.ring.visible = false; return old; }
     const view = createFootballer(d, n, game), ring = new THREE.Group();
     ring.add(...(d.role === 'ref' ? [new THREE.Mesh(zoneGeo, zoneMats[d.spell][0]), new THREE.Mesh(discGeo, zoneMats[d.spell][1])] : [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)])); ring.position.y = 0.03; ring.visible = false;
     scene.add(view.group, ring); return { view, ring, like };
   });
   for (const p of were) if (p) { scene.remove(p.view.group, p.ring); gone.push(p.view); }
   stadium.setSky(plan.sky); stadium.holes.set(sim.holes); stadium.turf.setHoles(sim.holes.length > 0); gadgets.set(sim); roll = 0;
-  $('slope').hidden = !sim.tilting; excitement = 0;
+  $('slope').hidden = !sim.tilting; $('skipLesson').hidden = !S.lesson; $('kicks').hidden = !!S.lesson; coach.stop(); watchMatch(!S.arcade || round === 1); excitement = 0;
   snap(); ball.clean();
-  $('levelName').textContent = plan.name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS); $('stars').hidden = S.arcade; $('stars').innerHTML = starRow(0); shownBoost = 1; charge = fill = hold = 0; $('sparks').replaceChildren(); freeze = 0; document.body.dataset.impact = ''; delete document.body.dataset.scored; gasped = 0; $('boost').classList.remove('fed'); $('boostBtn').classList.remove('fed');
+  $('levelName').textContent = plan.name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS); $('stars').hidden = S.arcade && !S.lesson; $('stars').innerHTML = starRow(0); shownBoost = 1; charge = fill = hold = 0; $('sparks').replaceChildren(); freeze = 0; document.body.dataset.impact = ''; delete document.body.dataset.scored; gasped = 0; $('boost').classList.remove('fed'); $('boostBtn').classList.remove('fed');
 }
 
 // The first time you come to a match the camera sweeps down from the stand before the whistle. Never on a retry.
 const INTRO = 2.5, seen = new Set(store.get('seen', []));
 function firstLook() {
-  const key = S.arcade ? 'arcade' : plan.name; if (still || game === 'football' || (S.arcade ? round > 1 : S.best[S.level]) || seen.has(key)) return false;
+  if (S.lesson) return false; const key = S.arcade ? 'arcade' : plan.name; if (still || game === 'football' || (S.arcade ? round > 1 : S.best[S.level]) || seen.has(key)) return false;
   seen.add(key); store.set('seen', [...seen]); return true;
 }
-function kickOffNow() { intro = 0; delete document.body.dataset.film; sound('start'); }
+function kickOffNow() { intro = 0; giantLit(); delete document.body.dataset.film; sound('start'); }
 // Any key or touch skips the sweep or the replay.
 function skip() { if (intro > 0) { kickOffNow(); snap(); return true; } if (again.on && again.shown > 0.3) { endReplay(); return true; } return false; }
 
@@ -119,14 +122,19 @@ function play(i) {
 // Arcade rounds follow straight on from each other, and your lives have to last the whole run.
 function playRound(n, lives = MAX_KICKS) {
   if (n === 1) newFar = false; round = n; if (n > S.far) { S.far = n; newFar = true; store.set(`arcade-${game}`, S.far); }
-  play(S.level); sim.kicksLeft = lives;
+  play(S.level); sim.kicksLeft = lives; watchRound(n);
 }
-const start = () => (S.arcade ? playRound(1) : play(S.level));
+// The first time anyone plays, a short warm-up comes first. next: what they had asked for.
+const coach = createCoach($('coach'), { stick: $('stick'), hop: $('hop'), boostBtn: $('boostBtn') });
+const green = () => game === 'soccer' && !store.get('taught', false) && !Object.keys(S.best).length && S.far <= 1;
+function warmUpFirst(next) { S.lesson = next; store.set('taught', true); play(S.level); coach.start(); }
+function lessonOver() { const next = S.lesson; S.lesson = null; coach.stop(); if (next) change('kick', next, still); }
+const start = () => (S.lesson ? warmUpFirst(S.lesson) : green() ? warmUpFirst(start) : S.arcade ? playRound(1) : play(S.level));
 function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = title; $('bannerSub').firstChild.textContent = sub; $('banner').classList.add('on'); bannerTimer = secs; }
 
 // Back to the menus, with the chosen match laid out behind them.
 function show(screen) { lay(); drawScreen(screen); resize(); }
-function lay() { S.arcade = false; round = 1; load(S.level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); }
+function lay() { S.arcade = false; S.lesson = null; round = 1; load(S.level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); }
 // Title picture: the first few defenders bearing down on the ball.
 function pose() {
   const refs = sim.defenders.filter((d) => d.role === 'ref'), cast = [...refs.slice(0, 1), ...sim.defenders.filter((d) => d.role === 'chase' || d.role === 'hold')];
@@ -138,26 +146,28 @@ function pose() {
 }
 function card(title, text, primary, action, got = -1) {
   mode = 'over'; document.body.dataset.mode = 'over'; releaseAll();
-  $('cardStars').hidden = got < 0; $('cardStars').innerHTML = got < 0 ? '' : starRow(got); $('cardTitle').textContent = title; $('cardText').textContent = text; $('primary').textContent = primary; $('primary').onclick = action;
+  $('cardStars').hidden = got < 0; $('cardStars').innerHTML = got < 0 ? '' : starRow(got); $('cardTrophies').innerHTML = news().map((t) => `<div>${icon(t)}<b>${t.name}</b><span>${t.how}</span></div>`).join(''); $('cardTitle').textContent = title; $('cardText').textContent = text; $('primary').textContent = primary; $('primary').onclick = action;
   $('retry').hidden = action === retry; $('primary').focus({ preventScroll: true }); resize();
 }
 const retry = () => (mode === 'menu' ? null : start());
+const BOSS_AT = SOCCER.map((l, i) => (isBoss(l) ? i : -1)).filter((i) => i >= 0);
 function finish() {
+  if (S.lesson) { const next = S.lesson; card('Warmed up', '', next.label ?? 'Kick off', () => { S.lesson = null; next(); }, sim.starCount); return; }
   if (S.arcade) { if (sim.phase === 'goal') change('kick', () => { if (mode === 'game' && sim.phase === 'goal') playRound(round + 1, sim.kicksLeft); }, still); else card(`Round ${round}`, newFar ? 'The furthest you have ever got.' : `Your furthest is round ${S.far}.`, 'Go again', retry); return; }
   if (sim.phase === 'goal') {
     const t = sim.time, record = !S.best[S.level] || t < S.best[S.level]; if (record) { S.best[S.level] = t; save('best', S.best); }
-    const got = sim.starCount, had = starTotal(); if (got > (S.stars[S.level] ?? 0)) { S.stars[S.level] = got; save('stars', S.stars); }
+    const got = sim.starCount, had = starTotal(); if (got > (S.stars[S.level] ?? 0)) { S.stars[S.level] = got; save('stars', S.stars); } if (game === 'soccer') wonSeason(BOSS_AT);
     const won = game === 'soccer' ? SHELF.filter((b) => unlocked(b) && !unlocked(b, had)).map((b) => b.name) : [];
     const last = S.level === S.levels.length - 1;
     card(last ? 'You did it' : game === 'football' ? 'Touchdown!' : 'Goal!', `${won.length ? `New ball unlocked: ${won.join(' and ')}. ` : ''}${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${S.best[S.level].toFixed(1)}`}. Lives lost: ${MAX_KICKS - sim.kicksLeft}. Nutmegs: ${sim.nutmegs}.${last ? '' : ` Up next: ${S.levels[S.level + 1].tip}`}`, last ? 'Back to menu' : `Next: ${S.levels[S.level + 1].name}`, last ? home : () => play(S.level + 1), got);
   } else card('Out of lives', S.levels[S.level].tip, 'Try again', retry);
 }
 function pause(on) {
-  if (on && mode === 'game') { mode = 'paused'; rolling(0); $('pauseRetry').textContent = S.arcade ? 'Start over' : 'Restart level'; document.body.dataset.mode = 'paused'; releaseAll(); $('resume').focus({ preventScroll: true }); }
+  if (on && mode === 'game') { mode = 'paused'; rolling(0); $('pauseRetry').textContent = S.lesson ? 'Skip warm-up' : S.arcade ? 'Start over' : 'Restart level'; document.body.dataset.mode = 'paused'; releaseAll(); $('resume').focus({ preventScroll: true }); }
   else if (!on && mode === 'paused') { mode = 'game'; document.body.dataset.mode = 'game'; $('view').focus(); }
 }
 
-$('retry').onclick = retry; $('resume').onclick = () => pause(false); $('pauseRetry').onclick = retry;
+$('retry').onclick = retry; $('resume').onclick = () => pause(false); $('pauseRetry').onclick = () => (S.lesson ? lessonOver() : retry()); $('skipLesson').onclick = lessonOver;
 $('pause').onclick = () => pause(true);
 for (const b of document.querySelectorAll('[data-menu]')) b.onclick = home;
 addEventListener('pointerdown', (e) => { if (mode === 'game' && skip() && e.target === $('hop')) e.stopPropagation(); }, true);
@@ -249,7 +259,7 @@ function beaten(d) {
   viewOf(d)?.act('beaten'); let mate = null, near = 11; for (const o of sim.defenders) { const l = Math.hypot(o.x - d.x, o.z - d.z); if (o !== d && o.role === 'hold' && o.state === 'run' && l < near) { near = l; mate = o; } } if (mate) viewOf(mate)?.act('blame', 0.35);
 }
 let gasped = 0; const HANDLERS = {
-  kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); if (e.by !== 'mower') { const d = sim.defenders.find((d) => (d.state === 'swing' && d.t < 0.03) || (d.state === 'slide' && Math.hypot(d.x - e.x, d.z - e.z) < 1)); viewOf(d)?.act(d.role !== 'keeper' && d.state === 'swing' && Math.random() < 0.55 ? 'slide' : 'fist'); } banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', livesLeft(sim.kicksLeft)); },
+  kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); if (e.by !== 'mower') { const d = sim.defenders.find((d) => (d.state === 'swing' && d.t < 0.03) || (d.state === 'slide' && Math.hypot(d.x - e.x, d.z - e.z) < 1)); viewOf(d)?.act(d.role !== 'keeper' && d.state === 'swing' && Math.random() < 0.55 ? 'slide' : 'fist'); } banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', S.lesson ? '' : livesLeft(sim.kicksLeft)); },
   nutmeg(e) { pow(e.who); beaten(e.who); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
   swing() { // beaten without a nutmeg: the crowd gasps, and turf flies where the kick should have landed
     if (sim.phase !== 'play' || clock - gasped < 0.8) return; const d = sim.defenders.find((d) => d.state === 'swing' && d.t < 0.03 && Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z) < 1.7);
@@ -257,12 +267,13 @@ let gasped = 0; const HANDLERS = {
   },
   goal() { document.body.dataset.scored = 1; excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, net() { shake = 1.25; hitStop(); },
   star(e) { flyStar(e, sim.starCount - 1); turf(e.x, e.z, 5, 0.6); },
-  squash(e) { turf(e.x, e.z, 14); },
+  squash(e) { turf(e.x, e.z, 14); }, stomp(e) { shake = Math.max(shake, 0.9); turf(e.x, e.z, 26, 1.5); jolt.v -= 1.1; },
+  power(e) { charge = e.kind === 'turbo' ? 1 : 0; turf(e.x, e.z, 6, 0.6); popPower(e); }, flat(e) { shake = Math.max(shake, 0.6); turf(e.who.x, e.who.z, 16, 1.2); }, clang() { shake = Math.max(shake, 0.5); }, saved() { shake = Math.max(shake, 0.6); bubble.pop = 1; },
   post() { shake = 0.3; },
   hop() { hopUsed(); ball.squash(-0.16); turf(sim.ball.x, sim.ball.z, 3, 0.5); },
   bounce(e) { const p = Math.min(1, (e.power ?? 3) / 9); ball.squash(0.1 + p * 0.2); jolt.v -= p * 0.9; if (sim.ball.y < 0.3) turf(sim.ball.x, sim.ball.z, 2 + Math.round(p * 6), 0.4 + p * 0.5); },
   wall(e) { shake = Math.max(shake, Math.min(0.5, (e.power ?? 3) / 14)); ball.squash(0.14); }, bump() { shake = Math.max(shake, 0.3); ball.squash(0.14); }, boing() { ball.squash(-0.25); jolt.v -= 0.6; },
-  fall() { if (sim.phase === 'play') banner('Down you go!', livesLeft(sim.kicksLeft - 1)); }, // after a kick, that life has been called already
+  fall() { if (sim.phase === 'play') banner('Down you go!', S.lesson ? '' : livesLeft(sim.kicksLeft - 1)); }, // after a kick, that life has been called already
   collapse(e) { shake = Math.max(shake, 0.55); turf(e.x, e.z, 20, 1.6); },
 
 };
@@ -282,9 +293,20 @@ function aimCamera() {
   if (scored) { want.y = 0.42; want.z -= Math.min(0.9, sim.phaseTime * 0.5); wantLook.set(b.x * 0.8, 1.15 + y * 0.35, b.z); } // low and slowly closing in, so the crowd going up is behind the net
 }
 
+// The giant with the lamp stays faintly lit by it, so you can always make him out.
+function giantLit() { if (sim.dark) for (const d of sim.defenders) if (d.boss) viewOf(d)?.setFire(0.35); }
+// Before a boss match: up from his boots to his face, then away back to the ball.
+function meet(d) {
+  const t = 1 - intro / INTRO, away = THREE.MathUtils.smootherstep(t, 0.56, 1), up = THREE.MathUtils.smoothstep(t, 0, 0.5), a = d.heading + 0.5 - t * 0.5, h = d.hunt ? 1.1 * d.size : 1.75 * d.size, far = d.hunt ? 6 : 1.75 * d.size;
+  eye.set(d.x + Math.sin(a) * far, 0.35 + up * h * 0.3, d.z + Math.cos(a) * far).lerp(want, away); look.set(d.x, h * (0.12 + up * 0.72), d.z).lerp(wantLook, away); eye.y += Math.sin(away * Math.PI) * 4;
+  if (sim.dark && !d.hunt) viewOf(d)?.setFire(2.8 - 2.45 * away);
+  camera.position.copy(eye); camera.lookAt(look); camera.fov = 46 + 16 * away; camera.updateProjectionMatrix();
+}
 // From high up in front of the main stand, down and round to where you play from.
 const high = new THREE.Vector3(), farOff = new THREE.Vector3();
 function sweep() {
+  const giant = sim.defenders.find((d) => d.boss) ?? sim.mowers.find((m) => m.hunt);
+  if (giant) { meet(giant); return; }
   const t = 1 - intro / INTRO, p = t * t * t * (t * (t * 6 - 15) + 10), a = (1 - p) * 0.95; high.set(-22 * (1 - p), 15 * (1 - p) ** 1.4, 10 * (1 - p)); farOff.set(4, 2.5, GOAL.z + 6);
   eye.copy(want).add(high); look.copy(farOff).lerp(wantLook, 1 - Math.cos(p * Math.PI / 2)); camera.position.copy(eye); camera.lookAt(look); camera.rotateZ(-a * 0.05);
   const fov = 62 - 14 * Math.sin(p * Math.PI) * 0.6; camera.fov = fov; camera.updateProjectionMatrix();
@@ -296,7 +318,7 @@ function pickCam() {
   let best = CAMS[0], least = Infinity; const b = sim.ball;
   CAMS.forEach((cam, i) => {
     let blocked = ((i + plays) % 4) * 0.4 + cam[1] * 0.5;
-    for (let at = FROM + 0.1; at < TO; at += 0.1) { tape.show(sim, at); stand(cam, (at - FROM) / (TO - FROM), b, eye); for (const d of sim.defenders) { const x = b.x - eye.x, z = b.z - eye.z, k = ((d.x - eye.x) * x + (d.z - eye.z) * z) / (x * x + z * z); if (k > -0.1 && k < 0.97 && Math.hypot(eye.x + x * k - d.x, eye.z + z * k - d.z) < 0.6) blocked += at > -0.4 ? 2 : 1; } }
+    for (let at = FROM + 0.1; at < TO; at += 0.1) { tape.show(sim, at); stand(cam, (at - FROM) / (TO - FROM), b, eye); for (const d of sim.defenders) { const x = b.x - eye.x, z = b.z - eye.z, k = ((d.x - eye.x) * x + (d.z - eye.z) * z) / (x * x + z * z); if (k > -0.1 && k < 0.97 && Math.hypot(eye.x + x * k - d.x, eye.z + z * k - d.z) < 0.6 * d.size) blocked += at > -0.4 ? 2 : 1; } }
     if (blocked < least) { least = blocked; best = cam; }
   });
   return best;
@@ -347,14 +369,14 @@ function put(x, y, z, size) { if (marks >= 110) return; const s = size * (1 + Ma
 function shadows() {
   marks = 0;
   if (!sim.falling) put(sim.ball.x, sim.ball.y - BALL.r, sim.ball.z, 0.4);
-  for (const [i, { view }] of players.entries()) { const d = sim.defenders[i]; if (!d) continue; const speedOf = Math.hypot(d.vx, d.vz); if (view.group.visible && view.group.position.y > -0.05) putLong(view.group.position.x, view.group.position.z); if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); const down = foot.y < 0.13; if (down && b.lifted && mode === 'game' && !again.on) { const far = Math.hypot(foot.x - sim.ball.x, foot.z - sim.ball.z); if (far < 12 && speedOf > 1.5) step(side(foot.x, foot.z) * 0.8, (1 - far / 12) ** 2, Math.min(1, speedOf / 7)); } b.lifted = !down; put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
+  for (const [i, { view }] of players.entries()) { const d = sim.defenders[i]; if (!d) continue; const speedOf = Math.hypot(d.vx, d.vz); if (view.group.visible && view.group.position.y > -0.05) putLong(view.group.position.x, view.group.position.z, view.size); if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); const down = foot.y < 0.13 * view.size; if (down && b.lifted && mode === 'game' && !again.on) { const far = Math.hypot(foot.x - sim.ball.x, foot.z - sim.ball.z); if (far < 12 && speedOf > 1.5) step(side(foot.x, foot.z) * 0.8, (1 - far / 12) ** 2, Math.min(1, speedOf / 7)); } b.lifted = !down; put(foot.x, foot.y - 0.1 * view.size, foot.z, 0.46 * view.size); } }
   dummy.scale.setScalar(1); touch.count = marks; touch.instanceMatrix.needsUpdate = true;
 }
 
 // A long soft shadow for players beyond the reach of the real ones, growing in as the real one ends.
-function putLong(x, z) {
+function putLong(x, z, size = 1) {
   const away = Math.hypot(x - sim.ball.x, z - sim.ball.z + 5), k = THREE.MathUtils.smoothstep(away, 12, 16), s = SKY.uSunDir.value, flat = Math.hypot(s.x, s.z); if (k <= 0 || marks >= 110) return;
-  const long = Math.min(5, (1.7 * flat) / Math.max(0.1, s.y)) + 0.5; dummy.position.set(x - (s.x / flat) * long * 0.42, 0.012 + marks * 0.00004, z - (s.z / flat) * long * 0.42); dummy.rotation.set(0, Math.atan2(s.x, s.z), 0); dummy.scale.set(0.95 * k, 1, long * k * 1.25); dummy.updateMatrix(); touch.setMatrixAt(marks++, dummy.matrix);
+  const long = (Math.min(5, (1.7 * flat) / Math.max(0.1, s.y)) + 0.5) * size; dummy.position.set(x - (s.x / flat) * long * 0.42, 0.012 + marks * 0.00004, z - (s.z / flat) * long * 0.42); dummy.rotation.set(0, Math.atan2(s.x, s.z), 0); dummy.scale.set(0.95 * k * size, 1, long * k * 1.25); dummy.updateMatrix(); touch.setMatrixAt(marks++, dummy.matrix);
 }
 
 // Nutmegs fill the burst bar, and you should feel it without reading anything: green sparks fly from
@@ -385,7 +407,7 @@ function burst(x, y, n, far) {
   for (let i = 0; i < n; i++) { const el = starShape.cloneNode(true), a = (i + Math.random()) / n * 6.283, r = far * (0.6 + Math.random() * 0.6); $('sparks').append(el); el.animate([{ transform: `translate(${x}px,${y}px) scale(.5)`, opacity: 1 }, { transform: `translate(${x + Math.cos(a) * r}px,${y + Math.sin(a) * r}px) scale(.12) rotate(200deg)`, opacity: 1 }], { duration: 380 + Math.random() * 180, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' }).onfinish = () => el.remove(); }
 }
 // The page is only touched when what it says has changed.
-const said = new Map(), H = Object.fromEntries(['kicks', 'distance', 'unit', 'time', 'boostFill', 'boost', 'curse', 'curseName', 'curseFill'].map((k) => [k, $(k)])), say = (key, v, fn) => { if (said.get(key) !== v) { said.set(key, v); fn(v); } };
+const said = new Map(), H = Object.fromEntries(['kicks', 'distance', 'unit', 'time', 'boostFill', 'boost', 'curse', 'curseName', 'curseFill', 'power', 'powerFill', 'shield'].map((k) => [k, $(k)])), say = (key, v, fn) => { if (said.get(key) !== v) { said.set(key, v); fn(v); } };
 function hud(dt = 0) {
   charge = Math.max(0, charge - dt * 0.9); fill = Math.max(0, fill - dt); // the bar starts filling as the sparks land
   shownBoost = sim.boost < shownBoost ? sim.boost : fill > 0 ? shownBoost : shownBoost + (sim.boost - shownBoost) * (1 - Math.exp(-11 * dt));
@@ -394,7 +416,23 @@ function hud(dt = 0) {
   say('fill', Math.round(shownBoost * 500), (v) => { H.boostFill.style.transform = `scaleX(${v / 500})`; }); say('winded', !!(sim.winded || sim.spell?.kind === 'heavy'), (v) => H.boost.classList.toggle('winded', v));
   const s = sim.spell; say('curse', !s, (v) => { H.curse.hidden = v; });
   if (s) { say('spell', s.kind, (k) => { H.curse.style.setProperty('--c', SPELLS[k].color); H.curseName.textContent = SPELLS[k].name; }); H.curseFill.style.transform = `scaleX(${Math.max(0, s.t / s.secs)})`; }
-  const m = ball.mesh.material; if (s) { m.emissive.set(SPELLS[s.kind].color); m.emissiveIntensity = 0.55; } else { m.emissive.set('#fff'); m.emissiveIntensity = ball.glow || (sim.dark ? 0.2 : 0); if (charge > 0) { m.emissive.set('#39d353'); m.emissiveIntensity = Math.max(ball.glow, charge * 1.1); } }
+  const w = sim.power; say('power', w?.kind ?? '', (k) => { H.power.hidden = !k; if (k) { H.power.firstElementChild.innerHTML = powerIcon(k); H.power.style.setProperty('--c', POWERS[k].color); } }); if (w) H.powerFill.style.transform = `scaleX(${Math.max(0, w.t / w.secs)})`; say('shield', sim.shield, (v) => { H.shield.hidden = !v; });
+  const iron = w?.kind === 'iron'; say('iron', `${iron} ${ball.id}`, () => { const q = ball.mesh.material; q.userData.was ??= { c: q.color.clone(), m: q.metalness, r: q.roughness }; const o = q.userData.was; if (iron) { q.color.set('#b4bdca'); q.metalness = 0.72; q.roughness = 0.3; } else { q.color.copy(o.c); q.metalness = o.m; q.roughness = o.r; } });
+  const m = ball.mesh.material; if (w && !s) { m.emissive.set(POWERS[w.kind].color); m.emissiveIntensity = w.kind === 'iron' ? 0.03 : 0.5; } else if (s) { m.emissive.set(SPELLS[s.kind].color); m.emissiveIntensity = 0.55; } else { m.emissive.set('#fff'); m.emissiveIntensity = ball.glow || (sim.dark ? 0.2 : 0); if (charge > 0) { m.emissive.set('#39d353'); m.emissiveIntensity = Math.max(ball.glow, charge * 1.1); } }
+}
+
+// The shield is a thin bubble round the ball. pop: it has just taken a kick for you, and bursts.
+const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.27, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uColor: { value: new THREE.Color('#5f9bff') }, uK: { value: 1 } }, vertexShader: 'varying vec3 vN, vV; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform vec3 uColor; uniform float uK; varying vec3 vN, vV; void main() { float f = 1. - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uColor * (1. + 2. * f), (.12 + .85 * pow(f, 2.2)) * uK); }' }));
+bubble.pop = 0; bubble.renderOrder = 3; scene.add(bubble);
+function showBubble(dt) {
+  bubble.pop = Math.max(0, bubble.pop - dt * 3.2); bubble.visible = sim.shield || bubble.pop > 0 || plays < 2; if (!bubble.visible) return;
+  const k = sim.shield ? 1 + Math.sin(clock * 5) * 0.03 : 1 + (1 - bubble.pop) * 2.4; bubble.position.set(sim.ball.x, plays < 2 && !sim.shield ? -3 : sim.ball.y, sim.ball.z); bubble.scale.setScalar(k); bubble.material.uniforms.uK.value = sim.shield ? 1 : bubble.pop;
+}
+// What you picked up jumps to its place under the lives.
+function popPower(e) {
+  if (still) return; const el = document.createElement('b'); el.innerHTML = powerIcon(e.kind); el.style.setProperty('--c', POWERS[e.kind].color); el.className = 'power'; $('sparks').append(el); local.set(e.x, 0.7, e.z).project(camera);
+  const x = THREE.MathUtils.clamp((local.x + 1) / 2, 0.1, 0.9) * innerWidth, y = local.z < 1 ? THREE.MathUtils.clamp((1 - local.y) / 2, 0.2, 0.85) * innerHeight : innerHeight * 0.7;
+  el.animate([{ transform: `translate(${x}px,${y}px) scale(2)`, opacity: 1 }, { transform: `translate(${x}px,${y - innerHeight * 0.14}px) scale(4.6)`, opacity: 1, offset: 0.45 }, { transform: `translate(${x}px,${y - innerHeight * 0.2}px) scale(6)`, opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.2,.8,.4,1)', fill: 'both' }).onfinish = () => el.remove();
 }
 
 // Impact frames: as the ball meets the net everything stops for a moment, and the picture is swapped for
@@ -420,6 +458,7 @@ function advance(dt, raw = dt) {
   if (freeze > 0) { freeze -= raw; drawImpact(); if (freeze > 0) return; }
   // The rules run up to or just past the present, so the blend between the last two steps lands exactly on now.
   for (spare += dt; spare > 0; spare -= STEP) { if (spare <= STEP) between.before(sim); sim.step(STEP, input); if (mode === 'game' && game === 'soccer' && ++tick & 1) tape.keep(sim); }
+  if (mode === 'game' && !S.lesson && game === 'soccer') { watch(sim); for (const e of sim.events) saw(e, sim); }
   for (const e of sim.events) { const at = e.who ?? e; if (at.x === undefined) sound(e.type, e); else { const far = Math.hypot(at.x - sim.ball.x, at.z - sim.ball.z); sound(e.type, e, side(at.x, at.z), 1 / (1 + far * 0.08)); } HANDLERS[e.type]?.(e); } sim.events.length = 0;
   if (mode === 'game' && sim.phase === 'goal' && sim.phaseTime > 1.35 && !again.done && !still && options.replay === 'on' && tape.ready) { startReplay(); return; }
   if (mode === 'game' && ((sim.phase === 'goal' && (again.done || sim.phaseTime > 1.9)) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
@@ -431,7 +470,7 @@ function frame(now) {
   if (mode === 'menu' && now - last < 9.5) return; // the title does not need more than 90 pictures a second, and phones stay cooler
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   // Nothing to draw while paused or behind the solid menus.
-  const screen = document.body.dataset.screen, idle = mode === 'paused' || (mode === 'menu' && (screen === 'shop' || screen === 'options'));
+  const screen = document.body.dataset.screen, idle = mode === 'paused' || (mode === 'menu' && (screen === 'shop' || screen === 'options' || screen === 'trophies'));
   if (settled && now >= settled) resize();
   if (lost || (idle && dirty <= 0)) return; dirty--;
   if (mode !== 'paused') { clock += dt; if (mode !== 'menu') advance(dt); draw(dt); }
@@ -447,26 +486,26 @@ function draw(dt) {
 function picture(dt) {
   if (mode === 'game' && !again.on) ball.soil(sim.ball, dt, plan.sky.wet ?? 0.1); ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
   sim.defenders.forEach((d, i) => {
-    const { view, ring } = players[i]; view.update(d, dt, camera, sight, sim.ball);
+    const { view, ring } = players[i], iced = sim.power?.kind === 'freeze'; view.setFrost(iced ? Math.min(1, (sim.power.secs - sim.power.t) * 8, sim.power.t * 3) * 0.85 : 0); view.update(d, iced ? 0 : dt, camera, sight, sim.ball);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
     if (winding) { ring.position.set(d.x, 0.03, d.z); ring.scale.setScalar(d.reach); ring.children[1].scale.setScalar(Math.min(1, d.t / (d.state === 'crouch' ? 0.34 : d.windup))); }
     if (d.role === 'ref') {
-      const casting = d.state === 'cast'; ring.visible = d.state !== 'fallen'; ring.position.set(d.x, 0.025, d.z); ring.scale.setScalar(REF_RANGE);
+      const casting = d.state === 'cast'; ring.visible = d.state !== 'fallen'; ring.position.set(d.x, 0.025, d.z); ring.scale.setScalar(d.range); if (d.boss) { ring.children[0].material = zoneMats[d.spell][0]; ring.children[1].material = zoneMats[d.spell][1]; }
       ring.children[1].visible = casting; ring.children[1].scale.setScalar(Math.min(1, d.t / 1.1) || 0.01);
     }
     if (d.dash > 0 && Math.random() < 15 * dt) turf(d.x, d.z, 1, 0.6);
     if ((d.state === 'slide' || view.kneeling()) && Math.random() < 30 * dt) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
-    view.setGhost(mode !== 'menu' && !again.on && intro <= 0 && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55);
+    view.setGhost(mode !== 'menu' && !again.on && intro <= 0 && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55 * view.size);
   });
   if (mode === 'game' && sim.bursting && sim.ball.y < 0.2 && Math.random() < 34 * dt) turf(sim.ball.x, sim.ball.z, 1, 0.55);
   let flying = plays < 2; // drawn once behind the title, so the first kick does not wait for its shader
   for (let i = 0; i < BITS; i++) { const p = bit[i]; if (p.y <= -5) continue; flying = true; p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.y * 9, i, p.x * 5); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); }
   bits.visible = flying; if (flying) bits.instanceMatrix.needsUpdate = true;
-  stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt, camera); shadows();
+  stadium.film = intro > 0; stadium.tall = sim.defenders.some((d) => d.boss === 'wall'); stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt, camera); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
-  hud(dt); warn(); drawPows(dt); rolling(mode === 'game' && !again.on && sim.ball.y < BALL.r + 0.03 && !sim.falling ? Math.hypot(sim.ball.vx, sim.ball.vz) : 0);
+  if (S.lesson && mode === 'game' && !again.on) { coach.update(sim, dt); } showBubble(dt); hud(dt); warn(); drawPows(dt); rolling(mode === 'game' && !again.on && sim.ball.y < BALL.r + 0.03 && !sim.falling ? Math.hypot(sim.ball.vx, sim.ball.vz) : 0);
 }
 
 // One of each kind of thing that throws a shadow, dressed as the renderer will draw it into the shadow map.
@@ -482,7 +521,7 @@ async function warmUp() {
   for (const l of kinds) {
     await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 600 }) : setTimeout(r, 60)));
     if (mode !== 'menu' || mine !== warming || lost) return; // playing already, so stay out of the way
-    const other = new Sim(l), people = l.defenders.some((d) => d.role === 'ref') ? createFootballer(l.defenders.find((d) => d.role === 'ref'), 0) : null; if (people) scene.add(people.group);
+    const other = new Sim(l); other.warmPowers = l === kinds[0]; const people = l.defenders.some((d) => d.role === 'ref') ? createFootballer(l.defenders.find((d) => d.role === 'ref'), 0) : null; if (people) scene.add(people.group);
     gadgets.set(other); stadium.holes.set(other.holes); stadium.turf.setHoles(other.holes.length > 0); lens.warm(scene, camera);
     if (people) { scene.remove(people.group); gone.push(people); } gadgets.set(sim); stadium.holes.set(sim.holes); stadium.turf.setHoles(sim.holes.length > 0);
   }
@@ -496,10 +535,10 @@ const idle = setInterval(() => { if (mode !== 'game' && !lost) sharper(); }, 250
 
 setGame(S.game); await breathe(); lay(); resize(); lens.warm(scene, camera);
 await breathe(); await lens.built(shades()); await lens.rehearse(scene, camera, () => !lost, waiting);
-requestAnimationFrame((t) => { frame(t); ready({ show, start: () => start(), arcade: () => { S.arcade = true; playRound(1); }, ball: setBall, option: setOption }); warmUp(); });
+requestAnimationFrame((t) => { frame(t); ready({ show, start: () => start(), arcade: () => { S.arcade = true; start(); }, lesson: () => { S.arcade = false; warmUpFirst(Object.assign(() => show('options'), { label: 'Back' })); }, ball: setBall, option: setOption }); warmUp(); });
 sharpen((swap) => new Promise((done) => swaps.push({ swap, done }))).then(() => clearInterval(idle));
 
 // Handy in the browser console: looseBall.sim, looseBall.play(2).
 // skipTo(test) runs the game without drawing until test(sim) is true.
 const skipTo = (test, limit = 20) => { for (let t = 0; t < limit; t += 1 / 60) { if (test(sim) || mode !== 'game') return true; clock += 1 / 60; advance(1 / 60); draw(1 / 60); } return false; };
-window.looseBall = { lens, stage: scene, get sim() { return sim; }, get mode() { return mode; }, play: (i, look) => { S.arcade = false; play(i); if (!look && intro > 0) kickOffNow(); }, playRound: (n) => { S.arcade = true; playRound(n); if (intro > 0) kickOffNow(); }, show, menu: () => show('season'), skipTo, setGame, camera, renderer, players: () => players, ball: () => ball };
+window.looseBall = { lens, stage: scene, get sim() { return sim; }, get mode() { return mode; }, play: (i, look) => { S.arcade = false; S.lesson = null; play(i); if (!look && intro > 0) kickOffNow(); }, lesson: () => warmUpFirst(() => play(0)), playRound: (n) => { S.arcade = true; S.lesson = null; playRound(n); if (intro > 0) kickOffNow(); }, show, menu: () => show('season'), skipTo, setGame, camera, renderer, players: () => players, ball: () => ball };

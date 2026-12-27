@@ -1,7 +1,7 @@
 // Goal replays. The last few seconds of every match are kept on a tape, 60 pictures a second: where the
 // ball, the players and the mowers were, and what each player was doing. To show them again the tape is
 // laid over the match for one picture at a time. The rules stand still meanwhile and get everything back after.
-const FRAMES = 180, BALL = 7, ONE = 9, STATES = ['run', 'windup', 'swing', 'crouch', 'slide', 'getup', 'fallen', 'gutted', 'cheer', 'cast'];
+const FRAMES = 180, BALL = 7, ONE = 9, STATES = ['run', 'windup', 'swing', 'crouch', 'slide', 'getup', 'fallen', 'gutted', 'cheer', 'cast', 'stomp'];
 export const FROM = -0.9, TO = 0.42; // seconds before and after the ball crosses the line
 
 // Full pace at first, then nearly standing still as the ball goes in.

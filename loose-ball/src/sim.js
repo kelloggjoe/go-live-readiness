@@ -28,6 +28,20 @@ export const SPELLS = {
   heavy: { name: 'Lead ball', color: '#ff9326', secs: 2.6 },
   ice: { name: 'Ice ball', color: '#45dcff', secs: 3.4 },
 };
+// Bosses: one at the end of every chapter of the season. Each does one thing nobody else does.
+// size: how many times bigger than everyone else.
+export const BOSSES = {
+  wall: { size: 2.05, role: 'keeper' },          // fills the goal, but look at the gap between those legs
+  stomp: { size: 2, role: 'chase' },             // every stamp opens a hole in front of you
+  wizard: { size: 1.75, role: 'ref', range: 9 }, // knows all three spells and comes after you
+  heavy: { size: 2.2, role: 'chase' },           // the pitch tips towards him wherever he goes
+  tall: { size: 2, role: 'chase' },              // heads you out of the air
+  lamp: { size: 1.8, role: 'hold' },             // one look from him and they all know where you are
+};
+const STOMP = { up: 0.62, down: 1.15, every: 2.4, range: 24 };
+// Arcade power-ups. One pops up every so often and does not wait for ever. secs: how long it works.
+export const POWERS = { turbo: { color: '#39d353', secs: 4.5 }, freeze: { color: '#45dcff', secs: 3.2 }, iron: { color: '#ff7a2f', secs: 4.5 }, shield: { color: '#175cff', secs: 0 }, life: { color: '#f52232', secs: 0 } };
+const DROP = { first: 1.4, every: 4.2, stays: 8, reach: 0.95 };
 export const REF_RANGE = 7;
 const REF_CAST = 1.1; // seconds to get out of range once a cast starts
 
@@ -75,11 +89,15 @@ export class Sim {
     this.falling = false;
     this.spell = null;
     this.pads = (level.pads ?? []).map(([x, z]) => ({ x, z, hit: 9 }));
-    this.mowers = (level.mowers ?? []).map(([x0, z0, x1, z1, speed]) => ({ x0, z0, x1, z1, speed, len: Math.hypot(x1 - x0, z1 - z0), at: 0, dir: 1, x: x0, z: z0, heading: Math.atan2(x1 - x0, z1 - z0) }));
+    this.mowers = (level.mowers ?? []).map(([x0, z0, x1, z1, speed]) => ({ x0, z0, x1, z1, speed, len: Math.hypot(x1 - x0, z1 - z0), at: 0, dir: 1, size: 1, hunt: false, x: x0, z: z0, heading: Math.atan2(x1 - x0, z1 - z0) }));
+    if (level.hunter) { const [x, z, speed, size] = level.hunter; this.mowers.push({ x0: x, z0: z, x1: x, z1: z - 1, speed, len: 1, at: 0, dir: 1, size, hunt: true, x, z, heading: 0 }); }
     this.dark = !!level.dark;
     this.tilting = level.tilt ?? null; // { power, period }
     this.slope = { x: 0, z: 0 }; this.slopeTo = { x: 0, z: 0 }; this.slopeNext = 2; this.slopeLast = -1;
     this.press = level.press ?? 2;
+    this.height = 0; // of the ball as it crossed the line
+    this.lesson = !!level.lesson; // nothing you do costs a life
+    this.drops = []; this.dropping = !!level.drops; this.dropNext = DROP.first; this.power = null; this.shield = false; this.taken = 0;
     if (this.egg) Object.assign(this.ball, { q: lying(), w: [0, 0, 0], air: 0 });
     // Everyone gets the same fields in the same order, whatever they do. Mixed shapes make every read
     // of a position several times slower, and leave garbage behind.
@@ -88,7 +106,8 @@ export class Sim {
       vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
       heading: Math.atan2(level.ball.x - d.x, level.ball.z - d.z),
       state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, dash: 0, breath: 0, hook: false,
-      reach: d.role === 'keeper' ? KEEPER_REACH : REACH,
+      reach: (d.role === 'keeper' ? KEEPER_REACH : REACH) * (d.boss ? 1 + (BOSSES[d.boss].size - 1) * 0.6 : 1),
+      boss: d.boss ?? '', size: d.boss ? BOSSES[d.boss].size : 1, range: d.boss ? BOSSES[d.boss].range ?? REF_RANGE : REF_RANGE, legs: 0.13 * (d.boss ? BOSSES[d.boss].size : d.dummy ? 1.8 : 1), dummy: !!d.dummy,
     }));
   }
 
@@ -102,9 +121,11 @@ export class Sim {
     this.safe = Math.max(0, this.safe - dt);
     this.moveGround(dt);
     this.moveBall(dt, input);
+    if (this.dropping) this.movePowers(dt);
+    if (this.lesson) this.kicksLeft = MAX_KICKS;
     this.moveExtras(dt);
     this.pickPressers(dt);
-    for (const d of this.defenders) this.moveDefender(d, dt);
+    if (this.power?.kind !== 'freeze') for (const d of this.defenders) this.moveDefender(d, dt);
     this.separate();
     if (this.holes.length) for (const d of this.defenders) this.footing(d, dt);
     if (this.phase === 'play' || (this.phase === 'kicked' && this.phaseTime > 0.4)) for (const d of this.defenders) this.collide(d);
@@ -123,7 +144,9 @@ export class Sim {
       if (this.time > h.opens) h.open = Math.min(1, h.open + dt / 0.7);
     }
     if (this.tilting) {
-      if (this.time > this.slopeNext) {
+      if (this.tilting.boss) { // downhill is wherever he is
+        const d = this.defenders.find((q) => q.boss), x = d.x - this.ball.x, z = d.z - this.ball.z, l = Math.hypot(x, z) || 1, p = this.time > WAKE ? this.tilting.power : 0; this.slopeTo.x = (x / l) * p; this.slopeTo.z = (z / l) * p;
+      } else if (this.time > this.slopeNext) {
         let i; do i = Math.floor(this.random() * 4); while (i === this.slopeLast);
         this.slopeLast = i; this.slopeNext = this.time + this.tilting.period;
         const [x, z, name] = [[-1, 0, 'left'], [1, 0, 'right'], [0, 1, 'back'], [0, -1, 'forward']][i];
@@ -154,22 +177,42 @@ export class Sim {
   moveExtras(dt) {
     const b = this.ball, live = this.phase === 'play' && this.safe <= 0 && !this.falling;
     for (const m of this.mowers) {
-      m.at += m.dir * m.speed * dt;
-      if (m.at > m.len || m.at < 0) { m.at = clamp(m.at, 0, m.len); m.dir *= -1; }
-      const f = m.at / m.len; m.x = m.x0 + (m.x1 - m.x0) * f; m.z = m.z0 + (m.z1 - m.z0) * f;
-      const want = Math.atan2((m.x1 - m.x0) * m.dir, (m.z1 - m.z0) * m.dir); m.heading = wrap(m.heading + clamp(wrap(want - m.heading), -6 * dt, 6 * dt));
-      if (live && this.phase === 'play' && Math.hypot(b.x - m.x, b.z - m.z) < MOWER.r + BALL.r && b.y < MOWER.height) this.kick({ heading: want, role: 'mower' });
-      for (const d of this.defenders) if (d.role !== 'keeper' && d.state !== 'fallen' && !(d.state === 'getup' && d.t < 0) && Math.hypot(d.x - m.x, d.z - m.z) < MOWER.r + 0.1) {
+      let want;
+      if (m.hunt) { // drives at the ball, but it is heavy and turns wide
+        want = Math.atan2(b.x + b.vx * 0.4 - m.x, b.z + b.vz * 0.4 - m.z); if (this.time > WAKE) { const v = live ? m.speed : 1.6; m.heading = wrap(m.heading + clamp(wrap(want - m.heading), -0.95 * dt, 0.95 * dt)); m.x = clamp(m.x + Math.sin(m.heading) * v * dt, 2 - PITCH.halfW, PITCH.halfW - 2); m.z = clamp(m.z + Math.cos(m.heading) * v * dt, GOAL.z + 6, PITCH.halfL - 2); } want = m.heading;
+      } else {
+        m.at += m.dir * m.speed * dt;
+        if (m.at > m.len || m.at < 0) { m.at = clamp(m.at, 0, m.len); m.dir *= -1; }
+        const f = m.at / m.len; m.x = m.x0 + (m.x1 - m.x0) * f; m.z = m.z0 + (m.z1 - m.z0) * f;
+        want = Math.atan2((m.x1 - m.x0) * m.dir, (m.z1 - m.z0) * m.dir); m.heading = wrap(m.heading + clamp(wrap(want - m.heading), -6 * dt, 6 * dt));
+      }
+      if (live && this.phase === 'play' && Math.hypot(b.x - m.x, b.z - m.z) < MOWER.r * m.size + BALL.r && b.y < MOWER.height * m.size) this.kick({ heading: want, role: 'mower' });
+      for (const d of this.defenders) if (d.role !== 'keeper' && d.state !== 'fallen' && !(d.state === 'getup' && d.t < 0) && Math.hypot(d.x - m.x, d.z - m.z) < MOWER.r * m.size + 0.1) {
         d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = Math.sin(want) * 5; d.vz = Math.cos(want) * 5; this.emit('squash', { x: d.x, z: d.z });
       }
     }
   }
 
+  // Arcade: something pops up ahead of you every few seconds, off to one side, and goes again if you leave it.
+  movePowers(dt) {
+    const b = this.ball, playing = this.phase === 'play' && !this.falling;
+    if (this.power && playing && (this.power.t -= dt) <= 0) this.power = null;
+    if (this.power?.kind === 'turbo') { this.boost = 1; this.winded = false; }
+    for (const p of this.drops) {
+      p.t += dt; if (p.got || !playing || p.t > DROP.stays || b.y > 1.7 || Math.hypot(b.x - p.x, b.z - p.z) > DROP.reach) continue;
+      p.got = true; this.taken++; this.emit('power', { kind: p.kind, x: p.x, z: p.z });
+      if (p.kind === 'life') this.kicksLeft = Math.min(MAX_KICKS, this.kicksLeft + 1); else if (p.kind === 'shield') this.shield = true; else this.power = { kind: p.kind, t: POWERS[p.kind].secs, secs: POWERS[p.kind].secs };
+    }
+    if (!playing || this.time < this.dropNext || b.z < -38) return; this.dropNext = this.time + DROP.every;
+    const kinds = ['turbo', 'freeze', 'iron', ...(this.shield ? [] : ['shield']), ...(this.kicksLeft < MAX_KICKS ? ['life'] : [])], kind = kinds[Math.floor(this.random() * kinds.length)], side = this.random() < 0.5 ? -1 : 1;
+    let x = b.x + side * (3 + this.random() * 6); if (Math.abs(x) > 30) x = b.x - side * 5; this.drops.push({ kind, x, z: Math.max(-47, b.z - 11 - this.random() * 5), t: 0, got: false }); this.emit('drop');
+  }
+
   // In the dark they see what is in the beam, and hear what is close or bursting.
   look(d, dt) {
     const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = Math.hypot(x, z) || 1e-6;
-    const lit = l < TORCH.range && Math.abs(wrap(Math.atan2(x, z) - d.heading)) < TORCH.half, heard = l < (this.bursting ? 6 : 1.8);
-    if (this.phase === 'play' && this.safe <= 0 && !this.falling && (lit || heard)) { if (d.alert <= 0) this.emit('spotted'); d.alert = 1.6; }
+    const lit = l < TORCH.range * (d.boss === 'lamp' ? 1.7 : 1) && Math.abs(wrap(Math.atan2(x, z) - d.heading)) < TORCH.half, heard = l < (this.bursting ? 6 : 1.8);
+    if (this.phase === 'play' && this.safe <= 0 && !this.falling && (lit || heard)) { if (d.alert <= 0) this.emit('spotted'); d.alert = 1.6; if (d.boss === 'lamp') for (const o of this.defenders) if (o.role !== 'keeper') o.alert = 1.6; }
     else d.alert = this.phase === 'play' ? Math.max(0, d.alert - dt) : 0;
   }
 
@@ -236,17 +279,21 @@ export class Sim {
   collide(d) {
     if (d.state === 'fallen') return;
     const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = Math.hypot(x, z) || 1e-6;
+    if (this.power?.kind === 'iron' && this.phase === 'play') { // nothing stops an iron ball
+      if (!d.boss && !(d.state === 'getup' && d.t < 0) && l < 0.62 && b.y < 1.8) { const v = Math.hypot(b.vx, b.vz) * 0.7; d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = (-x / l) * v; d.vz = (-z / l) * v; this.emit('flat', { who: d }); }
+      if (!d.boss) return;
+    }
     if (this.phase === 'play' && d.under) {
-      if (l < 0.95 && b.y < 0.6) return;
+      const past = 0.95 * (d.size > 1 ? d.size * 0.75 : 1); if (l < past && b.y < 0.6) return;
       d.under = false;
-      if (l >= 0.95) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.winded = false; this.emit('nutmeg', { who: d }); return; }
+      if (l >= past) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.winded = false; this.emit('nutmeg', { who: d }); return; }
     }
     d.under = false;
-    const min = BODY + BALL.r, down = d.state === 'slide' || d.state === 'getup';
-    if (l >= min || b.y - BALL.r > (d.state === 'slide' ? 0.42 : d.state === 'getup' ? 0.7 : 1.8)) return;
+    const min = BODY * d.size + BALL.r, down = d.state === 'slide' || d.state === 'getup';
+    if (l >= min || b.y - BALL.r > (d.state === 'slide' ? 0.42 : d.state === 'getup' ? 0.7 : 1.8 * d.size)) return;
     const rx = b.vx - d.vx, rz = b.vz - d.vz, speed = Math.hypot(rx, rz) || 1e-6;
     const fx = Math.sin(d.heading), fz = Math.cos(d.heading);
-    if (!down && this.phase === 'play' && b.y < 0.35 && Math.abs(x * fz - z * fx) < 0.13 && Math.abs(rx * fx + rz * fz) / speed > 0.85) { d.under = true; return; }
+    if (!down && this.phase === 'play' && b.y < 0.35 && Math.abs(x * fz - z * fx) < d.legs && Math.abs(rx * fx + rz * fz) / speed > 0.85) { d.under = true; return; }
     const nx = x / l, nz = z / l, vn = rx * nx + rz * nz;
     b.x = d.x + nx * min; b.z = d.z + nz * min;
     if (vn < 0) { b.vx -= 1.45 * vn * nx; b.vz -= 1.45 * vn * nz; if (vn < -2.5) this.emit('bump'); if (this.egg) b.w[1] += (this.random() - 0.5) * 14; }
@@ -361,7 +408,7 @@ export class Sim {
     if (b.y > G.height || b.z > G.z || b.z < back - r || Math.abs(b.x) > G.halfW + r) return;
     if (Math.abs(b.x) < G.halfW && b.z > G.z - r && pz > G.z - r) return; // on the line, not over it
     if (Math.abs(b.x) < G.halfW && pz >= G.z - r) {
-      if (this.phase === 'play') { this.setPhase('goal'); this.emit('goal'); this.strike(); }
+      if (this.phase === 'play') { this.height = b.y; this.power = null; this.shield = false; this.setPhase('goal'); this.emit('goal'); this.strike(); }
       return;
     }
     const outX = G.halfW + r - Math.abs(b.x), outZ = b.z - (back - r); // outside of the net
@@ -383,6 +430,8 @@ export class Sim {
   // From behind, or facing the wrong way, they cannot kick you backwards, so they hook a foot round the
   // front and drag you back instead. It is shorter and lower than a kick.
   kick(d) {
+    if (this.power?.kind === 'iron') { this.emit('clang', { x: d.x, z: d.z }); return; }
+    if (this.shield) { this.shield = false; this.safe = 1.1; this.emit('saved', { x: d.x, z: d.z }); return; }
     const b = this.ball, drag = d.role !== 'keeper' && (this.behind(d) || Math.cos(d.heading) < -0.2);
     this.kicksLeft--; this.spell = null;
     const side = (this.random() - 0.5) * 0.9 - clamp(b.x / PITCH.halfW, -1, 1) * 0.4;
@@ -411,16 +460,23 @@ export class Sim {
       // Referees amble around their patch and curse you if you stay in range.
       if (dist < 16) face = Math.atan2(dx, dz);
       if (d.state === 'cast') {
-        if (!live || dist > REF_RANGE) { d.state = 'run'; d.cooldown = 0.6; }
+        if (!live || dist > d.range) { d.state = 'run'; d.cooldown = 0.6; }
         else if (d.t >= REF_CAST) {
-          d.state = 'run'; d.cooldown = 4.5;
-          this.spell = { kind: d.spell, t: SPELLS[d.spell].secs, secs: SPELLS[d.spell].secs }; this.emit('spell', { kind: d.spell });
+          d.state = 'run'; d.cooldown = d.boss ? 2.6 : 4.5;
+          this.spell = { kind: d.spell, t: SPELLS[d.spell].secs, secs: SPELLS[d.spell].secs }; this.emit('spell', { kind: d.spell }); if (d.boss) d.spell = { reverse: 'heavy', heavy: 'ice', ice: 'reverse' }[d.spell];
         }
       } else if (this.time > WAKE) {
-        const gx = d.homeX + clamp(b.x - d.homeX, -5, 5) - d.x, gz = d.homeZ + clamp(b.z - d.homeZ, -3, 3) - d.z, l = Math.hypot(gx, gz) || 1, s = Math.min(d.speed, l);
+        const gx = d.homeX + clamp(b.x - d.homeX, d.boss ? -16 : -5, d.boss ? 16 : 5) - d.x, gz = d.homeZ + clamp(b.z - d.homeZ, d.boss ? -16 : -3, d.boss ? 10 : 3) - d.z, l = Math.hypot(gx, gz) || 1, s = Math.min(d.speed, l);
         tx = (gx / l) * s; tz = (gz / l) * s;
-        if (live && d.cooldown <= 0 && !this.spell && dist < REF_RANGE - 0.4) { d.state = 'cast'; d.t = 0; this.emit('cast'); }
+        if (live && d.cooldown <= 0 && !this.spell && dist < d.range - 0.4) { d.state = 'cast'; d.t = 0; this.emit('cast'); }
       }
+    } else if (d.dummy) { face = Math.atan2(dx, dz); // the lesson: stands there with his legs apart
+    } else if (d.state === 'stomp') {
+      face = Math.atan2(dx, dz);
+      if (d.t >= STOMP.up && d.t - dt < STOMP.up) {
+        const ahead = this.holes.filter((h) => h.open <= 0 && h.opens > this.time + 9).map((h) => [Math.hypot(h.x - b.x - b.vx * 0.7, h.z - b.z - Math.min(-3, b.vz) * 1.25), h]).filter(([q]) => q < 15).sort((p, q) => p[0] - q[0]).slice(0, 2); this.emit('stomp', { x: d.x, z: d.z }); for (const [, h] of ahead) h.opens = this.time + 1.15;
+      }
+      if (d.t > STOMP.down) { d.state = 'run'; d.cooldown = 0.2; d.breath = STOMP.every; }
     } else if (d.state === 'windup') {
       face = Math.atan2(dx, dz);
       tx = Math.sin(d.heading) * d.speed * 0.4; tz = Math.cos(d.heading) * d.speed * 0.4;
@@ -432,7 +488,7 @@ export class Sim {
       if (d.t >= d.windup) {
         d.state = 'swing'; d.t = 0; this.emit('swing');
         const front = (Math.sin(d.heading) * dx + Math.cos(d.heading) * dz) / dist;
-        const low = b.y < (d.role === 'keeper' ? 1.7 : 0.7);
+        const low = b.y < (d.boss === 'tall' ? 4.2 : (d.role === 'keeper' ? 1.7 : 0.7) * d.size);
         if (live && dist < d.reach && low && (front > 0.1 || dist < 0.35)) this.kick(d);
       }
     } else if (d.state === 'swing') {
@@ -458,8 +514,9 @@ export class Sim {
       if (d.sprint && live && d.breath <= 0 && d.pressing && dist > 1.4 && dist < SPRINT.range && this.behind(d) && b.vz < -3 && !this.defenders.some((o) => o.dash > 0)) {
         d.dash = SPRINT.secs; d.breath = SPRINT.secs + SPRINT.rest; this.emit('sprint');
       }
+      if (d.boss === 'stomp' && live && d.breath <= 0 && dist < STOMP.range && dist > 3.2) { d.state = 'stomp'; d.t = 0; this.emit('windup'); }
       this.steer(d, dist); tx = GO[0]; tz = GO[1]; if (GO[2] === GO[2]) face = GO[2];
-      if (live && d.cooldown <= 0) this.chooseTackle(d, dx, dz, dist);
+      if (live && d.cooldown <= 0 && d.state === 'run') this.chooseTackle(d, dx, dz, dist);
     }
 
     if (this.tilting && d.state !== 'slide') { tx += this.slope.x * 0.22; tz += this.slope.z * 0.22; }

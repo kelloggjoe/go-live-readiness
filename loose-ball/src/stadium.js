@@ -197,7 +197,7 @@ export function createStadium(scene, renderer) {
       turf.update(b, time, camera); root.userData.near(camera.position); goals.update(b, dt, camera); moving(goals.struck);
       // Moves in whole texels, so shadow edges do not crawl as you roll.
       const x = Math.round(b.x / snap) * snap, z = Math.round((b.z - 5) / snap) * snap; sun.target.position.set(x, 0, z); sun.position.set(x, 0, z).addScaledVector(from, 45);
-      marker.position.set(0, GOAL.height + 1.4 + Math.sin(time * 2.4) * 0.12, GOAL.z); marker.rotation.y = time * 1.3; const show = b.netted ? 0 : THREE.MathUtils.clamp((b.z - GOAL.z - 5) / 5, 0, 1); marker.visible = show > 0; marker.scale.set(show, show * 1.5, show); // you can see the goal for yourself by then
+      marker.position.set(0, GOAL.height + (this.tall ? 2.6 : 1.4) + Math.sin(time * 2.4) * 0.12, GOAL.z); marker.rotation.y = time * 1.3; const show = b.netted || this.film ? 0 : THREE.MathUtils.clamp((b.z - GOAL.z - 5) / 5, 0, 1); marker.visible = show > 0; marker.scale.set(show, show * 1.5, show); // you can see the goal for yourself by then
       moving(marker); crowd.update(time, excitement);
     },
     goals,

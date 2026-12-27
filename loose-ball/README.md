@@ -2,7 +2,7 @@
 
 You are the soccer ball. Get into the goal before a defender boots you back up the pitch. You have three lives, and a kick or a fall costs one.
 
-The title offers **Season**, **Arcade**, **Ball shop** and **Options**. A second game, **football**, is still in the code but off the menu for now: you are an oval ball with rigid-body physics (`src/egg.js`) and score anywhere on the goal line. In the browser console, `looseBall.setGame('football'); looseBall.play(0)` starts it.
+The title offers **Season**, **Arcade**, **Ball shop**, **Trophies** and **Options**. A second game, **football**, is still in the code but off the menu for now: you are an oval ball with rigid-body physics (`src/egg.js`) and score anywhere on the goal line. In the browser console, `looseBall.setGame('football'); looseBall.play(0)` starts it.
 
 A 3D browser game built on three.js, with no build step.
 
@@ -31,9 +31,13 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
 - Rolling between a defender's legs is a nutmeg, which wins back most of your burst: green sparks fly from the player's legs into the burst bar, and the ball glows. It only works along the ground and straight between the feet: otherwise you bounce off. A small comic-book burst marks the player you went through.
 
+## The warm-up
+
+The first time you play, a short warm-up comes first: roll, burst, hop a gap, go between somebody's legs, swerve, score. It shows one key or button at a time, cannot be lost and can be skipped. Options has it too. The pitch is `LESSON` in `src/plans.js`, and `src/coach.js` decides what to show when.
+
 ## The season
 
-The season is 93 matches, and you can start at any of them: 13 plain ones, then 13 to 15 for each kind of trouble below, gentle to nasty. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
+The season is 100 matches, and you can start at any of them: 13 plain ones, then 13 to 15 for each kind of trouble below, gentle to nasty, and a boss at the end of each group. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
@@ -42,13 +46,39 @@ The season is 93 matches, and you can start at any of them: 13 plain ones, then 
 - **Mowers:** flatten you, and flatten defenders for a couple of seconds.
 - **Lights out:** defenders patrol with torches and only chase what the beam finds. Bursting is loud.
 
+### Bosses
+
+Marked in the fixture list by a boxed number. Each does one thing nobody else does (`BOSSES` in `src/sim.js`):
+
+- **Big Norman** fills the goal. Go between his legs, or send him the wrong way.
+- **Thunderfoot** stamps, and the grass in front of you falls away.
+- **The head referee** follows you with a wider circle and all three spells in turn.
+- **Heavyweight** tips the pitch towards himself.
+- **Skyscraper** heads you out of the air.
+- **The groundsman** drives a giant mower at you. It turns wide, and flattens his own side too.
+- **The lighthouse** has a lamp that reaches further, and what he sees they all see.
+
 ## Arcade
 
 Round 1 is one on one. Every goal sends on another defender, up to 30, and after that they only get faster. Three lives last the whole run, and the furthest round is kept.
 
+Power-ups pop up ahead of you every few seconds and go again after eight. They are only in arcade:
+
+- **Bolt** (green): the burst stays full.
+- **Snowflake** (light blue): everybody freezes.
+- **Iron** (orange): you cannot be kicked, and you knock defenders flat.
+- **Shield** (blue): takes one kick for you.
+- **Heart** (red): a life back. Only offered when you have lost one.
+
+How long they last is in `POWERS` in `src/sim.js`, and their shapes are in `src/powers.js`.
+
+## Trophies
+
+Twenty things to find, in `src/trophies.js`. Until you have one you only see its name, which is the clue. New ones show on the result card.
+
 ## Ball shop
 
-Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 279). They only change how the ball looks. Each one is a line in `SHELF` in `src/balls.js` (name and star count) and one in `LOOKS` in `src/ball.js` (a function that paints it).
+Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 300). They only change how the ball looks. Each one is a line in `SHELF` in `src/balls.js` (name and star count) and one in `LOOKS` in `src/ball.js` (a function that paints it).
 
 ## Football physics
 
@@ -82,7 +112,7 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `closeHands` in `src/people.js` bends the model's flat fingers into loose fists once, at load. Gloves stay open.
 - `src/audio.js` draws the crowd's voices and the stadium echo in the background after the first tap. `sound(name, event, from, close)` places a sound left or right and near or far.
 
-`npm test` checks the rules, the net and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
+`npm test` checks the rules, the net, the bosses, the power-ups, the trophies and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
 
 ## Lettering
 

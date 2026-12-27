@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { PAD, TORCH } from './sim.js';
+import { PAD, TORCH, POWERS } from './sim.js';
+import { SHAPES } from './powers.js';
 import { STAR } from './balls.js';
 import { cutHoles } from './holes.js';
 import { surface, canvasTexture } from './materials.js';
@@ -34,6 +35,10 @@ export function createGadgets(scene) {
   };
   const add = (parent, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = !mat.transparent; parent.add(o); return o; };
   const starShape = starGeo(), starMat = new THREE.MeshStandardMaterial({ color: '#ffc400', roughness: 0.3, emissive: '#ffae00', emissiveIntensity: 0.55 }); let stars = [];
+  // Arcade power-ups: a solid shape turning over a pool of its own colour.
+  const pool = new THREE.CircleGeometry(0.62, 40).rotateX(-Math.PI / 2), hoop = new THREE.RingGeometry(0.66, 0.74, 48).rotateX(-Math.PI / 2);
+  const powers = Object.fromEntries(Object.entries(POWERS).map(([k, { color }]) => [k, { geo: new THREE.ExtrudeGeometry(new THREE.Shape(SHAPES[k].map(([x, y]) => new THREE.Vector2(x * 0.36, y * 0.36))), { depth: 0.07, bevelSize: 0.028, bevelThickness: 0.024, bevelSegments: 3 }).translate(0, 0, -0.035), mat: new THREE.MeshStandardMaterial({ color, roughness: 0.3, emissive: color, emissiveIntensity: 0.5 }), floor: cutHoles(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false })) }])); let drops = [];
+  const drop = (p) => { const g = new THREE.Group(), w = powers[p.kind]; g.position.set(p.x, 0, p.z); root.add(g); return { p, g, o: add(g, w.geo, w.mat, 0, 0.7, 0), f: [add(g, pool, w.floor, 0, 0.028, 0), add(g, hoop, w.floor, 0, 0.03, 0)] }; };
   let pads = [], mowers = [], beams = [], made = [];
   const own = (geo) => { made.push(geo); return geo; };
   const bedGeo = new THREE.CylinderGeometry(PAD.r * 0.765, PAD.r * 0.765, 0.008, 64), arrowGeo = new THREE.ConeGeometry(0.2, 0.22, 4), lampGeo = new THREE.SphereGeometry(0.07, 10, 8);
@@ -84,6 +89,7 @@ export function createGadgets(scene) {
     set(sim) {
       for (const m of mowers) for (const x of m.userData.bin) x.dispose(); root.clear(); for (const g of made) g.dispose(); made = [];
       stars = sim.stars.map((s) => ({ s, t: 0, o: add(root, starShape, starMat, s.x, 0.7, s.z) }));
+      drops = []; if (sim.warmPowers) for (const kind of Object.keys(POWERS)) drop({ kind, x: 0, z: 0 });
       pads = sim.pads.map((p) => {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); root.add(g);
         const bed = add(g, bedGeo, M.mat, 0, 0.126, 0); bed.receiveShadow = true; const rim = trampoline(); g.add(rim);
@@ -91,8 +97,9 @@ export function createGadgets(scene) {
         return { p, bed, rim, arrow };
       });
       mowers = sim.mowers.map((m) => {
+        const g = mower(); root.add(g); g.scale.setScalar(m.size); if (m.hunt) return g;
         const lane = add(root, own(new THREE.PlaneGeometry(2.1, m.len + 2.4).rotateX(-Math.PI / 2)), M.lane, (m.x0 + m.x1) / 2, 0.012, (m.z0 + m.z1) / 2); lane.rotation.y = Math.atan2(m.x1 - m.x0, m.z1 - m.z0);
-        const g = mower(); root.add(g); return g;
+        return g;
       });
       beams = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref').map((d) => { const o = add(root, beamGeo, M.beam, 0, 0.035, 0), lamp = add(root, lampGeo, M.lamp, 0, 1, 0); lamp.castShadow = false; return { d, o, lamp }; }) : [];
     },
@@ -101,15 +108,20 @@ export function createGadgets(scene) {
         if (q.s.got) q.t += dt; const k = Math.min(1, q.t / 0.1), size = 1 - k;
         q.o.visible = k < 1; q.o.scale.setScalar(Math.max(0.001, size)); q.o.rotation.y = time * 1.7 + i * 2 + k * 9; q.o.position.y = 0.72 + Math.sin(time * 2.4 + i) * 0.06;
       });
+      while (drops.length < sim.drops.length) drops.push(drop(sim.drops[drops.length]));
+      drops.forEach(({ p, g, o, f }, i) => {
+        const left = 8 - p.t, k = p.got ? 0 : Math.min(1, p.t / 0.35), pop = k * (1 + 0.5 * Math.sin(k * Math.PI)); g.visible = !p.got && left > 0 && (left > 2 || Math.sin(p.t * 16) > -0.35); if (!g.visible) return;
+        o.scale.setScalar(Math.max(0.001, pop)); o.rotation.y = Math.sin(time * 2.4 + i) * 0.85; o.position.y = 0.72 + Math.sin(time * 2.8 + i) * 0.07; f[0].scale.setScalar(Math.max(0.001, k)); const w = (time * 0.8 + i * 0.3) % 1; f[1].scale.setScalar(Math.max(0.001, k * (0.7 + w * 0.7)));
+      });
       for (const { p, bed, rim, arrow } of pads) {
         p.hit += dt; const k = Math.exp(-p.hit * 5) * Math.cos(p.hit * 26); bed.position.y = 0.126 + k * 0.1; rim.position.y = Math.abs(k) * 0.012;
         arrow.position.y = 0.75 + ((time * 0.9) % 1) * 0.5; arrow.rotation.y = time * 1.5;
       }
-      sim.mowers.forEach((m, i) => { mowers[i].position.set(m.x, 0, m.z); mowers[i].rotation.y = m.heading; for (const [w, R] of mowers[i].userData.spin) w.rotation.x += (m.speed / R) * dt * (R < 0.05 ? 0.3 : 1); });
+      sim.mowers.forEach((m, i) => { mowers[i].position.set(m.x, 0, m.z); mowers[i].rotation.y = m.heading; for (const [w, R] of mowers[i].userData.spin) w.rotation.x += (m.speed / R / m.size) * dt * (R < 0.05 ? 0.3 : 1); });
       for (const { d, o, lamp } of beams) {
         const s = Math.sin(d.heading), c = Math.cos(d.heading), up = d.state !== 'fallen' && d.state !== 'getup' && d.state !== 'slide'; o.visible = lamp.visible = up;
-        o.position.set(d.x + s * 0.3, 0.035, d.z + c * 0.3); o.rotation.y = d.heading; o.material = d.alert > 0 ? M.alarm : M.beam;
-        lamp.position.set(d.x + s * 0.32 - c * 0.2, 1.05, d.z + c * 0.32 + s * 0.2);
+        const far = d.boss === 'lamp' ? 1.7 : 1; o.scale.set(far, 1, far); lamp.scale.setScalar(d.size); o.position.set(d.x + s * 0.3, 0.035, d.z + c * 0.3); o.rotation.y = d.heading; o.material = d.alert > 0 ? M.alarm : M.beam;
+        lamp.position.set(d.x + (s * 0.32 - c * 0.2) * d.size, 1.05 * d.size, d.z + (c * 0.32 + s * 0.2) * d.size);
       }
     },
   };

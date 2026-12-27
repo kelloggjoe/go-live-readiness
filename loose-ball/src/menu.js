@@ -1,5 +1,6 @@
 import { S, store, pick, starTotal, unlocked, myBall } from './saved.js';
 import { STAR, SHELF, ballPicture } from './balls.js';
+import { TROPHIES, has, found, icon, backdate } from './trophies.js';
 import { MAX_KICKS } from './sim.js';
 import { change } from './motion.js';
 import { startAudio, setMuted, sound } from './audio.js';
@@ -15,17 +16,19 @@ const starPath = STAR.map(([x, y], i) => `${i ? 'L' : 'M'}${(12 + x * 9.5).toFix
 const starIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${starPath}"/></svg>`;
 export const starRow = (n) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${[0, 1, 2].map((k) => `<svg viewBox="0 0 24 24" class="${k < n ? 'on' : ''}"><path d="${starPath}"/></svg>`).join('')}</span>`;
 
+const boss = (l) => l.added === 3;
 // Writes out one of the screens. Season is the fixture list.
 export function draw(screen) {
   const { levels, level, best, stars, far } = S; document.body.dataset.mode = 'menu'; document.body.dataset.screen = screen;
-  const list = $('levels'); let keep = list.scrollTop; list.innerHTML = levels.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}, ${stars[i] ?? 0} of 3 stars"><i>${i + 1}</i><b>${l.name}</b>${starRow(stars[i] ?? 0)}</button>`).join('');
+  const list = $('levels'); let keep = list.scrollTop; list.innerHTML = levels.map((l, i) => `<button id="level${i}" ${boss(l) ? 'class="boss" ' : ''}data-i="${i}" aria-pressed="${i === level}" aria-label="${i + 1}. ${l.name}${boss(l) ? ', boss match' : ''}${best[i] ? ', won' : ''}, ${stars[i] ?? 0} of 3 stars"><i>${i + 1}</i><b>${l.name}</b>${starRow(stars[i] ?? 0)}</button>`).join('');
   if (screen === 'season') { const at = $('level' + level), to = at.offsetTop - list.offsetTop; if (to < keep || to + at.offsetHeight > keep + list.clientHeight) keep = to - (list.clientHeight - at.offsetHeight) / 2; list.scrollTop = keep; }
-  const l = levels[level], facts = [`${l.defenders.length} players`, ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])], won = Object.keys(best).length;
+  const l = levels[level], facts = [...(boss(l) ? ['Boss match'] : []), `${l.defenders.length} players`, ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])], won = Object.keys(best).length;
   $('fixture').innerHTML = `<b>${level + 1}. ${l.name}</b> <span>${facts.join(', ')}. ${l.tip}</span>`;
   $('seasonLine').textContent = won ? `${won} of ${levels.length} matches won` : `${levels.length} matches, three stars in each`;
   const total = starTotal(), next = SHELF.find((b) => !unlocked(b, total)); $('shopLine').textContent = next ? `Next ball in ${next.stars - total} star${next.stars - total === 1 ? '' : 's'}` : 'Every ball unlocked';
   if (broken) $('fixture').textContent = broken;
   if (screen === 'shop') drawShop();
+  $('trophyLine').textContent = `${found()} of ${TROPHIES.length} found`; if (screen === 'trophies') $('cups').innerHTML = TROPHIES.map((t, i) => `<div class="${has(t.id) ? 'got' : ''}" aria-label="${t.name}, ${has(t.id) ? t.how : 'not found yet'}" style="--n:${i * 0.35 + 1}">${icon(t)}<b>${t.name}</b>${has(t.id) ? `<span>${t.how}</span>` : ''}</div>`).join('');
   $('arcadeLine').textContent = far > 1 ? `Your furthest: round ${far}` : 'One more defender every goal';
 }
 function drawShop() {
@@ -40,7 +43,7 @@ $('balls').addEventListener('click', (e) => {
 
 export const waiting = () => !!wish; // somebody has pressed play already
 export const show = (screen) => (game ? game.show(screen) : draw(screen));
-const menu = () => show('season'), focusOn = { title: 'toSeason', season: 'play', options: 'optBack', shop: 'shopBack' };
+const menu = () => show('season'), focusOn = { title: 'toSeason', season: 'play', options: 'optBack', shop: 'shopBack', trophies: 'cupBack' };
 let from = 'toSeason'; // the title button to go back to
 function forget() { wish = ''; $('play').textContent = broken ? 'Could not load' : 'Kick off'; }
 function go(screen, back) { forget(); sound('whoosh'); change(back ? 'back' : 'on', () => { show(screen); $(screen === 'title' ? from : focusOn[screen]).focus({ preventScroll: true }); }, still); }
@@ -56,7 +59,8 @@ $('play').onclick = () => kickOff('start');
 $('toSeason').onclick = () => { startAudio(); from = 'toSeason'; go('season'); }; $('toOptions').onclick = () => { startAudio(); from = 'toOptions'; go('options'); };
 $('toArcade').onclick = () => { from = 'toArcade'; kickOff('arcade'); };
 $('toShop').onclick = () => { startAudio(); from = 'toShop'; go('shop'); };
-$('back').onclick = $('optBack').onclick = $('shopBack').onclick = () => go('title', true);
+$('toTrophies').onclick = () => { startAudio(); from = 'toTrophies'; go('trophies'); }; $('toLesson').onclick = () => { if (game) kickOff('lesson'); };
+$('cupBack').onclick = $('back').onclick = $('optBack').onclick = $('shopBack').onclick = () => go('title', true);
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Escape' && document.body.dataset.mode === 'menu' && document.body.dataset.screen !== 'title') { go('title', true); e.stopImmediatePropagation(); }
@@ -74,8 +78,8 @@ $('options').addEventListener('click', (e) => { const b = e.target.closest('[dat
 
 // The match to offer first, and the screen to open on. d: where you were, when a new version of the page is published.
 function open(d) {
-  pick('soccer'); S.level = S.levels[d?.level] ? d.level : Math.max(0, S.levels.findIndex((_, i) => !S.best[i])); $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS);
-  show(focusOn[d?.screen] ? d.screen : 'title'); $('status').hidden = true; forget(); for (const id of ['toSeason', 'toArcade', 'toShop', 'toOptions', 'play']) $(id).disabled = false;
+  pick('soccer'); backdate(); S.level = S.levels[d?.level] ? d.level : Math.max(0, S.levels.findIndex((_, i) => !S.best[i])); $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS);
+  show(focusOn[d?.screen] ? d.screen : 'title'); $('status').hidden = true; forget(); for (const id of ['toSeason', 'toArcade', 'toShop', 'toTrophies', 'toOptions', 'play']) $(id).disabled = false;
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ level: S.level, screen: document.body.dataset.screen }));
 if (hot?.ready) hot.ready(open); else open();

@@ -87,6 +87,18 @@ const SOUNDS = {
   nutmeg: () => { tone('triangle', 520, 780, 0.12, 0.26); tone('triangle', 780, 1170, 0.18, 0.26, 0.1); tone('sawtooth', 160, 900, 0.34, 0.07, 0.28); tone('triangle', 1560, 1580, 0.3, 0.2, 0.6); roar(0.4, 0.8, 0.28); },
   star: () => { tone('triangle', 880, 880, 0.14, 0.24); tone('triangle', 1175, 1175, 0.14, 0.24, 0.08); tone('triangle', 1760, 1760, 0.4, 0.22, 0.16); },
   slot: ({ k = 0 }) => { const f = [880, 1047, 1319][k]; tone('triangle', f, f, 0.22, 0.22); hiss(5200, 0.05, 0.1); if (k === 2) { for (const [i, n] of [1319, 1568, 2093].entries()) tone('triangle', n, n, 0.4, 0.18, 0.09 + i * 0.08); roar(0.35, 0.6, 0.22); } },
+  drop: () => { tone('triangle', 660, 990, 0.12, 0.12); tone('triangle', 1320, 1320, 0.16, 0.08, 0.09); },
+  power: ({ kind }) => {
+    if (kind === 'freeze') { for (const [i, f] of [2093, 1760, 1397, 1047].entries()) tone('sine', f, f * 0.98, 0.5, 0.16, i * 0.05); hiss(6000, 0.6, 0.3, { to: 2500 }); }
+    else if (kind === 'iron') { for (const [f, v] of [[196, 0.4], [523, 0.22], [1244, 0.12]]) tone('sine', f, f * 0.99, 0.8, v); thump(0.6, 0.7); }
+    else if (kind === 'life') { tone('triangle', 523, 523, 0.14, 0.25); tone('triangle', 659, 659, 0.14, 0.25, 0.11); tone('triangle', 1047, 1047, 0.4, 0.25, 0.22); roar(0.4, 0.7, 0.25); }
+    else if (kind === 'shield') { tone('sine', 330, 660, 0.3, 0.3); tone('sine', 495, 990, 0.35, 0.18, 0.05); }
+    else { tone('sawtooth', 180, 1100, 0.32, 0.1); hiss(700, 0.4, 0.5, { to: 3200 }); }
+  },
+  flat: () => { thump(0.9, 0.7); tone('sine', 392, 386, 0.5, 0.2); roar(0.35, 0.5, 0.15); },
+  clang: () => { for (const [f, v] of [[311, 0.4], [830, 0.26], [1661, 0.14]]) tone('sine', f, f * 0.99, 0.7, v); groan(0.2); },
+  saved: () => { tone('sine', 990, 220, 0.4, 0.3); hiss(3600, 0.3, 0.4, { to: 900 }); roar(0.4, 0.6, 0.2); },
+  stomp: () => { thump(1.3, 0.5); tone('sine', 62, 28, 0.6, 1); hiss(150, 0.5, 1); },
   whoosh: () => hiss(600, 0.34, 0.34, { to: 1700, attack: 0.05 }),
   boing: () => { tone('sine', 140, 620, 0.3, 0.5); tone('triangle', 210, 930, 0.25, 0.15); },
   squash: () => { tone('square', 110, 50, 0.25, 0.2); hiss(700, 0.2, 0.5); },

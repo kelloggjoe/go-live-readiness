@@ -3,7 +3,7 @@ import { SHELF } from './balls.js';
 
 // What is kept between visits, and where you are in the menus. Shared by the menus and the game.
 export const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('loose-ball:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('loose-ball:' + k, JSON.stringify(v)); } catch { /* private mode */ } } };
-export const S = { game: 'soccer', levels: SOCCER, level: 0, best: {}, stars: {}, far: 0, arcade: false }; // far: the furthest arcade round reached
+export const S = { game: 'soccer', levels: SOCCER, level: 0, best: {}, stars: {}, far: 0, arcade: false, lesson: null }; // far: the furthest arcade round reached
 export function pick(game) { S.game = game; S.levels = game === 'football' ? FOOTBALL : SOCCER; S.best = loadSaved('best'); S.stars = loadSaved('stars'); S.far = store.get(`arcade-${game}`, 0); }
 
 // Times and stars are saved by match name, so adding matches never mixes them up. They used to be saved

@@ -91,13 +91,13 @@ export function personMaterial(K, look) {
   const U = {
     uPal: { value: K.parts.map((p) => lin(look.colors[p])) }, uTrim: { value: K.parts.map((p) => lin(look.trim?.[p] ?? look.colors[p])) }, uRough: { value: K.parts.map((p) => ROUGH[p] ?? 0.7) },
     uHair: { value: lin(look.hair) }, uNumbers: { value: numbers() }, uNumber: { value: look.number ?? 0 }, uInk: { value: lin(look.ink ?? '#fff') }, uZebra: { value: look.zebra ? 1 : 0 },
-    uGlow: { value: lin(look.glow ?? '#000') }, uGlowing: { value: look.glow ? 0.6 : 0 }, uGhost: { value: 0 }, uEye: { value: new THREE.Vector2(...K.faces[look.face ?? 0].joints.eye) }, uIris: { value: lin(look.iris ?? '#3a2415') },
+    uGlow: { value: lin(look.glow ?? '#000') }, uGlowing: { value: look.glow ? 0.6 : 0 }, uGhost: { value: 0 }, uFrost: { value: 0 }, uFire: { value: 0 }, uEye: { value: new THREE.Vector2(...K.faces[look.face ?? 0].joints.eye) }, uIris: { value: lin(look.iris ?? '#3a2415') },
   };
   m.userData.u = U;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); const N = K.parts.length, id = (p) => K.parts.indexOf(p);
     s.vertexShader = 'attribute float part; varying float vPart; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part; vRest = position; if (abs(part - ' + id('skin').toFixed(1) + ') < .5 && abs(position.x) < .27) transformed -= normal * .016 * (smoothstep(.6, .68, position.y) * step(position.y, 1.) * (1. + smoothstep(.72, .8, position.y)) + 2.4 * (1. - smoothstep(.46, .53, position.y))); /* kept well inside the clothes, which bend differently */ if (abs(part - ' + id('socks').toFixed(1) + ') < .5) transformed -= normal * .018 * smoothstep(.125, .085, position.y); if (abs(part - ' + id('jersey').toFixed(1) + ') < .5 && abs(position.x) < .27) transformed -= normal * .02 * smoothstep(1.02, .97, position.y);');
-    s.fragmentShader = `varying float vPart; varying vec3 vRest; uniform vec3 uPal[${N}], uTrim[${N}], uHair, uInk, uGlow; uniform float uRough[${N}], uNumber, uZebra, uGlowing, uGhost; uniform sampler2D uNumbers; uniform vec2 uEye; uniform vec3 uIris;
+    s.fragmentShader = `varying float vPart; varying vec3 vRest; uniform vec3 uPal[${N}], uTrim[${N}], uHair, uInk, uGlow; uniform float uRough[${N}], uNumber, uZebra, uGlowing, uGhost, uFrost, uFire; uniform sampler2D uNumbers; uniform vec2 uEye; uniform vec3 uIris;
       float gShine, gAO; bool gSkin;
       float printed(vec2 q) { if (abs(q.x) > .5 || abs(q.y) > .5 || uNumber < .5) return 0.; float n = floor(uNumber + .5); return texture2D(uNumbers, (vec2(mod(n, 6.) * 170. + 85. + q.x * 160., 1024. - floor(n / 6.) * 170. - 85. + q.y * 160.)) / 1024.).r; }\n` + s.fragmentShader
       // See-through players are drawn as a fine screen, so they sort correctly and keep their shape.
@@ -119,11 +119,12 @@ export function personMaterial(K, look) {
         float wide = length(fwidth(vRest));
         if (P == ${id('jersey')} || P == ${id('shorts')}) { vec2 k = vRest.xy * 1300.; K.r *= 1. + .13 * sin(k.x) * sin(k.y) * smoothstep(.004, .0008, wide); } // knit, only near enough to see
         if (P == ${id('hair')}) { vec3 h = vRest * vec3(900., 160., 260.); float st = sin(h.x + 3. * sin(h.y + h.z)) * .5 + sin(h.x * 2.3 + h.z * 1.7) * .3; K.r *= 1. + .35 * st * smoothstep(.006, .001, wide); rough += .12 * st; }
-        diffuseColor.rgb = base * K.r * 1.25;`.replace('EYES', id('eyes')).replace('NUMX', K.name === 'football' ? '0.' : '-.075').replace(/NUMW/g, K.name === 'football' ? '.21' : '.09').replace('NUMY', K.name === 'football' ? '1.24' : '1.36'))
+        base = mix(base, vec3(.2, .62, 1.) * (.6 + .6 * dot(base, vec3(.4))), uFrost); rough = mix(rough, .16, uFrost); diffuseColor.rgb = base * K.r * 1.25;`.replace('EYES', id('eyes')).replace('NUMX', K.name === 'football' ? '0.' : '-.075').replace(/NUMW/g, K.name === 'football' ? '.21' : '.09').replace('NUMY', K.name === 'football' ? '1.24' : '1.36'))
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       // The normal map keeps occlusion in its blue channel, so z is worked out.
       .replace('#include <normal_fragment_maps>', 'vec3 T = texture2D(normalMap, vNormalMapUv).xyz; gAO = T.b; vec3 mapN; mapN.xy = (T.xy * 2. - 1.) * normalScale; mapN.z = sqrt(max(.05, 1. - dot(mapN.xy, mapN.xy))); normal = normalize(tbn * mapN);')
-      .replace('#include <emissivemap_fragment>', `if (P == ${id('gloves')} || P == ${id('band')}) totalEmissiveRadiance += uGlow * uGlowing;`)
+      .replace('#include <emissivemap_fragment>', `if (P == ${id('gloves')} || P == ${id('band')}) totalEmissiveRadiance += uGlow * uGlowing;
+        if (uFire > 0.) totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .86, .62) * uFire * (.12 + smoothstep(-.35, .9, -normal.y) * 1.3) * gAO; /* a torch held under the chin */`)
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO * gAO; reflectedLight.directDiffuse *= mix(1., gAO, .35);
         #if NUM_DIR_LIGHTS > 0
         if (gSkin) { // light bleeds a little way round into the shadow side, reddened by the skin
