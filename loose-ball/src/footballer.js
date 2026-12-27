@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SPELLS, BOSSES } from './sim.js';
 import { DETAIL } from './assets.js';
 import { kit, personMaterial, skeleton, SHADE } from './people.js';
-import { strideLength, footAt, bodyAt, leg, smooth, length2 } from './gait.js';
+import { strideLength, ownStride, firstStep, footWidth, stillWidth, footAt, bodyAt, leg, smooth, length2 } from './gait.js';
 
 // A footballer: a real human model, dressed by role and posed in code.
 // main.js only uses { group, update(d, dt, camera), setGhost(on), dispose() }.
@@ -58,8 +58,8 @@ export function createFootballer(def, index, game = 'soccer') {
   // low and air: height of the hips, when standing on the lower foot is not what sets it. x and z shift the hips.
   const pose = { ...REST };
   // Nobody runs quite like anybody else.
-  const own = (k) => (((index * 7919 + k * 104729) % 97) / 48.5) - 1, mine = { stride: 1 + own(1) * 0.05, arms: 1 + own(2) * 0.16, elbow: own(3) * 0.14, out: own(4) * 0.05, lean: own(5) * 0.025, toes: 0.1 + own(6) * 0.06 };
-  let stride, clock, last, yaw, since, before, plant, lod = 1, dive = 1, mood = '', moodAt = 0;
+  const own = (k) => (((index * 7919 + k * 104729) % 97) / 48.5) - 1, mine = { stride: ownStride(index), arms: 1 + own(2) * 0.16, elbow: own(3) * 0.14, out: own(4) * 0.05, lean: own(5) * 0.025, toes: 0.1 + own(6) * 0.06 };
+  let stride, clock, last, yaw, since, before, plant, lod = 1, dive = 1, mood = '', moodAt = 0, glance = 0;
   const push = { x: 0, z: 0 }, target = new THREE.Vector3(), turn = new THREE.Quaternion(), tip = new THREE.Euler(0, 0, 0, 'YXZ'), at = {}, body = {}, bend = {};
 
   // Bones are only worked out once a frame, here, and not at all for players nobody can see.
@@ -76,7 +76,7 @@ export function createFootballer(def, index, game = 'soccer') {
     p[n + 'f'] = clamp(mix(flex, pitch - shin, grip), -0.65, 1); p[n + 'r'] = -(bend.s + p.sway + p.roll) * grip;
   }
   // Back to how a player starts a match, so trying again does not mean making everyone again.
-  function reset() { blend(pose, REST, REST, 0); stride = index * 0.37; clock = index * 1.7; last = null; yaw = plant = 0; since = 1; before = mood = ''; push.x = push.z = 0; U.uGhost.value = U.uFrost.value = U.uFire.value = 0; group.visible = true; }
+  function reset() { blend(pose, REST, REST, 0); stride = firstStep(index); glance = 0; clock = index * 1.7; last = null; yaw = plant = 0; since = 1; before = mood = ''; push.x = push.z = 0; U.uGhost.value = U.uFrost.value = U.uFire.value = 0; group.visible = true; }
   reset();
   const settle = (p) => turn.setFromEuler(tip.set(p.tilt, p.py, p.sway + p.roll)).invert();
 
@@ -90,7 +90,8 @@ export function createFootballer(def, index, game = 'soccer') {
     const h = Math.max(dt, 1e-4), near = 1 - Math.exp(-9 * dt), gx = clamp((d.vx - last.vx) / h, -14, 14), gz = clamp((d.vz - last.vz) / h, -14, 14), turning = Math.min(6, Math.abs(Math.atan2(Math.sin(d.heading - last.heading), Math.cos(d.heading - last.heading))) / h);
     if (dt > 0) { push.x += (gx * c - gz * n - push.x) * near; push.z += (gx * n + gz * c - push.z) * near; last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; }
     clock += dt; const shuffle = Math.min(1.5, turning * 0.45) * (1 - smooth(0.8, 2.5, v)); // small steps to turn on the spot
-    stride += (v / (strideLength(v) * mine.stride) + shuffle) * dt;
+    if (d.stride === undefined) stride += (v / (strideLength(v) * mine.stride) + shuffle) * dt; else stride = d.stride; // in a match the rules keep count, as the ball has to meet these feet
+    const apart = d.wide || 0; glance += ((d.under || d.fooled > 0 ? 1 : 0) - glance) * (1 - Math.exp(-14 * dt));
     const go = Math.max(smooth(0.1, 1.1, v), smooth(0.2, 1, shuffle)), idle = 1 - go, breathe = Math.sin(clock * 1.9);
 
     // Moving sideways, the hips turn toward the run while the shoulders stay on the ball. Moving back, they square up.
@@ -105,11 +106,11 @@ export function createFootballer(def, index, game = 'soccer') {
     p.low = mix(0.885 + breathe * 0.004, body.hip - length2(lf, ls) * 0.05, go) + S.drop - S.rest; p.x = ls * 0.2 * go + Math.sin(clock * 0.9) * 0.025 * idle + body.sway * go; p.z = lf * 0.16 * go - 0.03 * idle;
     settle(p); const fx = Math.sin(yaw), fz = Math.cos(yaw);
     for (const side of [1, -1]) {
-      footAt(stride + (side > 0 ? 0 : 0.5), v, forward, at); const wide = body.width * side + (1 - Math.abs(forward)) * side * 0.05, still = side * 0.17, q = at.f * Math.min(1, v / 0.6);
+      footAt(stride + (side > 0 ? 0 : 0.5), v, forward, at); const wide = footWidth(v, apart) * side + (1 - Math.abs(forward)) * side * 0.05, still = side * stillWidth(apart), q = at.f * Math.min(1, v / 0.6);
       aim(p, side, mix(still, ux * q + fx * at.foot + fz * wide, go), mix(0.078, at.up, go), mix(side * 0.07, uz * q + fz * at.foot - fx * wide, go), at.pitch * go, mix(1, at.grip, go), at.flex);
     }
     const running = p, armed = d.windup || 0.4, gliding = v * dt; if (d.state !== 'windup' && d.state !== 'swing') plant = 0; else if (d.t > armed * 0.45 || d.state === 'swing') plant += gliding;
-    let ease = 20;
+    let ease = 20; p.nod += glance * 0.5; p.lean += glance * 0.14; // it went between his feet: he looks down for it, still running
     const set = (o) => { p = OTHER; blend(p, running, running, 0); p.lift = p.py = p.cy = p.sway = p.roll = p.tilt = p.low = p.air = p.x = p.z = p.lf = p.rf = 0; p.ls = p.rr = 0.02; p.rs = p.lr = -0.02; for (const k in o) p[k] = o[k]; };
     // How they feel about it, shown over an ordinary run. It waits for a kick to be over, and any new tackle ends it.
     if (mood && d.state === 'run') { moodAt += dt; if (moodAt > MOODS[mood]) mood = ''; } else if (mood && d.state !== 'swing') mood = '';
@@ -163,8 +164,6 @@ export function createFootballer(def, index, game = 'soccer') {
     else if (d.state === 'cheer') { const j = Math.abs(Math.sin(clock * 5.5 + index)); set({ lean: -0.1, lift: j * 0.3, la: -2.9, ra: -2.9, lo: 0.45, ro: 0.45, le: -0.25, re: -0.25, lk: 0.1 + j * 0.8, rk: 0.1 + j * 0.8, lh: -0.05 - j * 0.35, rh: -0.05 - j * 0.35, lf: j * 0.6, rf: j * 0.6, nod: -0.2 }); }
     else if (d.state === 'cast') { const q = Math.sin(d.t * 16) * 0.12; set({ lean: -0.1, la: -2.0 + q, ra: -2.0 - q, lo: 0.4, ro: 0.4, le: -0.45, re: -0.45, nod: 0.1, lh: -0.2, lk: 0.3, lf: -0.1, rh: 0.05, rk: 0.15, rf: -0.15 }); }
     else if (d.state === 'fallen') { const q = Math.sin(d.t * 22) * 0.6; set({ lean: 0.2, la: -2.5 + q, ra: -2.5 - q, lo: 0.7, ro: 0.7, le: -0.4, re: -0.4, lh: q, rh: -q, lk: 0.8, rk: 0.8, nod: -0.4, low: 0, air: 1 }); }
-    // Caught with the ball at his feet: they shoot apart, too late, and he folds up looking for it between his knees.
-    if (d.open && d.state !== 'swing' && d.state !== 'fallen') { ease = 34; set({ ls: 0.3, rs: -0.3, lh: -0.2, rh: -0.2, lk: 0.3, rk: 0.3, lf: -0.1, rf: -0.1, lean: 0.6, nod: 0.75, la: 0.2, ra: 0.2, lo: 0.75, ro: 0.75, le: -0.5, re: -0.5 }); }
     if (ref) U.uGlowing.value = d.state === 'cast' ? 0.8 + d.t * 3 : 0.6;
     // Changes of state are eased. A run is already smooth, and easing it would drag the planted
     // foot, so the easing fades out once the player is back in stride.

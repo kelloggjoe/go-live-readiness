@@ -4,7 +4,7 @@
 // margin: gap from the lines to the boards, which keep everything in play.
 // apron: how far the grass carries on behind the boards.
 import { stepEgg, lineUp, restHeight, axis, lying } from './egg.js';
-import { length2 } from './gait.js';
+import { length2, smooth, strideLength, ownStride, firstStep, feetOf } from './gait.js';
 
 export const PITCH = { halfW: 34, halfL: 52.5, margin: 0.3, apron: 3.5 };
 export const GOAL = { halfW: 3.66, height: 2.44, depth: 2, z: -52.5 };
@@ -13,11 +13,15 @@ export const TD_LINE = -43.5; // football: cross this anywhere for a touchdown
 export const MAX_KICKS = 3;
 export const STAR_REACH = 0.85; // how close the ball must pass to pick a star up
 // Burst tank: seconds-worth used and regained per second, and the nutmeg reward.
-const PLANT = 0.5, SLIP = 0.35, CHECK = 0.7; // seconds a defender is rooted after you go between his legs; m/s a step that a body sheds the ball sideways; and the share of his speed he loses to it
+const SLIP = 0.35, CHECK = 0.7; // m/s a step that a body sheds the ball sideways, and the share of his speed he loses to it
+// Between the legs. LEG: how thick a leg is. FIT: the share of the ball that needs room, so it may brush him a little.
+// GUIDE: m/s the ball is eased toward the middle of a gap it fits. FOOLED: seconds he runs on before it sinks in.
+const LEG = 0.05, FIT = 0.8, GUIDE = 1, FOOLED = 0.35, HEEL = -0.06, TOE = 0.16, LEFT = {}, RIGHT = {}, LEGS = [LEFT, RIGHT];
 const BURST = { drain: 0.9, refill: 0.08, nutmeg: 0.7 };
 const BODY = 0.25; // radius of a footballer the ball can bounce off
 const PRESS_RANGE = 9; // how close the ball must be before a 'hold' player goes for it
 export const REACH = 1.05;
+const NET = 3.9; // how far the back of the net can be carried, which is nearly to the front row
 const KEEPER_REACH = 1.2;
 // Sprinters: once you are past one they can run this fast for a while. That beats
 // your roll but not your burst. range is how close they must be to try it.
@@ -89,7 +93,7 @@ export class Sim {
     this.nutmegs = 0;
     this.stars = (level.stars ?? []).map(([x, z]) => ({ x, z, got: false }));
     this.events = [];
-    this.ball = { x: level.ball.x, y: BALL.r, z: level.ball.z, vx: 0, vy: 0, vz: 0, grounded: true, netted: false };
+    this.ball = { x: level.ball.x, y: BALL.r, z: level.ball.z, vx: 0, vy: 0, vz: 0, grounded: true, netted: false, buried: false };
     // open runs 0 to 1. Holes with an 'opens' time crack first, then give way.
     this.holes = (level.holes ?? []).map((h) => ({ ...h, open: h.opens ? 0 : 1, warn: 0 }));
     this.spot = { x: level.ball.x, z: level.ball.z }; // where to come back after a fall
@@ -109,13 +113,13 @@ export class Sim {
     if (this.egg) Object.assign(this.ball, { q: lying(), w: [0, 0, 0], air: 0 });
     // Everyone gets the same fields in the same order, whatever they do. Mixed shapes make every read
     // of a position several times slower, and leave garbage behind.
-    this.defenders = level.defenders.map((d) => ({
+    this.defenders = level.defenders.map((d, i) => ({
       role: d.role, spell: d.spell ?? '', slide: !!d.slide, sprint: d.sprint ?? 0, speed: d.speed, windup: d.windup, x: d.x, z: d.z, y: 0, vy: 0, px: d.x, pz: d.z, gap: 0, turn: 0,
       vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
       heading: Math.atan2(level.ball.x - d.x, level.ball.z - d.z),
-      state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, open: 0, from: 1, plant: 0, dash: 0, breath: 0, hook: false,
+      state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, gate: 0, fooled: 0, stride: firstStep(i), own: ownStride(i), wide: 0, dash: 0, breath: 0, hook: false,
       reach: (d.role === 'keeper' ? KEEPER_REACH : REACH) * (d.boss ? 1 + (BOSSES[d.boss].size - 1) * 0.6 : 1),
-      boss: d.boss ?? '', size: d.boss ? BOSSES[d.boss].size : 1, range: d.boss ? BOSSES[d.boss].range ?? REF_RANGE : REF_RANGE, legs: 0.16 * (d.boss ? BOSSES[d.boss].size : d.dummy ? 1.8 : 1), dummy: !!d.dummy, gk: d.gk ?? '', dive: 0, early: d.gk === 'dive' ? this.nerve() : 0,
+      boss: d.boss ?? '', size: d.boss ? BOSSES[d.boss].size : 1, range: d.boss ? BOSSES[d.boss].range ?? REF_RANGE : REF_RANGE, dummy: !!d.dummy, gk: d.gk ?? '', dive: 0, early: d.gk === 'dive' ? this.nerve() : 0,
     }));
   }
 
@@ -133,10 +137,18 @@ export class Sim {
     if (this.lesson) this.kicksLeft = MAX_KICKS;
     this.moveExtras(dt);
     this.pickPressers(dt);
-    if (this.power?.kind !== 'freeze') for (const d of this.defenders) this.moveDefender(d, dt);
+    if (this.power?.kind !== 'freeze') for (const d of this.defenders) { const was = d.heading; this.moveDefender(d, dt); this.stepOn(d, was, dt); }
     this.separate();
     if (this.holes.length) for (const d of this.defenders) this.footing(d, dt);
-    if (this.phase === 'play' || (this.phase === 'kicked' && this.phaseTime > 0.4)) for (const d of this.defenders) this.collide(d);
+    if (this.phase === 'play' || (this.phase === 'kicked' && this.phaseTime > 0.4)) for (const d of this.defenders) this.collide(d, dt);
+  }
+
+  // His run, kept here and not in the picture, so that the ball meets the feet you see.
+  stepOn(d, was, dt) {
+    const v = length2(d.vx, d.vz) / d.size, turning = Math.min(6, Math.abs(wrap(d.heading - was)) / dt), b = this.ball;
+    d.stride += (v / (strideLength(v) * d.own) + Math.min(1.5, turning * 0.45) * (1 - smooth(0.8, 2.5, v))) * dt;
+    const on = this.phase === 'play' && !d.hook && d.role !== 'ref' && length2(b.x - d.x, b.z - d.z) < 4 * d.size;
+    d.wide += ((on ? (d.dash > 0 ? 0.4 : 1) : 0) - d.wide) * Math.min(1, 9 * dt); // flat out, there is no time to spread them
   }
 
   inHole(x, z, pad = 0) {
@@ -291,27 +303,19 @@ export class Sim {
     }
   }
 
-  // The ball bounces off bodies. The one way through is a nutmeg: along the
-  // ground, straight between the feet, while the player is standing.
-  collide(d) {
+  // The ball bounces off bodies. Along the ground there is only a pair of legs in the way.
+  collide(d, dt) {
     if (d.state === 'fallen') return;
     const b = this.ball, x = b.x - d.x, z = b.z - d.z, l = length2(x, z) || 1e-6;
     if (this.power?.kind === 'iron' && this.phase === 'play') { // nothing stops an iron ball
       if (!d.boss && !(d.state === 'getup' && d.t < 0) && l < 0.62 && b.y < 1.8) { const v = length2(b.vx, b.vz) * 0.7; d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = (-x / l) * v; d.vz = (-z / l) * v; this.emit('flat', { who: d }); }
       if (!d.boss) return;
     }
-    const fx = Math.sin(d.heading), fz = Math.cos(d.heading), rx = b.vx - d.vx, rz = b.vz - d.vz, speed = length2(rx, rz) || 1e-6, min = BODY * d.size + BALL.r;
-    if (d.under) { this.thread(d, x, z, l, fx, fz, min); return; }
-    // Whether you fit is a matter of where you are heading, not where you happen to touch: the line you are
-    // rolling along, as he sees it, has to pass between his feet, and he has to be facing along it or away from it.
-    // You have to be the one rolling in: somebody running over a ball that is not coming at him does not count.
-    const down = d.state === 'slide' || d.state === 'getup' || d.state === 'dive', near = -(x * rx + z * rz) / speed;
-    const fits = !down && this.phase === 'play' && b.y < 0.35 * Math.max(1, d.size * 0.8) && near > 0 && speed > 0.8 && -(x * b.vx + z * b.vz) > l * 1.5 && Math.abs(x * rz - z * rx) / speed < d.legs && Math.abs(rx * fx + rz * fz) / speed > 0.8;
-    d.open = fits && near - min < speed * 0.14 ? 1 : 0; // he sees it coming, too late
+    const fx = Math.sin(d.heading), fz = Math.cos(d.heading), rx = b.vx - d.vx, rz = b.vz - d.vz, min = BODY * d.size + BALL.r, down = d.state === 'slide' || d.state === 'getup' || d.state === 'dive' || d.state === 'crouch';
+    if (d.under && !down && b.y > 0.36 * d.size && l < min) { b.y = 0.36 * d.size; b.vy = Math.min(0, b.vy); } // no hopping up in there
+    if (!down && b.y < 0.4 * Math.max(1, d.size * 0.8)) { this.weave(d, x, z, l, rx, rz, min, dt); return; }
+    d.under = false; d.gate = 0;
     if (l >= min || b.y - BALL.r > (d.state === 'slide' ? 0.42 : d.state === 'getup' || (d.state === 'dive' && d.t > 0.3) ? 0.7 : 1.8 * d.size)) return;
-    if (fits) { // his weight is on both feet now, so whatever he was about to do is off
-      d.under = true; d.open = 1; d.from = Math.sign(x * fx + z * fz) || 1; d.plant = PLANT; if (d.state === 'windup' || d.state === 'swing' || d.state === 'crouch') { d.state = 'run'; d.hook = false; } d.cooldown = Math.max(d.cooldown, PLANT + 0.35); d.dash = 0; return;
-    }
     const nx = x / l, nz = z / l, vn = rx * nx + rz * nz;
     b.x = d.x + nx * min; b.z = d.z + nz * min;
     if (vn < 0) { b.vx -= 1.45 * vn * nx; b.vz -= 1.45 * vn * nz; if (vn < -2.5) this.emit('bump'); if (this.egg) b.w[1] += (this.random() - 0.5) * 14; }
@@ -319,16 +323,30 @@ export class Sim {
     if (this.phase === 'play' && !b.air) { const vt = rz * nx - rx * nz, way = Math.abs(vt) > 0.15 ? Math.sign(vt) : Math.sign(z * fx - x * fz) || 1; if (vt * way < 4) { b.vx -= nz * way * SLIP; b.vz += nx * way * SLIP; } const into = d.vx * nx + d.vz * nz; if (into > 0) { d.vx -= nx * into * CHECK; d.vz -= nz * into * CHECK; } } // and he checks his stride rather than dribble it along
   }
 
-  // On the way through. The feet keep the ball between them, and it counts once it is out of the other side.
-  thread(d, x, z, l, fx, fz, min) {
-    const b = this.ball, along = x * fx + z * fz, across = x * fz - z * fx; d.open = 1;
-    if (this.phase !== 'play') { d.under = false; return; }
-    if (along * d.from < 0 && l >= min) { d.under = false; this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.winded = false; this.emit('nutmeg', { who: d }); return; }
-    if (l >= min) { d.under = false; d.plant = Math.min(d.plant, 0.15); return; } // you went back the way you came
-    const gap = 0.05 * d.size, over = Math.abs(across) - gap;
-    if (over > 0) { const s = Math.sign(across), by = Math.min(over, 0.02 * d.size); b.x -= fz * s * by; b.z += fx * s * by; const v = b.vx * fz - b.vz * fx; if (v * s > 0) { b.vx -= v * fz; b.vz += v * fx; } }
-    if (b.y > 0.5 * d.size) b.vy = Math.min(0, b.vy);
-    if (d.plant <= 0) { b.vx -= fx * d.from * 0.6; b.vz -= fz * d.from * 0.6; } // stopped in there: his heel nudges you out
+  // Along the ground the ball meets his two legs, where they are at this moment of his run, and nothing else.
+  // He never stops for it. If there is room between them it rolls through, and if not it comes back off a shin.
+  weave(d, x, z, l, rx, rz, min, dt) {
+    if (l > 1.3 * d.size) { d.under = false; d.gate = 0; return; }
+    const b = this.ball, play = this.phase === 'play', speed = length2(rx, rz) || 1e-6, r = BALL.r * FIT, thick = LEG * d.size; feetOf(d, LEFT, RIGHT);
+    const gx = RIGHT.x - LEFT.x, gz = RIGHT.z - LEFT.z, px = -rz / speed, pz = rx / speed, half = Math.abs(gx * px + gz * pz) / 2;
+    if (play && !d.under && speed > 2 && x * rx + z * rz < 0 && half - thick >= r) { // it fits: ease it into the gap
+      const off = ((LEFT.x + RIGHT.x) / 2 - x) * px + ((LEFT.z + RIGHT.z) / 2 - z) * pz;
+      if (Math.abs(off) < half) { const by = clamp(off, -GUIDE * dt, GUIDE * dt); b.x += px * by; b.z += pz * by; x += px * by; z += pz * by; }
+    }
+    for (const f of LEGS) {
+      if (f.up - 0.07 * d.size > b.y + r) continue; // that foot is in the air, and the ball goes under it
+      const t = clamp((x - f.x) * f.fx + (z - f.z) * f.fz, HEEL * d.size, TOE * d.size), ox = x - f.x - f.fx * t, oz = z - f.z - f.fz * t, o = length2(ox, oz) || 1e-6, m = thick + r; if (o >= m) continue;
+      const nx = ox / o, nz = oz / o, vx = f.still ? 0 : d.vx, vz = f.still ? 0 : d.vz, vn = (b.vx - vx) * nx + (b.vz - vz) * nz;
+      b.x += nx * (m - o); b.z += nz * (m - o); x = b.x - d.x; z = b.z - d.z;
+      if (vn < 0) { b.vx -= 1.45 * vn * nx; b.vz -= 1.45 * vn * nz; if (vn < -2.5) this.emit('bump'); if (this.egg) b.w[1] += (this.random() - 0.5) * 14; }
+      if (play && !b.air) { const vt = b.vz * nx - b.vx * nz, way = Math.abs(vt) > 0.15 ? Math.sign(vt) : Math.sign(oz * f.fx - ox * f.fz) || 1; if (vt * way < 4) { b.vx -= nz * way * SLIP; b.vz += nx * way * SLIP; } }
+    }
+    if (!play) { d.under = false; d.gate = 0; return; }
+    // Through means it went over the line from one foot to the other, rolling, and came out again.
+    const q = gx * gx + gz * gz || 1e-6, gate = Math.sign(gx * (z - LEFT.z) - gz * (x - LEFT.x)) || 1, at = (gx * (x - LEFT.x) + gz * (z - LEFT.z)) / q;
+    if (d.gate && gate !== d.gate && at > 0 && at < 1 && (d.under || b.vx * rx + b.vz * rz > speed)) d.under = !d.under;
+    d.gate = gate; if (d.under) { d.fooled = FOOLED; d.dash = 0; }
+    if (d.under && length2(x, z) >= min) { d.under = false; d.cooldown = Math.max(d.cooldown, 0.85); this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.winded = false; this.emit('nutmeg', { who: d }); }
   }
 
   moveBall(dt, input) {
@@ -417,14 +435,16 @@ export class Sim {
     if (this.phase === 'goal') { // caught in the net
       // The net stretches with the ball, takes its speed out, then hands a little back.
       const w = G.halfW - r, side = Math.sign(b.x), wide = Math.abs(b.x) - w, deep = back + r - b.z;
-      const give = (depth, v, most) => { // v is the speed into the net
+      const give = (depth, v, most, stiff) => { // v is the speed into the net
         if (!b.netted) { b.netted = true; this.emit('net', { power: v }); }
-        b.vx *= 1 - 4 * dt; b.vy *= 1 - 18 * dt; b.vz *= 1 - 4 * dt;
+        b.vx *= 1 - 3 * dt; b.vy *= 1 - 18 * dt; b.vz *= 1 - 3 * dt;
         if (depth >= most) v = Math.min(v, 0);
-        return v > 0 ? v - (420 * depth + 5 * v) * dt : Math.max(-0.9 - 2.6 * depth, v - 60 * depth * dt);
+        return v > 0 ? v - (stiff * depth + 3 * v) * dt : Math.max(-0.9 - 2.6 * depth, v - 60 * depth * dt);
       };
-      if (wide > 0) { b.vx = side * give(wide, side * b.vx, 1.3); b.x = side * (w + Math.min(wide, 1.3)); }
-      if (deep > 0) { b.vz = -give(deep, -b.vz, 2.5); b.z = back + r - Math.min(deep, 2.5); }
+      if (wide > 0) { b.vx = side * give(wide, side * b.vx, 1.3, 420); b.x = side * (w + Math.min(wide, 1.3)); }
+      if (deep > 0) { b.vz = -give(deep, -b.vz, NET, 95); b.z = back + r - Math.min(deep, NET); }
+      // The hit itself: well into the back of the net or, from a tight angle, as far as the side of it goes.
+      if (!b.buried && (deep > 0.4 || (wide > 0 && side * b.vx <= 0 && b.vz > -10))) { b.buried = true; this.emit('buried'); }
       if (b.z > G.z - r) { b.z = G.z - r; b.vz = 0; }
       if (b.y > G.height - r) { b.y = G.height - r; b.vy = Math.min(0, b.vy); }
       return;
@@ -481,7 +501,7 @@ export class Sim {
     d.px = d.x; d.pz = d.z;
     d.t += dt;
     d.cooldown = Math.max(0, d.cooldown - dt); d.breath = Math.max(0, d.breath - dt); d.dash = Math.max(0, d.dash - dt);
-    if (d.plant > 0 || d.under) { d.plant = Math.max(0, d.plant - dt); const k = Math.exp(-14 * dt); d.vx *= k; d.vz *= k; d.x += d.vx * dt; d.z += d.vz * dt; return; } // feet planted
+    d.fooled = Math.max(0, d.fooled - dt);
     let tx = 0, tz = 0, accel = 13, face = null; // wanted velocity, and where to look
     const dx = b.x - d.x, dz = b.z - d.z, dist = length2(dx, dz) || 1e-6;
     const live = this.phase === 'play' && this.safe <= 0 && !this.falling;
@@ -522,7 +542,7 @@ export class Sim {
         d.state = 'swing'; d.t = 0; this.emit('swing');
         const front = (Math.sin(d.heading) * dx + Math.cos(d.heading) * dz) / dist;
         const low = b.y < (d.boss === 'tall' ? 4.2 : (d.role === 'keeper' ? 1.7 : 0.7) * d.size);
-        if (live && dist < d.reach && low && (front > 0.1 || dist < 0.35)) this.kick(d);
+        if (live && dist < d.reach && low && !d.under && d.fooled <= 0 && (front > 0.1 || dist < 0.35)) this.kick(d); // through his legs already: he kicks at nothing
       }
     } else if (d.state === 'swing') {
       if (d.t > (d.role === 'keeper' ? 0.65 : 0.8)) { d.state = 'run'; d.cooldown = 0.35; }
@@ -544,6 +564,7 @@ export class Sim {
       if (d.t > 0.7) { d.state = 'getup'; d.t = 0; }
     } else if (d.state === 'getup') {
       if (d.t > 0.8) { d.state = 'run'; d.cooldown = 1.2; }
+    } else if (d.fooled > 0) { tx = d.vx; tz = d.vz; face = d.heading; // still running at where you were
     } else if (this.dark && d.role !== 'keeper' && d.alert <= 0) { // on patrol, sweeping the torch about
       d.walk += dt;
       const gx = d.homeX + Math.sin(d.walk * 0.45) * 5 - d.x, gz = d.homeZ + Math.sin(d.walk * 0.31 + 1) * 3 - d.z, l = length2(gx, gz) || 1, s = Math.min(1.8, l);
@@ -594,8 +615,10 @@ export class Sim {
       gx = b.x + b.vx * lead; gz = b.z + b.vz * lead;
     }
     let x = gx - d.x, z = gz - d.z;
-    const l = length2(x, z) || 1e-6, s = Math.min(speed, l * 4);
-    x = (x / l) * s; z = (z / l) * s;
+    // He slows to arrive somewhere, but not to meet a ball that is coming at him: he runs onto it.
+    const l = length2(x, z) || 1e-6, u = b.x - d.x, w = b.z - d.z, meets = d.role !== 'keeper' && d.pressing && this.phase === 'play' && u * u + w * w < 6 && u * (b.vx - d.vx) + w * (b.vz - d.vz) < -2 * length2(u, w) && u * d.vx + w * d.vz > 0, s = meets ? speed : Math.min(speed, l * 4);
+    if (meets && l < 0.4) { x = u; z = w; }
+    { const l = length2(x, z) || 1e-6; x = (x / l) * s; z = (z / l) * s; }
     if (d.role !== 'keeper') for (const o of this.defenders) { // do not bunch up
       const ox = d.x - o.x, oz = d.z - o.z;
       if (o === d || o.state === 'fallen' || Math.abs(ox) > 2 || Math.abs(oz) > 2) continue;

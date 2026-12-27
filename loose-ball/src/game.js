@@ -258,17 +258,17 @@ const livesLeft = (n) => (n > 0 ? `${n} ${n === 1 ? 'life' : 'lives'} left` : ''
 // The big lettering is kept for losing a life. Everything else speaks through the picture and the sound.
 const viewOf = (d) => players[sim.defenders.indexOf(d)]?.view;
 // Whoever was beaten curses, and somebody near throws up their hands at them.
-function beaten(d) {
-  viewOf(d)?.act('beaten'); let mate = null, near = 11; for (const o of sim.defenders) { const l = length2(o.x - d.x, o.z - d.z); if (o !== d && o.role === 'hold' && o.state === 'run' && l < near) { near = l; mate = o; } } if (mate) viewOf(mate)?.act('blame', 0.35);
+function beaten(d, wait = 0) {
+  viewOf(d)?.act('beaten', wait); let mate = null, near = 11; for (const o of sim.defenders) { const l = length2(o.x - d.x, o.z - d.z); if (o !== d && o.role === 'hold' && o.state === 'run' && l < near) { near = l; mate = o; } } if (mate) viewOf(mate)?.act('blame', 0.35);
 }
 let gasped = 0; const HANDLERS = {
   kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', S.lesson ? '' : livesLeft(sim.kicksLeft)); },
-  nutmeg(e) { pow(e.who); beaten(e.who); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
+  nutmeg(e) { pow(e.who); beaten(e.who, 0.4); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
   swing() { // beaten without a nutmeg: the crowd gasps, and turf flies where the kick should have landed
     if (sim.phase !== 'play' || clock - gasped < 0.8) return; const d = sim.defenders.find((d) => d.state === 'swing' && d.t < 0.03 && length2(d.x - sim.ball.x, d.z - sim.ball.z) < 1.7);
     if (d) { beaten(d); gasped = clock; jolt.v -= 0.45; turf(d.x + Math.sin(d.heading) * 0.5, d.z + Math.cos(d.heading) * 0.5, 9, 0.8); sound('missed', {}, side(d.x, d.z)); }
   },
-  goal() { document.body.dataset.scored = 1; excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, net() { shake = 1.25; hitStop(); },
+  goal() { document.body.dataset.scored = 1; excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, buried() { shake = 1.5; hitStop(); },
   star(e) { flyStar(e, sim.starCount - 1); turf(e.x, e.z, 5, 0.6); },
   squash(e) { turf(e.x, e.z, 14); }, stomp(e) { shake = Math.max(shake, 0.9); turf(e.x, e.z, 26, 1.5); jolt.v -= 1.1; },
   power(e) { charge = e.kind === 'turbo' ? 1 : 0; turf(e.x, e.z, 6, 0.6); popPower(e); }, flat(e) { shake = Math.max(shake, 0.6); turf(e.who.x, e.who.z, 16, 1.2); }, clang() { shake = Math.max(shake, 0.5); }, saved() { shake = Math.max(shake, 0.6); bubble.pop = 1; },
@@ -458,7 +458,7 @@ function advance(dt, raw = dt) {
   }
   const i = readInput(dt), c = Math.cos(yaw), s = Math.sin(yaw);
   const input = { x: i.x * c - i.y * s, z: -i.x * s - i.y * c, boost: i.boost, hop: i.hop && mode === 'game' };
-  if (sim.phase === 'goal' && game === 'soccer' && !calm && sim.ball.netted && sim.phaseTime < 0.3) dt *= 0.3; // full speed into the net, then a beat of slow motion as it stretches
+  if (sim.phase === 'goal' && game === 'soccer' && !calm && sim.ball.buried && sim.phaseTime < 0.32) dt *= 0.3; // full speed into the net, then a beat of slow motion as it stretches
   if (hold > 0) { hold -= raw; if (hold > 0) return; }
   if (freeze > 0) { freeze -= raw; drawImpact(); if (freeze > 0) return; }
   // The rules run up to or just past the present, so the blend between the last two steps lands exactly on now.
