@@ -109,7 +109,10 @@ export function createLens(renderer) {
       ${GRAIN}
     }`, { t: { value: null }, px: { value: new THREE.Vector2() }, time: { value: 0 } });
   let done = null; // the finished colours, before they are enlarged
-  const pass = (mat, to) => { plane.material = mat; renderer.setRenderTarget(to); renderer.render(scene, cam); };
+  // Phones draw in tiles, and copy a whole picture into and out of the chip at the start and end of every pass unless
+  // told that nobody needs it. over: what is in there already shows through, so it does have to be loaded.
+  const gl = renderer.getContext(), COLOR = [gl.COLOR_ATTACHMENT0], ALL = [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT], unwanted = (what) => gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, what);
+  const pass = (mat, to, over) => { plane.material = mat; renderer.setRenderTarget(to); if (to && !over) unwanted(COLOR); renderer.render(scene, cam); };
   // Until the graphics card has done everything asked of it so far.
   const caughtUp = async () => { const gl = renderer.getContext(), mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); for (let t = performance.now(); mark && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost() && performance.now() - t < 2500;) await new Promise((r) => setTimeout(r, 4)); if (mark) gl.deleteSync(mark); };
   const size = new THREE.Vector2(), read = (mat, from) => { mat.uniforms.t.value = from.texture; mat.uniforms.px.value.set(1 / from.width, 1 / from.height); return mat; };
@@ -160,9 +163,9 @@ export function createLens(renderer) {
     render(world, camera, clock) {
       sendBones(renderer);
       if (!lens.on) { renderer.setRenderTarget(null); renderer.render(world, camera); return; }
-      const auto = renderer.autoClear; renderer.setRenderTarget(target); renderer.render(world, camera); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; // every pass covers its whole picture, so nothing needs clearing first
+      const auto = renderer.autoClear; renderer.setRenderTarget(target); renderer.render(world, camera); if (samples) unwanted(ALL); /* it has been smoothed into one plain picture by now */ renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; // every pass covers its whole picture, so nothing needs clearing first
       let from = target; mips.forEach((m, i) => { pass(read(i ? down : first, from), m); from = m; });
-      for (let i = LEVELS - 1; i > 0; i--) pass(read(up, mips[i]), mips[i - 1]);
+      for (let i = LEVELS - 1; i > 0; i--) pass(read(up, mips[i]), mips[i - 1], true);
       const g = read(grade, target).uniforms; g.glow.value = mips[0].texture; g.time.value = (clock * 60) % 97; g.hurt.value = lens.hurt; g.rush.value = lens.rush; g.last.value = lens.last; g.light.value = renderer.toneMappingExposure; pass(grade, done); if (done) { read(enlarge, done).uniforms.time.value = g.time.value; pass(enlarge, null); } renderer.autoClear = auto; renderer.shadowMap.autoUpdate = true;
     },
   };

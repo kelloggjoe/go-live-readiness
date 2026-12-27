@@ -24,6 +24,7 @@ function materials() {
   const inside = canvasTexture(512, 256, (c) => { // what you glimpse through the box windows
     c.fillStyle = '#5a4128'; c.fillRect(0, 0, 512, 256); const g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#ffdf9e'); g.addColorStop(0.25, '#c98f4c'); g.addColorStop(1, '#2a1c12'); c.fillStyle = g; c.fillRect(0, 0, 512, 256); c.fillStyle = '#fff3cf'; for (let x = 40; x < 512; x += 108) c.fillRect(x, 16, 50, 7);
     for (let i = 0; i < 11; i++) { const x = 20 + ((i * 97) % 470), h = 96 + ((i * 31) % 30); c.fillStyle = ['#17181d', '#2b2230', '#3a1518', '#1b2434'][i % 4]; c.beginPath(); c.arc(x, 256 - h, 15, 0, 7); c.fill(); c.beginPath(); c.roundRect(x - 27, 256 - h + 17, 54, 130, 18); c.fill(); } });
+  const plain = new THREE.MeshStandardMaterial(), thin = new THREE.MeshStandardMaterial(); // made first so that they are drawn first, as the lamps sit right on their housings
   const M = {
     concrete: surface('concrete', { roughness: 0.9 }), dark: surface('concrete', { color: '#6d7078', tint: true, roughness: 0.9 }), paving: surface('paving', { roughness: 0.85 }),
     steel: metal('#e6e9ee', 0.42, 0.35), frame: metal('#23272e', 0.4, 0.5), galv: metal('#a7adb5', 0.78, 0.25), red: metal('#b5151c', 0.45, 0.1), gold: metal('#f0b429', 0.5, 0.1), rubber: new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.85 }),
@@ -43,12 +44,12 @@ function materials() {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), pool * .9));'); };
   for (const [name, m] of Object.entries(M)) if (m.isMeshStandardMaterial && !['paving', 'glass', 'window'].includes(name)) byCorners(m, name === 'concrete' || name === 'dark', name === 'steel' || name === 'galv');
   // Plain painted things differ in nothing but a few numbers, so in the stands they share one material and one draw.
-  painted(M, 'plain', ['red', 'gold', 'rubber', 'yellow', 'white', 'wood'], false); painted(M, 'thin', ['steel', 'galv'], true);
+  painted(M, 'plain', plain, ['red', 'gold', 'rubber', 'yellow', 'white', 'wood', 'frame'], false); painted(M, 'thin', thin, ['steel', 'galv'], true);
   return M;
 }
 // One material in place of several without pictures. Each corner carries the number of the paint it wears. See Builder.
-function painted(M, name, from, thin) {
-  const m = M[name] = byCorners(new THREE.MeshStandardMaterial(), false, thin), coat = from.map((k) => new THREE.Vector4(...M[k].color.toArray(), M[k].roughness)), metal = from.map((k) => M[k].metalness), key = m.customProgramCacheKey(), corners = m.onBeforeCompile;
+function painted(M, name, blank, from, thin) {
+  const m = M[name] = byCorners(blank, false, thin), coat = from.map((k) => new THREE.Vector4(...M[k].color.toArray(), M[k].roughness)), metal = from.map((k) => M[k].metalness), key = m.customProgramCacheKey(), corners = m.onBeforeCompile;
   m.userData.front = true; from.forEach((k, i) => { M[k].userData.paint = [name, i]; });
   m.customProgramCacheKey = () => `${key} painted ${from.length}`; m.onBeforeCompile = (s, r) => {
     corners(s, r); s.uniforms.uCoat = { value: coat }; s.uniforms.uMetal = { value: metal };
@@ -196,7 +197,7 @@ export async function createStadium(scene, renderer, breathe) {
   for (const s of [-1, 1]) { b.box('dark', 0.16, 0.1, L * 2 + 0.3, s * (W + 0.04), 0.0, 0, 0.02); b.box('dark', W * 2 + 0.3, 0.1, 0.16, 0, 0.0, s * (L + 0.04), 0.02); for (let z = -L + 0.5; z < L; z += 0.5) b.box('frame', 0.11, 0.012, 0.485, s * (W + 0.42), 0.0, z, 0.003); }
   await breathe();
   // Blocks: each end is one, each long side is two halves plus whatever runs the whole way along.
-  b.build(root, { order: 3, paint: true, receive: ['paving', 'dark', 'concrete', 'frame'], split: ({ min, max }) => { const x = (min.x + max.x) / 2, z = (min.z + max.z) / 2, side = Math.abs(z) > L && Math.abs(x) < W + 6 ? (z < 0 ? 'n' : 's') : x < 0 ? 'w' : 'e'; return 'ns'.includes(side) ? side : side + (min.z < -3 && max.z > 3 ? '' : z < 0 ? 'n' : 's'); } }); createProps(root, M, { W, L, D0, E0 });
+  b.build(root, { order: 3, paint: true, receive: ['paving', 'dark', 'concrete', 'plain'], split: ({ min, max }) => { const x = (min.x + max.x) / 2, z = (min.z + max.z) / 2, side = Math.abs(z) > L && Math.abs(x) < W + 6 ? (z < 0 ? 'n' : 's') : x < 0 ? 'w' : 'e'; return 'ns'.includes(side) ? side : side + (min.z < -3 && max.z > 3 ? '' : z < 0 ? 'n' : 's'); } }); await breathe(); createProps(root, M, { W, L, D0, E0 });
   await breathe(); const crowd = createCrowd(root, seats);
 
   const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.5, roughness: 0.3, fog: false })); marker.scale.y = 1.5; soccer.add(marker); // floats over the goal

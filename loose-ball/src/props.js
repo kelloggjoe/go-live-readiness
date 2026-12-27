@@ -20,11 +20,11 @@ function dugout(b, near, far, w = 9) { // canvas awning tied to a steel frame: i
 
 export function createProps(root, M, { W, L }) {
   const grain = canvasTexture(256, 256, (c) => { c.fillStyle = '#a9794c'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 260; i++) { c.fillStyle = i % 3 ? `rgba(70,38,16,${0.04 + rnd() * 0.13})` : 'rgba(255,220,170,.07)'; c.fillRect(rnd() * 256, 0, 0.6 + rnd() * 2.4, 256); } for (let i = 0; i < 3; i++) { c.strokeStyle = '#4a2a1466'; for (let r = 3; r < 13; r += 3) { c.beginPath(); c.ellipse(40 + i * 80, 60 + i * 66, r * 0.6, r * 1.6, 0, 0, 7); c.stroke(); } } });
-  const S = { ...M, wood: new THREE.MeshStandardMaterial({ map: grain, color: '#f4dfc3', roughness: 0.8, side: THREE.DoubleSide }), rope: new THREE.MeshStandardMaterial({ color: '#c9ac7c', roughness: 0.95 }), flag: new THREE.MeshStandardMaterial({ color: '#c8141c', roughness: 0.8, side: THREE.DoubleSide }) };
+  const S = { ...M, wood: new THREE.MeshStandardMaterial({ map: grain, color: '#f4dfc3', roughness: 0.8, side: THREE.DoubleSide }), rope: new THREE.MeshStandardMaterial({ color: '#c9ac7c', roughness: 0.95 }), flag: new THREE.MeshStandardMaterial({ map: canvasTexture(4, 4, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 4, 4); }), /* plain, but then it shares the wood's shader */ color: '#c8141c', roughness: 0.8, side: THREE.DoubleSide }) };
   const b = new Builder(S), near = new Builder(S), far = new Builder(S);
   for (const z of [-9, 9]) b.at(-W - 2.55, 0, z, Math.PI / 2, () => dugout(b, near, far));
   for (const x of [-1, 1]) for (const z of [-1, 1]) b.at(x * PITCH.halfW, 0, z * PITCH.halfL, 0, () => { b.bar('white', [0, 0, 0], [0, 1.5, 0], 0.013, 10); b.add('rubber', new THREE.CylinderGeometry(0.02, 0.03, 0.05, 10), 0, 0.025, 0); b.add('flag', sheet(12, 6, (u, v) => [-x * u * 0.42, 1.49 - v * 0.32 - u * 0.05, Math.sin(u * 7 + v * 1.4) * 0.035 * u])); });
-  b.build(root, { cast: true, order: 1, split: ({ min, max }) => (min.x + max.x > 0 ? 'e' : 'w') + (min.z + max.z > 0 ? 's' : 'n') });
+  b.build(root, { cast: true, order: 1, paint: true, split: ({ min, max }) => (min.x + max.x > 0 ? 'e' : 'w') + (min.z + max.z > 0 ? 's' : 'n') });
   const ropes = [near.build(root, { cast: true }).rope, far.build(root).rope];
 
   root.userData.near = (p) => { const close = Math.abs(p.x + W + 2.5) < 9 && Math.abs(Math.abs(p.z) - 9) < 12; ropes[0].visible = close; ropes[1].visible = !close; };
