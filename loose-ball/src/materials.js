@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ASSETS, file, grab } from './assets.js';
+import { ASSETS, DETAIL, file, early, firstOf } from './assets.js';
 
 const MAPS = ['map', 'normalMap', 'roughnessMap', 'aoMap', 'metalnessMap'];
 const cache = new Map(), waiting = [];
@@ -8,19 +8,33 @@ const cache = new Map(), waiting = [];
 // moment it goes to the graphics card, which holds everything up. Older Safari and Firefox turn these upside down.
 const agent = navigator.userAgent, safari = /^((?!chrome|android).)*safari/i.test(agent) ? +(/Version\/(\d+)/.exec(agent)?.[1] ?? 99) : 99, firefox = +(/Firefox\/(\d+)/.exec(agent)?.[1] ?? 999);
 const modern = 'createImageBitmap' in window && safari >= 17 && firefox >= 98;
-async function fetched(url) {
+async function fetched(path) {
   if (modern) try {
-    const r = await grab(url);
-    const t = new THREE.Texture(await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.flipY = false; t.needsUpdate = true; return t;
+    const t = new THREE.Texture(await createImageBitmap(await early(path), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })); t.flipY = false; t.needsUpdate = true; return t;
   } catch { /* the plain way, then */ }
-  return new THREE.TextureLoader().loadAsync(url);
+  return new THREE.TextureLoader().loadAsync(file(path));
 }
-export function picture(path, later = false) {
-  if (!cache.has(path)) { const p = fetched(file(path)); p.catch(() => {}); cache.set(path, p); if (!later) waiting.push(p.catch(() => {})); }
+// first: show the half-size one until the full one is here. later: do not hold up kick-off for it.
+const better = [], shown = new Map(); // shown: every texture made from a picture that has a better one coming
+export function picture(path, { later = false, first = false } = {}) {
+  if (!cache.has(path)) {
+    const p = first ? fetched(firstOf(path)).then((t) => { shown.set(path, [t]); better.push(path); return t; }, () => fetched(path)) : fetched(path);
+    p.catch(() => {}); cache.set(path, p); if (!later) waiting.push(p.catch(() => {}));
+  }
   return cache.get(path);
 }
+// Another texture of the same picture, with its own settings.
+export function copy(path, source) { const t = source.clone(); shown.get(path)?.push(t); return t; }
 // Asked for as soon as this file runs, not when the stadium gets round to needing them.
-for (const spec of Object.values(ASSETS)) for (const key of MAPS) if (spec[key] && !spec.later) picture(spec[key]);
+for (const spec of Object.values(ASSETS)) for (const key of MAPS) if (spec[key] && !spec.later) picture(spec[key], spec);
+
+// Fetches the full-size pictures one after another. Each is handed to go(swap), which calls swap() when a slow
+// frame would not be noticed and gets back the textures to send to the graphics card.
+export async function sharpen(go) {
+  if (DETAIL.finer) for (const path of better.splice(0)) try {
+    const full = await fetched(path); await go(() => { const list = shown.get(path); shown.delete(path); for (const t of list) { t.dispose(); t.source = full.source; t.flipY = full.flipY; t.needsUpdate = true; } return list; });
+  } catch { /* the first one does */ }
+}
 
 export const texturesReady = () => Promise.all(waiting);
 // The rest, once the title is up. Nothing is fetched twice, so it does not matter how often this is called.
@@ -43,10 +57,10 @@ export function surface(slot, { color = '#fff', map = null, tint = false, ...res
   if (spec.normalScale) mat.normalScale.setScalar(spec.normalScale);
   for (const key of MAPS) {
     if (!spec[key]) continue;
-    const use = () => picture(spec[key], spec.later).then((source) => {
-      const t = source.clone();
+    const use = () => picture(spec[key], spec).then((source) => {
+      const t = copy(spec[key], source);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = spec.sharp ?? 8;
+      t.anisotropy = key === 'map' ? spec.sharp ?? 8 : Math.min(2, spec.sharp ?? 2); // bumps melt together with distance, so only the colour needs to stay crisp
       if (key === 'map') { t.colorSpace = THREE.SRGBColorSpace; if (!tint) mat.color.set('#fff'); }
       if (key === 'roughnessMap') mat.roughness = 1;
       if (key === 'metalnessMap') mat.metalness = 1;

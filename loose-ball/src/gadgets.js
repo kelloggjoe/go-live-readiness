@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PAD, TORCH } from './sim.js';
+import { STAR } from './balls.js';
 import { cutHoles } from './holes.js';
 import { surface, canvasTexture } from './materials.js';
 import { Builder, block, sheet, rope } from './build.js';
@@ -19,8 +20,6 @@ function beam() { // a torch beam on the grass, bright near the player and fadin
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); return g;
 }
 
-// A fat five-pointed star, used for the pick-ups on the pitch and the icons on the screens.
-export const STAR = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.53 : 1; return [Math.sin(a) * r, Math.cos(a) * r]; });
 const starGeo = () => { const R = 0.4, D = 0.03; return new THREE.ExtrudeGeometry(new THREE.Shape(STAR.map(([x, y]) => new THREE.Vector2(x * R, y * R))), { depth: D, bevelSize: 0.035, bevelThickness: 0.018, bevelSegments: 4 }).translate(0, 0, -D / 2); };
 
 export function createGadgets(scene) {
@@ -65,7 +64,7 @@ export function createGadgets(scene) {
     for (const x of [-0.62, 0, 0.62]) { const o = built('reel', (b) => { b.bar('steel', [-0.29, 0, 0], [0.29, 0, 0], 0.016, 8); for (let k = 0; k < 7; k++) b.add('steel', sheet(16, 1, (u, v) => { const a = (k / 7) * 6.2832 + u * 1.5, r = 0.045 + v * 0.055; return [(u - 0.5) * 0.56, Math.cos(a) * r, Math.sin(a) * r]; })); }); o.position.set(x, 0.135, 1.3); g.add(o); spin.push([o, 0.03]); }
     // The driver is one of the same people as everybody else, sitting on the seat.
     const K = kit('soccer'), S = skeleton(K, 0), B = S.bones, mat = personMaterial(K, { face: 0, hair: '#7a7068', colors: { skin: '#c98f6c', jersey: '#2f6b3a', shorts: '#4a4233', socks: '#4a4233', boots: '#2a1c12', hair: '#7a7068', eyes: '#fff', sole: '#333' }, trim: { jersey: '#dfe4d6' } }), who = new THREE.SkinnedMesh(K.geometry(0, ['head', 'arms', 'legs', 'hands', 'eyes', 'jersey', 'shorts', 'socks', 'boots', 'soles', 'hair_crop'], 1), mat), seat = new THREE.Group(); who.castShadow = who.receiveShadow = true; who.customDepthMaterial = SHADE; who.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.4);
-    seat.add(B.hips, who); seat.updateMatrixWorld(true); who.bind(S.skeleton); B.hips.position.y = 0.92; for (const s of 'LR') { const q = s === 'L' ? 1 : -1; B['hip' + s].rotation.set(-1.3, 0, q * 0.2); B['kn' + s].rotation.x = 1.12; B['an' + s].rotation.x = 0.15; B['sh' + s].rotation.set(-0.72, 0, q * 0.06); B['el' + s].rotation.set(-0.72, -q * 0.5, 0); } B.spine.rotation.x = 0.08; B.head.rotation.x = 0.05; seat.position.set(0, 0, -0.62); g.add(seat);
+    seat.add(who); S.attach(who); B.hips.position.y = 0.92; for (const s of 'LR') { const q = s === 'L' ? 1 : -1; B['hip' + s].rotation.set(-1.3, 0, q * 0.2); B['kn' + s].rotation.x = 1.12; B['an' + s].rotation.x = 0.15; B['sh' + s].rotation.set(-0.72, 0, q * 0.06); B['el' + s].rotation.set(-0.72, -q * 0.5, 0); } B.spine.rotation.x = 0.08; B.head.rotation.x = 0.05; S.solve(); seat.position.set(0, 0, -0.62); g.add(seat);
     g.userData = { spin, bin: [mat, S.skeleton] }; return g;
   }
 

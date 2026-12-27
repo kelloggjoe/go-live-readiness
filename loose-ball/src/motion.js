@@ -19,11 +19,11 @@ export function change(kind, swap, still) {
   busy = true; clearTimeout(end); for (const el of [...discs, ball]) for (const a of el.getAnimations()) a.cancel(); box.hidden = false;
   const from = origin(), w = innerWidth, h = innerHeight, D = discs[0].offsetWidth || 1, mid = [w / 2, h / 2], full = Math.hypot(w, h) / D; let cover, total;
   if (kind === 'kick') {
-    run(ball, [{ transform: put(from, 0, -300), easing: 'cubic-bezier(.5,0,.85,.6)' }, { transform: put(mid, full * 1.12, 30), offset: 0.44 }, { transform: put(mid, full * 1.18, 60), offset: 0.54, easing: 'cubic-bezier(.3,.1,.2,1)' }, { transform: put([w / 2, h * 0.46], 0, 620) }], { duration: 1050 }); cover = 480; total = 1060;
+    run(ball, [{ transform: put(from, 0, -300), easing: 'cubic-bezier(.5,0,.85,.6)' }, { transform: put(mid, full * 1.12, 30), offset: 0.44 }, { transform: put(mid, full * 1.18, 60), offset: 0.54, easing: 'cubic-bezier(.3,.1,.2,1)' }, { transform: put([w / 2, h * 0.46], 0, 620) }], { duration: 520 }); cover = 235; total = 530;
   } else {
     const back = kind === 'back', to = back ? [-0.04 * w, h * 1.04] : [w * 1.04, h * 1.04], spin = back ? -1 : 1, s = 0.34 * Math.min(w, h) / D;
-    discs.forEach((el, i) => run(el, [{ transform: put(from, 0), easing: 'cubic-bezier(.7,0,.2,1)' }, { transform: put(from, full * 2.1), offset: 0.4, easing: 'cubic-bezier(.6,0,.1,1)' }, { transform: put(to, 0) }], { duration: 680, delay: i * 40 }));
-    run(ball, [{ transform: put(from, 0), easing: 'cubic-bezier(.16,1,.3,1)' }, { transform: put([(from[0] + mid[0]) / 2, (from[1] + mid[1]) / 2], s, 260 * spin), offset: 0.5, easing: 'cubic-bezier(.6,0,.2,1)' }, { transform: put(to, s / 2, 760 * spin) }], { duration: 720, delay: 60 }); cover = 280; total = 800;
+    discs.forEach((el, i) => run(el, [{ transform: put(from, 0), easing: 'cubic-bezier(.7,0,.2,1)' }, { transform: put(from, full * 2.1), offset: 0.4, easing: 'cubic-bezier(.6,0,.1,1)' }, { transform: put(to, 0) }], { duration: 380, delay: i * 22 }));
+    run(ball, [{ transform: put(from, 0), easing: 'cubic-bezier(.16,1,.3,1)' }, { transform: put([(from[0] + mid[0]) / 2, (from[1] + mid[1]) / 2], s, 260 * spin), offset: 0.5, easing: 'cubic-bezier(.6,0,.2,1)' }, { transform: put(to, s / 2, 760 * spin) }], { duration: 400, delay: 30 }); cover = 155; total = 440;
   }
-  setTimeout(() => { busy = false; swap(); }, cover); end = setTimeout(() => { box.hidden = true; }, total + 250);
+  setTimeout(() => { busy = false; swap(); }, cover); end = setTimeout(() => { box.hidden = true; }, total + 120);
 }

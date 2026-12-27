@@ -5,7 +5,7 @@ import { DETAIL } from './assets.js';
 import { createHoles } from './holes.js';
 import { createTurf } from './turf.js';
 import { createSky } from './look.js';
-import { SKY } from './light.js';
+import { SKY, byCorners } from './light.js';
 import { createCrowd } from './crowd.js';
 import { Builder, sheet, between, metres } from './build.js';
 import { createGoals } from './goal.js';
@@ -31,6 +31,7 @@ function materials() {
     lamp: new THREE.MeshBasicMaterial({ color: '#fff' }), strip: new THREE.MeshBasicMaterial({ color: '#fff3d6' }), yellow: new THREE.MeshStandardMaterial({ color: '#e8b90c', roughness: 0.8 }), cloth: new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.85, side: THREE.DoubleSide, map: stripes() }), wood: new THREE.MeshStandardMaterial({ color: '#8a5f38', roughness: 0.75 }), white: new THREE.MeshStandardMaterial({ color: '#f4f5f7', roughness: 0.6 }),
   };
   for (const m of Object.values(M)) if (m !== M.glass) m.side = THREE.DoubleSide; // thin sheets are seen from either side
+  for (const k of ['concrete', 'dark', 'steel', 'frame', 'galv', 'red', 'gold', 'rubber', 'roof', 'soffit', 'brick', 'yellow', 'wood', 'white']) { M[k].side = THREE.FrontSide; M[k].userData.front = true; } // see Builder
   // Rain and hoses leave the walk damp in its low joints and dry on the crowns.
   const wet = { value: 0 }; M.wet = wet; const old = M.paving.onBeforeCompile;
   M.paving.onBeforeCompile = (s) => { old(s); s.uniforms.uWet = wet; s.vertexShader = 'varying vec3 vSpot;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvSpot = (modelMatrix * vec4(transformed, 1.)).xyz;');
@@ -39,6 +40,7 @@ function materials() {
         float hgt = texture2D(normalMap, vNormalMapUv).b, low = .5 + .25 * sin(vSpot.x * .7 + sin(vSpot.z * .5) * 2.) + .25 * sin(vSpot.z * .43 + 1.), damp = smoothstep(.25, .75, low + (.5 - hgt) * .5) * uWet, pool = smoothstep(.62, .5, hgt) * smoothstep(.55, .8, low) * uWet;
         diffuseColor.rgb *= 1. - .42 * damp; roughnessFactor = mix(roughnessFactor, .42, damp); roughnessFactor = mix(roughnessFactor, .05, pool);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), pool * .9));'); };
+  for (const [name, m] of Object.entries(M)) if (m.isMeshStandardMaterial && !['paving', 'glass', 'window'].includes(name)) byCorners(m, name === 'concrete' || name === 'dark');
   return M;
 }
 const bricks = () => { const t = canvasTexture(256, 256, (c) => { c.fillStyle = '#8f8578'; c.fillRect(0, 0, 256, 256); for (let r = 0; r < 16; r++) for (let k = -1; k < 5; k++) { const v = ((r * 7 + k * 13) % 10) / 10; c.fillStyle = `rgb(${120 + v * 45},${52 + v * 18},${40 + v * 12})`; c.fillRect(k * 64 + (r % 2) * 32 + 2, r * 16 + 2, 60, 12); c.fillStyle = '#ffffff14'; c.fillRect(k * 64 + (r % 2) * 32 + 2, r * 16 + 2, 60, 2); } }); t.repeat.set(1 / 0.9, 1 / 1.2); return t; };

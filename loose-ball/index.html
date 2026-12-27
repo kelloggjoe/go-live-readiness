@@ -83,7 +83,7 @@ body[data-mode=menu][data-screen=season] #menu{display:flex}
 #levels button{display:flex;align-items:baseline;gap:9px;min-height:31px;padding:9px 7px 0;margin:0 -7px;font:400 15.5px/1 var(--txt);text-align:left;color:#fff;background:none;box-shadow:inset 0 -1px #ffffff47}
 #levels button:hover{background:var(--deep)}#levels i{font:400 14px/1 var(--mid);width:24px;flex:none}
 #levels b{flex:1;white-space:nowrap}#levels .stars{font-size:13px;transform:translateY(1px)}
-#levels [aria-pressed=true]{background:#fff;color:var(--club)}
+#levels [aria-pressed=true],#levels [aria-pressed=true]:hover{background:#fff;color:var(--club)}
 #levels button:focus-visible{outline-offset:-3px}#levels [aria-pressed=true]:focus-visible{outline-color:var(--club)}
 .row{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center}
 .keys b{font-family:var(--mid);margin-left:14px}.keys b:first-child{margin-left:0}
@@ -155,6 +155,38 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
 }
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<!-- Every script, asked for at once. The menus come first, as they work without the rest. -->
+<link rel="modulepreload" href="./src/main.js">
+<link rel="modulepreload" href="./src/menu.js">
+<link rel="modulepreload" href="./src/saved.js">
+<link rel="modulepreload" href="./src/balls.js">
+<link rel="modulepreload" href="./src/sim.js">
+<link rel="modulepreload" href="./src/egg.js">
+<link rel="modulepreload" href="./src/levels.js">
+<link rel="modulepreload" href="./src/plans.js">
+<link rel="modulepreload" href="./src/motion.js">
+<link rel="modulepreload" href="./src/audio.js">
+<link rel="modulepreload" href="./src/assets.js">
+<link rel="modulepreload" href="./vendor/three.module.min.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/ball.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/between.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/bones.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/build.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/crowd.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/footballer.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/gadgets.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/gait.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/game.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/goal.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/holes.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/input.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/light.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/look.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/materials.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/people.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/props.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/stadium.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/turf.js" fetchpriority="low">
 </head>
 <body data-mode="menu" data-screen="title" data-game="soccer">
 <canvas id="view" tabindex="-1" aria-label="Game view"></canvas>
