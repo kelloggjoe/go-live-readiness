@@ -160,6 +160,8 @@ export function createFootballer(def, index, game = 'soccer') {
     else if (d.state === 'cheer') { const j = Math.abs(Math.sin(clock * 5.5 + index)); set({ lean: -0.1, lift: j * 0.3, la: -2.9, ra: -2.9, lo: 0.45, ro: 0.45, le: -0.25, re: -0.25, lk: 0.1 + j * 0.8, rk: 0.1 + j * 0.8, lh: -0.05 - j * 0.35, rh: -0.05 - j * 0.35, lf: j * 0.6, rf: j * 0.6, nod: -0.2 }); }
     else if (d.state === 'cast') { const q = Math.sin(d.t * 16) * 0.12; set({ lean: -0.1, la: -2.0 + q, ra: -2.0 - q, lo: 0.4, ro: 0.4, le: -0.45, re: -0.45, nod: 0.1, lh: -0.2, lk: 0.3, lf: -0.1, rh: 0.05, rk: 0.15, rf: -0.15 }); }
     else if (d.state === 'fallen') { const q = Math.sin(d.t * 22) * 0.6; set({ lean: 0.2, la: -2.5 + q, ra: -2.5 - q, lo: 0.7, ro: 0.7, le: -0.4, re: -0.4, lh: q, rh: -q, lk: 0.8, rk: 0.8, nod: -0.4, low: 0, air: 1 }); }
+    // Caught with the ball at his feet: they shoot apart, too late, and he folds up looking for it between his knees.
+    if (d.open && d.state !== 'swing' && d.state !== 'fallen') { ease = 34; set({ ls: 0.3, rs: -0.3, lh: -0.2, rh: -0.2, lk: 0.3, rk: 0.3, lf: -0.1, rf: -0.1, lean: 0.6, nod: 0.75, la: 0.2, ra: 0.2, lo: 0.75, ro: 0.75, le: -0.5, re: -0.5 }); }
     if (ref) U.uGlowing.value = d.state === 'cast' ? 0.8 + d.t * 3 : 0.6;
     // Changes of state are eased. A run is already smooth, and easing it would drag the planted
     // foot, so the easing fades out once the player is back in stride.

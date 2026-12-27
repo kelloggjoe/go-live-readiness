@@ -12,6 +12,7 @@ export const TD_LINE = -43.5; // football: cross this anywhere for a touchdown
 export const MAX_KICKS = 3;
 export const STAR_REACH = 0.85; // how close the ball must pass to pick a star up
 // Burst tank: seconds-worth used and regained per second, and the nutmeg reward.
+const PLANT = 0.5, SLIP = 0.35, CHECK = 0.7; // seconds a defender is rooted after you go between his legs; m/s a step that a body sheds the ball sideways; and the share of his speed he loses to it
 const BURST = { drain: 0.9, refill: 0.08, nutmeg: 0.7 };
 const BODY = 0.25; // radius of a footballer the ball can bounce off
 const PRESS_RANGE = 9; // how close the ball must be before a 'hold' player goes for it
@@ -105,9 +106,9 @@ export class Sim {
       role: d.role, spell: d.spell ?? '', slide: !!d.slide, sprint: d.sprint ?? 0, speed: d.speed, windup: d.windup, x: d.x, z: d.z, y: 0, vy: 0, px: d.x, pz: d.z, gap: 0, turn: 0,
       vx: 0, vz: 0, homeX: d.x, homeZ: d.z, pressing: false,
       heading: Math.atan2(level.ball.x - d.x, level.ball.z - d.z),
-      state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, dash: 0, breath: 0, hook: false,
+      state: 'run', t: 0, alert: 0, walk: d.x + d.z, cooldown: 0, under: false, open: 0, from: 1, plant: 0, dash: 0, breath: 0, hook: false,
       reach: (d.role === 'keeper' ? KEEPER_REACH : REACH) * (d.boss ? 1 + (BOSSES[d.boss].size - 1) * 0.6 : 1),
-      boss: d.boss ?? '', size: d.boss ? BOSSES[d.boss].size : 1, range: d.boss ? BOSSES[d.boss].range ?? REF_RANGE : REF_RANGE, legs: 0.13 * (d.boss ? BOSSES[d.boss].size : d.dummy ? 1.8 : 1), dummy: !!d.dummy,
+      boss: d.boss ?? '', size: d.boss ? BOSSES[d.boss].size : 1, range: d.boss ? BOSSES[d.boss].range ?? REF_RANGE : REF_RANGE, legs: 0.16 * (d.boss ? BOSSES[d.boss].size : d.dummy ? 1.8 : 1), dummy: !!d.dummy,
     }));
   }
 
@@ -283,20 +284,35 @@ export class Sim {
       if (!d.boss && !(d.state === 'getup' && d.t < 0) && l < 0.62 && b.y < 1.8) { const v = Math.hypot(b.vx, b.vz) * 0.7; d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = (-x / l) * v; d.vz = (-z / l) * v; this.emit('flat', { who: d }); }
       if (!d.boss) return;
     }
-    if (this.phase === 'play' && d.under) {
-      const past = 0.95 * (d.size > 1 ? d.size * 0.75 : 1); if (l < past && b.y < 0.6) return;
-      d.under = false;
-      if (l >= past) { this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.winded = false; this.emit('nutmeg', { who: d }); return; }
-    }
-    d.under = false;
-    const min = BODY * d.size + BALL.r, down = d.state === 'slide' || d.state === 'getup';
+    const fx = Math.sin(d.heading), fz = Math.cos(d.heading), rx = b.vx - d.vx, rz = b.vz - d.vz, speed = Math.hypot(rx, rz) || 1e-6, min = BODY * d.size + BALL.r;
+    if (d.under) { this.thread(d, x, z, l, fx, fz, min); return; }
+    // Whether you fit is a matter of where you are heading, not where you happen to touch: the line you are
+    // rolling along, as he sees it, has to pass between his feet, and he has to be facing along it or away from it.
+    // You have to be the one rolling in: somebody running over a ball that is not coming at him does not count.
+    const down = d.state === 'slide' || d.state === 'getup', near = -(x * rx + z * rz) / speed;
+    const fits = !down && this.phase === 'play' && b.y < 0.35 * Math.max(1, d.size * 0.8) && near > 0 && speed > 0.8 && -(x * b.vx + z * b.vz) > l * 1.5 && Math.abs(x * rz - z * rx) / speed < d.legs && Math.abs(rx * fx + rz * fz) / speed > 0.8;
+    d.open = fits && near - min < speed * 0.14 ? 1 : 0; // he sees it coming, too late
     if (l >= min || b.y - BALL.r > (d.state === 'slide' ? 0.42 : d.state === 'getup' ? 0.7 : 1.8 * d.size)) return;
-    const rx = b.vx - d.vx, rz = b.vz - d.vz, speed = Math.hypot(rx, rz) || 1e-6;
-    const fx = Math.sin(d.heading), fz = Math.cos(d.heading);
-    if (!down && this.phase === 'play' && b.y < 0.35 && Math.abs(x * fz - z * fx) < d.legs && Math.abs(rx * fx + rz * fz) / speed > 0.85) { d.under = true; return; }
+    if (fits) { // his weight is on both feet now, so whatever he was about to do is off
+      d.under = true; d.open = 1; d.from = Math.sign(x * fx + z * fz) || 1; d.plant = PLANT; if (d.state === 'windup' || d.state === 'swing' || d.state === 'crouch') { d.state = 'run'; d.hook = false; } d.cooldown = Math.max(d.cooldown, PLANT + 0.35); d.dash = 0; return;
+    }
     const nx = x / l, nz = z / l, vn = rx * nx + rz * nz;
     b.x = d.x + nx * min; b.z = d.z + nz * min;
     if (vn < 0) { b.vx -= 1.45 * vn * nx; b.vz -= 1.45 * vn * nz; if (vn < -2.5) this.emit('bump'); if (this.egg) b.w[1] += (this.random() - 0.5) * 14; }
+    // A round ball against a shin does not stay there: it runs off to whichever side it is already nearer.
+    if (this.phase === 'play' && !b.air) { const vt = rz * nx - rx * nz, way = Math.abs(vt) > 0.15 ? Math.sign(vt) : Math.sign(z * fx - x * fz) || 1; if (vt * way < 4) { b.vx -= nz * way * SLIP; b.vz += nx * way * SLIP; } const into = d.vx * nx + d.vz * nz; if (into > 0) { d.vx -= nx * into * CHECK; d.vz -= nz * into * CHECK; } } // and he checks his stride rather than dribble it along
+  }
+
+  // On the way through. The feet keep the ball between them, and it counts once it is out of the other side.
+  thread(d, x, z, l, fx, fz, min) {
+    const b = this.ball, along = x * fx + z * fz, across = x * fz - z * fx; d.open = 1;
+    if (this.phase !== 'play') { d.under = false; return; }
+    if (along * d.from < 0 && l >= min) { d.under = false; this.nutmegs++; this.boost = Math.min(1, this.boost + BURST.nutmeg); this.winded = false; this.emit('nutmeg', { who: d }); return; }
+    if (l >= min) { d.under = false; d.plant = Math.min(d.plant, 0.15); return; } // you went back the way you came
+    const gap = 0.05 * d.size, over = Math.abs(across) - gap;
+    if (over > 0) { const s = Math.sign(across), by = Math.min(over, 0.02 * d.size); b.x -= fz * s * by; b.z += fx * s * by; const v = b.vx * fz - b.vz * fx; if (v * s > 0) { b.vx -= v * fz; b.vz += v * fx; } }
+    if (b.y > 0.5 * d.size) b.vy = Math.min(0, b.vy);
+    if (d.plant <= 0) { b.vx -= fx * d.from * 0.6; b.vz -= fz * d.from * 0.6; } // stopped in there: his heel nudges you out
   }
 
   moveBall(dt, input) {
@@ -449,6 +465,7 @@ export class Sim {
     d.px = d.x; d.pz = d.z;
     d.t += dt;
     d.cooldown = Math.max(0, d.cooldown - dt); d.breath = Math.max(0, d.breath - dt); d.dash = Math.max(0, d.dash - dt);
+    if (d.plant > 0 || d.under) { d.plant = Math.max(0, d.plant - dt); const k = Math.exp(-14 * dt); d.vx *= k; d.vz *= k; d.x += d.vx * dt; d.z += d.vz * dt; return; } // feet planted
     let tx = 0, tz = 0, accel = 13, face = null; // wanted velocity, and where to look
     const dx = b.x - d.x, dz = b.z - d.z, dist = Math.hypot(dx, dz) || 1e-6;
     const live = this.phase === 'play' && this.safe <= 0 && !this.falling;
