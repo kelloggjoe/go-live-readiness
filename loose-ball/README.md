@@ -29,7 +29,18 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - Hop over slide tackles.
 - You outrun most defenders, but not **sprinters** (green boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A green arrow shows one coming from behind, and a red one means a defender out of view is about to reach you.
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
-- Rolling between a defender's legs is a nutmeg, which wins back most of your burst: green sparks fly from the player's legs into the burst bar, and the ball glows. It only works along the ground and straight between the feet: otherwise you bounce off. A small comic-book burst marks the player you went through.
+- Rolling between a defender's legs is a nutmeg, which wins back most of your burst: green sparks fly from the player's legs into the burst bar, and the ball glows. Whether you fit is judged on the line you are rolling along, so aim for the middle of him, from in front or behind. His feet part, he is stuck for half a second and any kick he had started is off. Clip a leg and you bounce or slide off it. A small comic-book burst marks the player you went through.
+
+## Goalkeepers
+
+Four kinds, by shirt. The first three matches only have the ordinary one, then the season and arcade take them in turn:
+
+- **Gold:** ordinary. He closes the angle.
+- **Blue:** never leaves his line, but is quick along it.
+- **Purple:** rushes out at you. Go round him and the goal is empty.
+- **Teal:** dives early, the way you are going. Turn back and he is on the floor.
+
+`gk` in a plan picks one, and `RUSH` and `DIVE` in `src/sim.js` set how they behave.
 
 ## The warm-up
 
@@ -37,18 +48,19 @@ The first time you play, a short warm-up comes first: roll, burst, hop a gap, go
 
 ## The season
 
-The season is 100 matches, and you can start at any of them: 13 plain ones, then 13 to 15 for each kind of trouble below, gentle to nasty, and a boss at the end of each group. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
+The season is a road you roll along, 107 matches long, and you can start at any of them: 13 plain ones, then 13 to 20 for each kind of trouble below, gentle to nasty, and a boss at the end of each group. Each has three stars to roll through: one near your way, two out wide. Your best count shows under each match. The arrow keys move along the road, and so do dragging and the wheel (`src/season.js`). `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
 - **Tipping point:** the whole pitch tips every few seconds. The dial points downhill.
 - **Trampolines:** throw you over heads and over gaps too wide to hop.
 - **Mowers:** flatten you, and flatten defenders for a couple of seconds.
+- **Sprinklers:** pop up in turn and leave the grass slick. You slide, and defenders who turn sharply on it fall over.
 - **Lights out:** defenders patrol with torches and only chase what the beam finds. Bursting is loud.
 
 ### Bosses
 
-Marked in the fixture list by a boxed number. Each does one thing nobody else does (`BOSSES` in `src/sim.js`):
+Marked on the road by a goal, whose net goes once you have won. Each does one thing nobody else does (`BOSSES` in `src/sim.js`):
 
 - **Big Norman** fills the goal. Go between his legs, or send him the wrong way.
 - **Thunderfoot** stamps, and the grass in front of you falls away.
@@ -74,11 +86,11 @@ How long they last is in `POWERS` in `src/sim.js`, and their shapes are in `src/
 
 ## Trophies
 
-Twenty things to find, in `src/trophies.js`. Until you have one you only see its name, which is the clue. New ones show on the result card.
+Twenty things to find, in `src/trophies.js`. Until you have one you only see its name, which is the clue. New ones show on the result card. Tap one you have to turn it over and see when you won it.
 
 ## Ball shop
 
-Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 300). They only change how the ball looks. Each one is a line in `SHELF` in `src/balls.js` (name and star count) and one in `LOOKS` in `src/ball.js` (a function that paints it).
+Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 321). They only change how the ball looks. Each one is a line in `SHELF` in `src/balls.js` (name and star count) and one in `LOOKS` in `src/ball.js` (a function that paints it). The one in use stands beside them: drag to spin it (`src/stand.js`).
 
 ## Football physics
 
@@ -87,7 +99,7 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 ## Change it
 
 - `src/main.js`: what the page starts with. It opens the menus at once and fetches the 3D game behind them, so nothing it imports may use three.js. `src/menu.js` is every screen, `src/saved.js` is what is kept between visits, and `src/game.js` is the game itself, which plugs in through `ready()`. A match picked too early starts by itself when it can.
-- `src/plans.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Add an entry and it appears in the menu. Times and stars are saved by match name, so renaming one loses them.
+- `src/plans.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, sprinklers, goalkeeper, dark, sky). Add an entry and it appears in the menu. Times and stars are saved by match name, so renaming one loses them.
 - `src/levels.js`: turns those plans into teams, places the stars, and makes the football and arcade versions. Football skips matches marked `added`.
 - `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/game.js` within about half a second, then remembers it. After a long smooth stretch it tries one step finer at the next kick-off.
 - `src/light.js`: light from the sky boiled down to one small picture, which grass and crowd look up instead of working out full lighting for every pixel. `byCorners(material)` lights the stands at their corners, as they are plain and far off.
@@ -95,7 +107,7 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
 - `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading. The scene is drawn at up to `DETAIL.maxScene` pixels and `createLens` enlarges it to the screen, keeping edges crisp. Its `rehearse` draws everything once, two pixels wide, so the first match does not stutter.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
-- `src/gadgets.js`: draws trampolines, mowers and torch beams.
+- `src/gadgets.js`: draws trampolines, mowers, sprinklers and torch beams.
 - `src/sim.js`: all rules and physics, with no rendering. It takes 120 fixed steps a second. Code that runs for every player at every step hands results back through shared scratch arrays instead of new objects, so there is little to clean up mid-match.
 - `src/between.js`: screens rarely show exactly one picture per step, so each picture blends the last two. That keeps rolling smooth at 60, 90, 120 or 144 Hz.
 - `src/materials.js`: every picture is asked for as soon as this file runs, and unpacked in the background. Slots marked `first: true` in `src/assets.js` show a half-size picture at first and swap in the full one between matches. Phones keep the half-size one. `later: true` leaves a slot's pictures until the title screen is up.
@@ -105,6 +117,8 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `underRoof` in `src/light.js` says how much sun and sky reaches a point in the covered stands. The stands and the crowd both use it.
 - Light worked out at the corners of a shape and passed on must be `centroid`, and capped on rails and trusses (`thin`). Without that, bars thinner than a pixel flash white.
 - `hitStop` and `hold` in `src/game.js` stop time for a goal and for a kick. `jolt` dips the camera on a landing. All of it is off when camera shake is off.
+- Bursting widens the view and draws streaks at the edges (`rush` in `src/look.js`). On your last life the colours drain a little (`last`) and a heart beats, faster near the goal.
+- `src/tally.js` counts up the figures on the result card.
 - `src/replay.js` keeps the last three seconds of a match and lays them back over it for the goal replay. The rules never notice. `FROM`, `TO` and `pace` set how much is shown and how slowly, and `CAMS` in `src/game.js` where from: it picks the camera with the fewest players in the way. Goal replays can be turned off in Options.
 - The first visit to a match opens with a sweep down from the stand (`sweep`). Which ones you have seen is saved, so a retry starts at once. Any key or tap skips it, and the replay too. Neither is shown to people who ask their device for less motion.
 - `act` in `src/footballer.js` gives a player a mood on top of their run: `beaten`, `blame`, `fist` or a knee `slide`. It is only for show, and any new tackle ends it.
@@ -112,7 +126,7 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `closeHands` in `src/people.js` bends the model's flat fingers into loose fists once, at load. Gloves stay open.
 - `src/audio.js` draws the crowd's voices and the stadium echo in the background after the first tap. `sound(name, event, from, close)` places a sound left or right and near or far.
 
-`npm test` checks the rules, the net, the bosses, the power-ups, the trophies and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
+`npm test` checks the rules, the net, nutmegs, the goalkeepers, the sprinklers, the bosses, the power-ups, the trophies and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
 
 ## Lettering
 

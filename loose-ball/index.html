@@ -90,25 +90,27 @@ body[data-mode=menu][data-screen=season] #menu{display:flex}
 #season h2{font:400 32px/1.1 var(--fat)}
 .stars{display:inline-flex;gap:.12em;flex:none}.stars svg{width:1em;height:1em;display:block;overflow:visible}.stars path{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;opacity:.6}.stars .on path{fill:currentColor;stroke-width:3.4;opacity:1}
 #stars{font-size:22px;margin-top:7px;filter:drop-shadow(0 1px 2px #0009)}#stars .on{animation:pop .35s}
-#cardStars{font-size:clamp(56px,11vw,96px);line-height:1;margin:14px 0 -6px}#cardStars .on{animation:pop .45s backwards}#cardStars .on:nth-child(2){animation-delay:.18s}#cardStars .on:nth-child(3){animation-delay:.36s}
+#cardFigures{display:flex;flex-wrap:wrap;gap:8px clamp(20px,4vw,40px)}#cardFigures:empty{display:none}#cardFigures b{display:block;font:400 clamp(38px,6.4vw,60px)/1 var(--fat);font-variant-numeric:tabular-nums}#cardFigures span{font-size:clamp(15px,4vw,17px)}#cardFigures .wait{visibility:hidden}#cardFigures .in b{animation:thud .3s var(--spring)}@keyframes thud{from{transform:scale(1.35)}}
+#cardStars{font-size:clamp(56px,11vw,96px);line-height:1;margin:14px 0 -6px}#cardStars .on{animation:pop .45s backwards}
 @keyframes pop{0%{transform:scale(0) rotate(-40deg)}65%{transform:scale(1.3)}100%{transform:none}}@media(prefers-reduced-motion:reduce){.stars .on{animation:none!important}}
 #fixture b{font:400 17px/1.2 var(--mid)}
-/* Seven and a half rows show, so the cut-off one says there are more below. */
-#levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:26px;max-height:233px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#fff #0003;padding:0 14px 0 7px;margin:0 -7px}
-#levels button{display:flex;align-items:baseline;gap:9px;min-height:31px;padding:9px 7px 0;margin:0 -7px;font:400 15.5px/1 var(--txt);text-align:left;color:#fff;background:none;box-shadow:inset 0 -1px #ffffff47}
-#levels button:hover{background:var(--deep)}#levels i{font:400 14px/1 var(--mid);width:24px;flex:none}
-#levels .boss i{background:#fff;color:var(--club);padding:3px 0 1px;margin:-3px 0 0;text-align:center;width:28px}#levels .boss[aria-pressed=true] i{background:var(--club);color:#fff}#levels b{flex:1;white-space:nowrap}#levels .stars{font-size:13px;transform:translateY(1px)}
-#levels [aria-pressed=true],#levels [aria-pressed=true]:hover{background:#fff;color:var(--club)}
-#levels button:focus-visible{outline-offset:-3px}#levels [aria-pressed=true]:focus-visible{outline-color:var(--club)}
+/* The road through the season. A match is a dot on it, with its number and stars underneath, and a boss is a goal. */
+#levels{--tall:236px;height:var(--tall);overflow:auto hidden;overscroll-behavior:contain;scrollbar-width:none;margin:0 calc(-1*var(--edge));touch-action:pan-x;cursor:grab;-webkit-mask:linear-gradient(90deg,#0000,#000 40px calc(100% - 40px),#0000);mask:linear-gradient(90deg,#0000,#000 40px calc(100% - 40px),#0000)}#levels::-webkit-scrollbar{display:none}#levels.drag{cursor:grabbing}#levels.drag button{pointer-events:none}
+.road{position:relative;height:100%}.part{position:absolute;inset:0 auto 0;overflow:clip}.part:nth-child(odd){background:#7c0a1080}[data-game=football] .part:nth-child(odd){background:#0d1d5280}.part h3{position:sticky;left:calc(var(--edge) - 12px);width:max-content;margin-top:calc(var(--tall) - 31px);font:400 19px/1 var(--mid);padding-inline:12px 20px}.part svg{width:1.25em;height:1.25em;margin-right:.45em;vertical-align:-.3em;fill:none;stroke:currentColor;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+.way{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}.way path{fill:none;stroke:#ffffff61;stroke-width:3;stroke-dasharray:1 10;stroke-linecap:round;vector-effect:non-scaling-stroke}.way .done{stroke:#fff;stroke-width:5;stroke-dasharray:none;transition:clip-path .6s .2s}
+#levels button{position:absolute;display:grid;justify-items:center;gap:3px;width:70px;min-height:86px;margin:-28px 0 0 -35px;padding:47px 0 0;background:none;color:#fff;line-height:1}#levels button::before{content:"";position:absolute;left:50%;top:28px;width:18px;height:18px;margin:-9px;border-radius:50%;background:var(--club);box-shadow:0 0 0 3px #fff;transition:transform .2s var(--spring)}#levels .won::before{background:#fff}#levels button:hover::before{transform:scale(1.35)}
+#levels i{font:400 19px/1 var(--mid);padding:3px 7px 0;border-radius:4px}#levels b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#levels .stars{font-size:12px}#levels [aria-pressed=true] i{background:#fff;color:var(--club)}
+/* The goal: posts, a net, and the number on the bar. Once you are through, the net is gone. */
+#levels .boss{z-index:1;width:96px;margin:-84px 0 0 -48px;padding-top:103px;min-height:130px}#levels .boss::before{top:16px;width:82px;height:72px;margin:0 0 0 -41px;border-radius:0;box-shadow:none;border:6px solid #fff;border-bottom:0;background:repeating-linear-gradient(45deg,#ffffffa6 0 1.5px,#0000 1.5px 9px),repeating-linear-gradient(-45deg,#ffffffa6 0 1.5px,#0000 1.5px 9px),#0006}#levels .boss.won::before{background:none}#levels .boss:hover::before{transform:scale(1.06)}#levels .boss i{position:absolute;top:2px;font-size:22px;background:var(--club);box-shadow:0 0 0 3px #fff;padding:4px 8px 1px}#levels .boss[aria-pressed=true] i{background:#fff}
+#levels img{position:absolute;left:0;top:0;z-index:2;pointer-events:none;filter:drop-shadow(0 2px 2px #0006);will-change:transform}#levels button:focus-visible{outline-offset:-2px}
 .row{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center}
 .keys b{font-family:var(--mid);margin-left:14px}.keys b:first-child{margin-left:0}
 #back{background:var(--deep);color:#fff;margin-left:auto}#back:hover{background:#fff;color:var(--club)}
 .byTouch{display:none}
-@media(max-width:1000px){#levels{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px),(max-height:560px){.foot .row{position:sticky;bottom:0;background:var(--club);padding:8px 0 12px;margin-bottom:-14px}}
 /* On a phone the list shrinks to squad numbers. */
-@media(max-width:640px){#menu .name{font-size:14.6vw}#tagline{font-size:15px}#fixture{min-height:2.9em;font-size:15px}.foot{gap:4px}#levels{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:0;max-height:279px}#levels button{justify-content:center;align-items:center;min-height:44px;margin:0;padding:4px 0 0;box-shadow:none}#levels b{display:none}#levels button{flex-direction:column;gap:3px}#levels .stars{font-size:11px}#levels i{font:400 23px/1 var(--fat);width:auto}.go{font-size:26px;min-height:56px}}
-@media(max-height:480px){#menu{gap:8px}#menu .name{font-size:46px}#tagline{display:none}#levels button{min-height:44px}#levels{grid-template-columns:repeat(2,minmax(0,1fr));max-height:152px}}
+@media(max-width:640px){#menu .name{font-size:14.6vw}#tagline{font-size:15px}#fixture{min-height:2.9em;font-size:15px}.foot{gap:4px}#levels{--tall:250px}.go{font-size:26px;min-height:56px}}
+@media(max-height:480px){#menu{gap:8px}#menu .name{font-size:46px}#tagline{display:none}#levels{--tall:168px}#season{flex-wrap:nowrap}#season h2{flex:none}#fixture{line-height:1.15}.part h3{font-size:16px;margin-top:calc(var(--tall) - 23px)}#levels .boss::before{top:30px;height:58px}#levels .boss i{top:17px}}
 
 /* The title and the options sit inside a giant ball, with the stadium showing round the edge. Same family as Rooftop Ruckus. */
 @property --R{syntax:"<length>";inherits:false;initial-value:0px}
@@ -139,12 +141,16 @@ body[data-mode=menu][data-screen=title] #title,body[data-mode=menu][data-screen=
 .opt button{min-width:84px;border-radius:23px;background:var(--navy);color:#fff;transition:transform .2s var(--spring)}.opt button:hover{background:#292d35}.opt button:active,.alt:active{transform:scale(.93)}.opt [aria-pressed=true],.opt [aria-pressed=true]:hover{background:var(--blue)}
 .solid dl{margin:24px 0 26px;grid-template-columns:max-content auto;gap:7px 22px;font-size:18px}.solid dl.byKeys{display:grid}.solid dt{font-family:var(--mid)}.solid dd{margin:0;color:var(--soft)}
 .alt{min-height:58px;padding:4px 32px 0;border-radius:29px;font-size:21px;background:var(--red);color:#fff;transition:transform .22s var(--spring)}.alt:hover{background:var(--blue)}
-#shop .stack{max-width:900px;width:100%}#shop h2{margin-bottom:12px}#shopBack{box-shadow:0 0 0 6px var(--jet)}#shop svg{width:1em;height:1em;fill:currentColor;stroke:currentColor;stroke-width:3;stroke-linejoin:round;vertical-align:-.1em;margin-right:.3em}#shopStars{font-size:20px;color:var(--soft);margin-bottom:20px}#shopStars b{color:#fff;font:400 24px/1 var(--mid)}
+#shop .stack{max-width:1090px;width:100%}#shop h2{margin-bottom:12px}#shopBack{box-shadow:0 0 0 6px var(--jet)}#shop svg{width:1em;height:1em;fill:currentColor;stroke:currentColor;stroke-width:3;stroke-linejoin:round;vertical-align:-.1em;margin-right:.3em}#shopStars{font-size:20px;color:var(--soft);margin-bottom:20px}#shopStars b{color:#fff;font:400 24px/1 var(--mid)}
+#shop .stack{display:grid;grid-template-columns:min(30vw,330px,52vh) minmax(0,1fr);column-gap:clamp(18px,4vw,48px);align-items:start}#shop h2,#shopStars{grid-column:1/-1}#stand{position:relative;aspect-ratio:1;border-radius:50%;overflow:hidden;background:var(--navy);cursor:grab;touch-action:none}#stand:active{cursor:grabbing}#stand img{position:absolute;inset:0;margin:auto;width:52%;translate:0 -2%}#stand canvas{position:absolute;inset:0;width:100%;height:100%}#stand.live img{display:none}#shopBack{grid-area:1/1/2/-1;justify-self:end;align-self:start}#shop h2{grid-row:1}body[data-mode=menu][data-screen=shop] #view{visibility:hidden}
 #balls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:22px;animation:none!important}#balls button{display:grid;justify-items:center;gap:7px;padding:14px 6px 13px;border-radius:26px;background:var(--navy);color:#fff;line-height:1;transition:transform .22s var(--spring),background .2s;animation:up .5s var(--spring) calc(.07s + var(--n)*.05s) backwards}
 #balls img{width:min(110px,72%);height:auto;aspect-ratio:1;transition:transform .35s var(--spring)}#balls b{font:400 17px/1 var(--mid)}#balls span{font:16px/1 var(--txt);color:var(--soft)}#balls button:not(.shut):hover{background:#1a2c66}#balls button:not(.shut):hover img{transform:scale(1.1) rotate(-14deg)}#balls [aria-pressed=true],#balls [aria-pressed=true]:hover{background:var(--blue)!important}#balls [aria-pressed=true] span{color:#fff}
 #balls .shut{background:#12151d;cursor:default}#balls .shut img{filter:brightness(.42) saturate(.6)}#balls .shut b{color:#9aa3b5}#balls .shut span{color:#fff}
-@media(max-width:640px){#balls{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}#balls button{padding:10px 3px 11px;border-radius:20px;gap:6px}#balls b{font-size:14px}#shopStars{margin-bottom:14px}}
-#trophies .stack{max-width:1060px;width:100%}#cups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:22px;animation:none!important}#cups div{display:grid;justify-items:center;align-content:start;gap:5px;padding:14px 8px 12px;border-radius:22px;background:#12151d;text-align:center;animation:up .5s var(--spring) calc(.07s + var(--n)*.05s) backwards}#cups svg{width:50px;height:50px;fill:none;stroke:#4a5368;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#cups b{font:400 16px/1.1 var(--mid);color:#9aa3b5}#cups span{font:15px/1.2 var(--txt);color:#8b94a8}#cups .got{background:var(--navy)}#cups .got svg{stroke:#fff}#cups .got b{color:#fff}#cups .got span{color:var(--soft)}#cupBack{float:right}#cups{clear:both}
+@media(max-width:640px){#shop .stack{grid-template-columns:minmax(0,1fr)}#stand{width:min(52vw,26vh);justify-self:center;margin-bottom:16px}#balls{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}#balls button{padding:10px 3px 11px;border-radius:20px;gap:6px}#balls b{font-size:14px}#shopStars{margin-bottom:14px}}
+#trophies .stack{max-width:1060px;width:100%}#cups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:22px;animation:none!important}#cups>*{position:relative;display:grid;padding:0;border-radius:22px;background:none;color:#fff;line-height:1.2;text-align:center;perspective:700px;animation:up .5s var(--spring) calc(.07s + var(--n)*.05s) backwards}#cups .face{display:grid;justify-items:center;align-content:start;gap:5px;padding:14px 8px 12px;border-radius:22px;background:#12151d;height:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;position:relative}
+#cups .turn{display:block;transform-style:preserve-3d;transition:transform .6s var(--spring)}#cups [aria-pressed=true] .turn{transform:rotateY(180deg)}#cups .got .face.date{position:absolute;inset:0;transform:rotateY(180deg);background:var(--blue);align-content:center}#cups .date b{font:400 25px/1 var(--fat)}#cups .got .face.date>span{color:#fff;font-size:18px}#cups .got:hover .face:not(.date){background:#1a2c66}
+#cups .got .face::after{content:"";position:absolute;inset:-20% auto -20% 0;width:34%;background:linear-gradient(90deg,#0000,#ffffff52 45%,#ffffff85 50%,#ffffff52 55%,#0000);transform:translateX(-160%) skewX(-18deg);animation:glint 6.5s calc(.9s + var(--i)*.13s) infinite}@keyframes glint{0%{transform:translateX(-160%) skewX(-18deg)}13%,100%{transform:translateX(460%) skewX(-18deg)}}
+#cups svg{width:50px;height:50px;fill:none;stroke:#4a5368;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}#cups b{font:400 16px/1.1 var(--mid);color:#9aa3b5}#cups .face>span{font:15px/1.2 var(--txt);color:#8b94a8}#cups .got .face:not(.date){background:var(--navy)}#cups .got svg{stroke:#fff}#cups .got b{color:#fff}#cups .got .face>span{color:var(--soft)}#cupBack{float:right}#cups{clear:both}
 .second{background:var(--navy);margin-left:10px}
 @media(max-width:900px){#cups{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:560px){#cups{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}}
 #wipe{position:fixed;inset:0;z-index:6;overflow:hidden;pointer-events:none;contain:strict}#wipe b,#wipe svg{position:absolute;left:0;top:0;width:60vmax;height:60vmax;border-radius:50%;transform:scale(0);will-change:transform}
@@ -171,7 +177,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
   @media(max-height:480px){#coach{top:auto;bottom:42px}#boost{top:118px;left:18px;transform:none}#banner{top:27%;padding-inline:110px}#curse{top:96px}}
   .byTouch{display:block;order:3}.byKeys,.solid dl.byKeys{display:none}.solid dl.byTouch{display:grid}
 }
-@media(max-height:480px){#cardText:has(+#cardTrophies:not(:empty)){display:none}.list{gap:5px}.list .big{min-height:48px;height:48px}.list .big span{white-space:nowrap}.list .big svg{width:54px;height:54px;left:-4px;top:-3px;border-width:4px}}
+@media(max-height:480px){#trophies h2{margin-bottom:30px}#over{gap:7px;padding-bottom:14px}#cardStars{font-size:44px;margin:8px 0 -4px}#over h2{font-size:38px}#cardFigures b{font-size:32px}#cardText{font-size:16px}#shopStars{margin-bottom:12px}#balls{gap:8px;margin:0}#balls button{padding:8px 3px 8px;gap:5px;border-radius:18px}#balls img{width:min(72px,72%)}#balls b{font-size:13px}#shop h2{margin-bottom:4px}#shop .stack{align-content:start}#cardText:has(+#cardTrophies:not(:empty)){display:none}.list{gap:5px}.list .big{min-height:48px;height:48px}.list .big span{white-space:nowrap}.list .big svg{width:54px;height:54px;left:-4px;top:-3px;border-width:4px}}
 @media(max-height:430px){#options dl{grid-template-columns:repeat(4,auto);justify-content:start}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
@@ -185,6 +191,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
 <link rel="modulepreload" href="./src/levels.js">
 <link rel="modulepreload" href="./src/plans.js">
 <link rel="modulepreload" href="./src/motion.js">
+<link rel="modulepreload" href="./src/season.js">
 <link rel="modulepreload" href="./src/audio.js">
 <link rel="modulepreload" href="./src/assets.js">
 <link rel="modulepreload" href="./vendor/three.module.min.js" fetchpriority="low">
@@ -208,6 +215,8 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
 <link rel="modulepreload" href="./src/replay.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/coach.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/powers.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/stand.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/tally.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/trophies.js">
 <link rel="modulepreload" href="./src/stadium.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/turf.js" fetchpriority="low">
@@ -252,6 +261,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
 <section id="shop" class="veil solid"><div class="stack">
   <h2 aria-label="Ball shop"><i style="--i:0">B</i><i style="--i:1">a</i><i style="--i:2">l</i><i style="--i:3">l</i> <i style="--i:4">s</i><i style="--i:5">h</i><i style="--i:6">o</i><i style="--i:7">p</i></h2>
   <p id="shopStars" style="--n:1"></p>
+  <div id="stand" style="--n:2" aria-hidden="true"><img src="data:," alt=""><canvas></canvas></div>
   <div id="balls" role="group" aria-label="Choose a ball"></div>
   <button class="alt" id="shopBack" style="--n:7">Back</button>
 </div></section>
@@ -287,7 +297,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
   </div>
 </section>
 
-<section id="over" class="sheet"><div id="cardStars"></div><h2 id="cardTitle"></h2><p id="cardText"></p><div id="cardTrophies"></div><div class="row"><button id="primary" class="go"></button><button id="retry">Play again</button><button data-menu>Menu</button></div></section>
+<section id="over" class="sheet"><div id="cardStars"></div><h2 id="cardTitle"></h2><div id="cardFigures"></div><p id="cardText"></p><div id="cardTrophies"></div><div class="row"><button id="primary" class="go"></button><button id="retry">Play again</button><button data-menu>Menu</button></div></section>
 <section id="paused" class="sheet"><h2>Paused</h2><div class="row"><button id="resume" class="go">Resume</button><button id="pauseRetry">Restart level</button><button data-menu>Menu</button></div></section>
 
 <script type="module" src="./src/main.js"></script>

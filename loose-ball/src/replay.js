@@ -1,7 +1,7 @@
 // Goal replays. The last few seconds of every match are kept on a tape, 60 pictures a second: where the
 // ball, the players and the mowers were, and what each player was doing. To show them again the tape is
 // laid over the match for one picture at a time. The rules stand still meanwhile and get everything back after.
-const FRAMES = 180, BALL = 7, ONE = 9, STATES = ['run', 'windup', 'swing', 'crouch', 'slide', 'getup', 'fallen', 'gutted', 'cheer', 'cast', 'stomp'];
+const FRAMES = 180, BALL = 7, ONE = 9, STATES = ['run', 'windup', 'swing', 'crouch', 'slide', 'getup', 'fallen', 'gutted', 'cheer', 'cast', 'stomp', 'dive'];
 export const FROM = -0.9, TO = 0.42; // seconds before and after the ball crosses the line
 
 // Full pace at first, then nearly standing still as the ball goes in.
@@ -12,14 +12,14 @@ export function createTape() {
   let tape = new Float64Array(0), size = 0, n = 0, goal = -1, kept = null;
   const frame = (sim, to, k) => {
     const b = sim.ball; to[k++] = b.x; to[k++] = b.y; to[k++] = b.z; to[k++] = b.vx; to[k++] = b.vy; to[k++] = b.vz; to[k++] = b.netted ? 1 : 0;
-    for (const d of sim.defenders) { to[k++] = d.x; to[k++] = d.y; to[k++] = d.z; to[k++] = d.heading; to[k++] = d.vx; to[k++] = d.vz; to[k++] = d.t; to[k++] = d.dash; to[k++] = STATES.indexOf(d.state) + (d.hook ? 100 : 0); }
+    for (const d of sim.defenders) { to[k++] = d.x; to[k++] = d.y; to[k++] = d.z; to[k++] = d.heading; to[k++] = d.vx; to[k++] = d.vz; to[k++] = d.t; to[k++] = d.dash; to[k++] = STATES.indexOf(d.state) + (d.hook ? 100 : 0) + (d.open ? 200 : 0); }
     for (const m of sim.mowers) { to[k++] = m.x; to[k++] = m.z; to[k++] = m.heading; }
   };
   // Sets the match to a point between pictures i and j.
   const lay = (sim, from, i, j, f) => {
     const mix = () => { const v = from[i] + (from[j] - from[i]) * f; i++; j++; return v; }, turn = () => { const a = from[j] - from[i], v = from[i] + Math.atan2(Math.sin(a), Math.cos(a)) * f; i++; j++; return v; }, b = sim.ball;
     b.x = mix(); b.y = mix(); b.z = mix(); b.vx = mix(); b.vy = mix(); b.vz = mix(); b.netted = from[i] > 0; i++; j++;
-    for (const d of sim.defenders) { d.x = mix(); d.y = mix(); d.z = mix(); d.heading = turn(); d.vx = mix(); d.vz = mix(); const s = from[i + 2], same = s === from[j + 2]; d.t = same ? from[i] + (from[j] - from[i]) * f : from[i]; d.dash = from[i + 1]; d.hook = s >= 100; d.state = STATES[s % 100]; i += 3; j += 3; }
+    for (const d of sim.defenders) { d.x = mix(); d.y = mix(); d.z = mix(); d.heading = turn(); d.vx = mix(); d.vz = mix(); const s = from[i + 2], same = s === from[j + 2]; d.t = same ? from[i] + (from[j] - from[i]) * f : from[i]; d.dash = from[i + 1]; d.hook = s % 200 >= 100; d.open = s >= 200 ? 1 : 0; d.state = STATES[s % 100]; i += 3; j += 3; }
     for (const m of sim.mowers) { m.x = mix(); m.z = mix(); m.heading = turn(); }
   };
   return {

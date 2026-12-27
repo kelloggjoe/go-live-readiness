@@ -17,6 +17,8 @@ import { texturesReady, canvasTexture, sharpen } from './materials.js';
 import { createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
 import { createBall, ballLook } from './ball.js';
+import { createStand } from './stand.js';
+import { tally } from './tally.js';
 import { createBetween } from './between.js';
 import { createTape, pace as replayPace, FROM, TO } from './replay.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
@@ -144,10 +146,10 @@ function pose() {
     d.heading = Math.atan2(sim.ball.x - d.x, sim.ball.z - d.z); d.vx = Math.sin(d.heading) * 3.4; d.vz = Math.cos(d.heading) * 3.4;
   });
 }
-function card(title, text, primary, action, got = -1) {
+function card(title, text, primary, action, got = -1, figures = []) {
   mode = 'over'; document.body.dataset.mode = 'over'; releaseAll();
   $('cardStars').hidden = got < 0; $('cardStars').innerHTML = got < 0 ? '' : starRow(got); $('cardTrophies').innerHTML = news().map((t) => `<div>${icon(t)}<b>${t.name}</b><span>${t.how}</span></div>`).join(''); $('cardTitle').textContent = title; $('cardText').textContent = text; $('primary').textContent = primary; $('primary').onclick = action;
-  $('retry').hidden = action === retry; $('primary').focus({ preventScroll: true }); resize();
+  $('retry').hidden = action === retry; $('primary').focus({ preventScroll: true }); resize(); tally($('cardFigures'), figures, $('cardStars'), still);
 }
 const retry = () => (mode === 'menu' ? null : start());
 const BOSS_AT = SOCCER.map((l, i) => (isBoss(l) ? i : -1)).filter((i) => i >= 0);
@@ -158,8 +160,8 @@ function finish() {
     const t = sim.time, record = !S.best[S.level] || t < S.best[S.level]; if (record) { S.best[S.level] = t; save('best', S.best); }
     const got = sim.starCount, had = starTotal(); if (got > (S.stars[S.level] ?? 0)) { S.stars[S.level] = got; save('stars', S.stars); } if (game === 'soccer') wonSeason(BOSS_AT);
     const won = game === 'soccer' ? SHELF.filter((b) => unlocked(b) && !unlocked(b, had)).map((b) => b.name) : [];
-    const last = S.level === S.levels.length - 1;
-    card(last ? 'You did it' : game === 'football' ? 'Touchdown!' : 'Goal!', `${won.length ? `New ball unlocked: ${won.join(' and ')}. ` : ''}${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${S.best[S.level].toFixed(1)}`}. Lives lost: ${MAX_KICKS - sim.kicksLeft}. Nutmegs: ${sim.nutmegs}.${last ? '' : ` Up next: ${S.levels[S.level + 1].tip}`}`, last ? 'Back to menu' : `Next: ${S.levels[S.level + 1].name}`, last ? home : () => play(S.level + 1), got);
+    const last = S.level === S.levels.length - 1, lost1 = MAX_KICKS - sim.kicksLeft;
+    card(last ? 'You did it' : game === 'football' ? 'Touchdown!' : 'Goal!', `${won.length ? `New ball unlocked: ${won.join(' and ')}. ` : ''}${last ? '' : `Up next: ${S.levels[S.level + 1].tip}`}`, last ? 'Back to menu' : `Next: ${S.levels[S.level + 1].name}`, last ? home : () => play(S.level + 1), got, [[t, record ? 'seconds, your best yet' : `seconds, best ${S.best[S.level].toFixed(1)}`, 1], [sim.nutmegs, sim.nutmegs === 1 ? 'nutmeg' : 'nutmegs'], [lost1, lost1 === 1 ? 'life lost' : 'lives lost']]);
   } else card('Out of lives', S.levels[S.level].tip, 'Try again', retry);
 }
 function pause(on) {
@@ -342,8 +344,8 @@ function follow(dt) {
   const sx = sim.slope.x, sz = sim.slope.z, side = sx * Math.cos(yaw) - sz * Math.sin(yaw), back = sx * Math.sin(yaw) + sz * Math.cos(yaw);
   if (sim.tilting) { roll += (side * 0.036 - roll) * (1 - Math.exp(-5 * dt)); if (!calm) { camera.rotateZ(roll); camera.rotateX(back * 0.012); }
     $('slopeDot').style.transform = `translate(${side * 4.4}px,${back * 4.4}px)`; }
-  const fov = (camera.aspect < 0.8 ? 74 : 62) + (sim.bursting && !calm ? 9 : 0) - (mode !== 'menu' && sim.phase === 'goal' && game === 'soccer' ? 9 : 0);
-  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-8 * dt)); camera.updateProjectionMatrix(); }
+  const fov = (camera.aspect < 0.8 ? 74 : 62) + (rushing() ? 15 : 0) - (mode !== 'menu' && sim.phase === 'goal' && game === 'soccer' ? 9 : 0);
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-(rushing() ? 11 : 7) * dt)); camera.updateProjectionMatrix(); }
 }
 
 const arrows = Array.from({ length: 6 }, () => { const el = document.createElement('i'); el.hidden = true; $('arrows').append(el); return { el, kind: '', on: false }; }), local = new THREE.Vector3();
@@ -464,6 +466,9 @@ function advance(dt, raw = dt) {
   if (mode === 'game' && ((sim.phase === 'goal' && (again.done || sim.phaseTime > 1.9)) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
 
+// Bursting along the ground or through the air, as the picture should show it.
+const rushing = () => mode === 'game' && !again.on && sim.bursting && !calm && sim.phase === 'play'; let beat = 0;
+const plinth = createStand(renderer, scene, $('stand'), still);
 const between = createBetween(), STEP = 1 / 120; let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -472,8 +477,12 @@ function frame(now) {
   // Nothing to draw while paused or behind the solid menus.
   const screen = document.body.dataset.screen, idle = mode === 'paused' || (mode === 'menu' && (screen === 'shop' || screen === 'options' || screen === 'trophies'));
   if (settled && now >= settled) resize();
+  if (mode === 'menu' && screen === 'shop' && !lost) plinth.frame(dt);
   if (lost || (idle && dirty <= 0)) return; dirty--;
   if (mode !== 'paused') { clock += dt; if (mode !== 'menu') advance(dt); draw(dt); }
+  const tense = mode === 'game' && !S.lesson && !again.on && intro <= 0 && sim.kicksLeft === 1 && sim.phase === 'play'; lens.last += ((tense ? 1 : 0) - lens.last) * Math.min(1, dt * 2.5);
+  if (tense && (beat -= dt) <= 0) { beat = 0.62 + 0.4 * Math.min(1, Math.max(0, (sim.ball.z - GOAL.z) / 60)); sound('heart'); } // quicker as you get near the goal
+  lens.rush += ((rushing() ? 1 : 0) - lens.rush) * Math.min(1, dt * (rushing() ? 9 : 5));
   lens.hurt += ((mode === 'game' && sim.phase === 'kicked' ? 1 : 0) - lens.hurt) * Math.min(1, dt * 6); lens.render(scene, camera, clock); for (const v of gone.splice(0)) v.dispose();
   if (mode === 'game' || (mode === 'menu' && !idle)) keepPace(raw);
 }
@@ -484,7 +493,7 @@ function draw(dt) {
   between.show(sim, mode === 'menu' ? 1 : 1 + spare / STEP); picture(dt); between.restore();
 }
 function picture(dt) {
-  if (mode === 'game' && !again.on) ball.soil(sim.ball, dt, plan.sky.wet ?? 0.1); ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
+  if (mode === 'game' && !again.on) ball.soil(sim.ball, dt, plan.sky.wet ?? 0.1); ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock, renderer.domElement.height * (lens.on ? lens.scale : 1));
   sim.defenders.forEach((d, i) => {
     const { view, ring } = players[i], iced = sim.power?.kind === 'freeze'; view.setFrost(iced ? Math.min(1, (sim.power.secs - sim.power.t) * 8, sim.power.t * 3) * 0.85 : 0); view.update(d, iced ? 0 : dt, camera, sight, sim.ball);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
@@ -516,7 +525,7 @@ function shades() {
 // Some matches need shaders and textures that others do not. Get them all ready while the title is up, a bit at
 // a time, and not on the way into a match. One match of each kind is laid out for as long as it takes to ask.
 async function warmUp() {
-  const mine = ++warming, kinds = [(l) => l.holes?.length, (l) => l.pads?.length, (l) => l.mowers?.length, (l) => l.dark, (l) => l.defenders.some((d) => d.role === 'ref')].map((has) => SOCCER.find(has)).filter(Boolean);
+  const mine = ++warming, kinds = [(l) => l.holes?.length, (l) => l.pads?.length, (l) => l.mowers?.length, (l) => l.sprinklers?.length, (l) => l.dark, (l) => l.defenders.some((d) => d.role === 'ref')].map((has) => SOCCER.find(has)).filter(Boolean);
   await stadium.holes.ready(); lens.warm(scene, camera);
   for (const l of kinds) {
     await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 600 }) : setTimeout(r, 60)));
@@ -535,7 +544,7 @@ const idle = setInterval(() => { if (mode !== 'game' && !lost) sharper(); }, 250
 
 setGame(S.game); await breathe(); lay(); resize(); lens.warm(scene, camera);
 await breathe(); await lens.built(shades()); await lens.rehearse(scene, camera, () => !lost, waiting);
-requestAnimationFrame((t) => { frame(t); ready({ show, start: () => start(), arcade: () => { S.arcade = true; start(); }, lesson: () => { S.arcade = false; warmUpFirst(Object.assign(() => show('options'), { label: 'Back' })); }, ball: setBall, option: setOption }); warmUp(); });
+requestAnimationFrame((t) => { frame(t); ready({ show, start: () => start(), arcade: () => { S.arcade = true; start(); }, lesson: () => { S.arcade = false; warmUpFirst(Object.assign(() => show('options'), { label: 'Back' })); }, ball: setBall, stand: (id, drop) => plinth.set(id, drop), option: setOption }); warmUp(); });
 sharpen((swap) => new Promise((done) => swaps.push({ swap, done }))).then(() => clearInterval(idle));
 
 // Handy in the browser console: looseBall.sim, looseBall.play(2).

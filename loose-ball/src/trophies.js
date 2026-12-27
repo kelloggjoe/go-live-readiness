@@ -24,10 +24,11 @@ export const TROPHIES = [
   { id: 'ten', name: 'Double figures', how: 'Reach arcade round 10', icon: 'M4 7l3-2v14M13 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z' },
   { id: 'champ', name: 'Champions', how: 'Win every match of the season', icon: 'M7 3h10v7a5 5 0 0 1-10 0zM7 5H3c0 4 2 6 4 6M17 5h4c0 4-2 6-4 6M12 15v4M8 21h8' },
 ];
-const got = new Set(store.get('trophies', [])), fresh = []; // fresh: earned and not shown yet
+const got = new Set(store.get('trophies', [])), dates = store.get('trophy-dates', {}), fresh = []; // fresh: earned and not shown yet
 export const has = (id) => got.has(id), found = () => got.size;
+export const wonOn = (id) => (dates[id] ? new Date(dates[id]) : null); // nothing for those found before dates were kept
 export const icon = (t) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${t.icon}"/></svg>`;
-export function award(id, quiet = false) { if (got.has(id)) return false; got.add(id); store.set('trophies', [...got]); if (!quiet) fresh.push(TROPHIES.find((t) => t.id === id)); return true; }
+export function award(id, quiet = false) { if (got.has(id)) return false; got.add(id); store.set('trophies', [...got]); if (!quiet) { dates[id] = Date.now(); store.set('trophy-dates', dates); } if (!quiet) fresh.push(TROPHIES.find((t) => t.id === id)); return true; }
 export const news = () => fresh.splice(0);
 // For anyone who was playing before there were trophies. The menu calls this once their results are loaded.
 export function backdate() { if (S.game !== 'soccer') return; if (Object.keys(S.best).length) award('off', true); if (S.far >= 10) award('ten', true); }

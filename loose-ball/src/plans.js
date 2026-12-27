@@ -22,6 +22,8 @@
 //          these, and saved stars and times find their new places by it. See main.js.
 // boss:    one giant, as [kind, x, z, speed, windup, spell]. Kinds are in sim.js.
 // hunter:  a mower that comes after you, as [x, z, speed, size].
+// sprinklers: as [x, z]. They come on in turn and leave the grass slick.
+// gk:      what kind of goalkeeper: 'line', 'rush', 'dive', or '' for an ordinary one. Left out, they take turns.
 // dark:    true = defenders patrol with torches and only chase what they see.
 // tilt:   { power, period }. The pitch tips a new way every period seconds.
 
@@ -93,7 +95,7 @@ export const PLANS = [
     rows: [['chase', 4, [-10, 0, 10], [0, 2]], ['hold', -8, [-22, -11, 0, 11, 22], [1, 3]], ['hold', -24, [-21, -10, 0, 10, 21], [2]], ['hold', -40, [-20, -12, -4, 4, 12, 20], [1, 4]]],
   },
   {
-    name: 'World final', tip: 'Two full teams would be fairer.', sky: night,
+    name: 'World final', gk: 'line', tip: 'Two full teams would be fairer.', sky: night,
     ball: { x: -5, z: 30 }, press: 3, sprint: 4, speed: 6.6, windup: 0.39, keeper: 3.6,
     rows: [['chase', 10, [-14, -5, 5, 14], [0, 3]], ['hold', -4, [-22, -11, 0, 11, 22], [1, 3]], ['hold', -20, [-24, -14, -5, 5, 14, 24], [2, 3]], ['hold', -39, [-20, -12, -4, 4, 12, 20], [1, 4]]],
   },
@@ -563,6 +565,41 @@ export const PLANS = [
     ball: { x: 0, z: 24 }, press: 2, sprint: 1, speed: 6.2, windup: 0.44, keeper: 3.4,
     mowers: [[-31, 15, 31, 15, 11], [31, 11, -31, 11, 10], [-20, 6, -20, -18, 8], [20, -18, 20, 6, 8], [-31, -8, 31, -23, 11], [31, -8, -31, -23, 11], [-31, -29, 31, -29, 12], [31, -35, -31, -35, 10]],
     rows: [['chase', 6, [-9, 0, 9], [1]], ['hold', -5, [-12, 0, 12]], ['hold', -15, [-8, 8], [0]], ['hold', -25, [-15, 0, 15]], ['hold', -42, [-14, -5, 5, 14], [1, 2]]],
+  },
+  {
+    name: 'Sprinklers on', added: 4, tip: 'Wet grass is slick. Get your line right before you reach it.', sky: day,
+    ball: { x: 0, z: 22 }, press: 1, sprint: 0, speed: 5.8, windup: 0.48, keeper: 2.8, sprinklers: [[-7, 9], [8, 2], [-6, -12], [7, -24]],
+    rows: [['chase', 0, [-9, 9]], ['hold', -14, [-15, 0, 15]], ['hold', -28, [-10, 10]], ['hold', -41, [-12, 0, 12]]],
+  },
+  {
+    name: 'Slip road', added: 4, tip: 'They cannot turn on it either. Cut back and watch them go down.', sky: gold,
+    ball: { x: -8, z: 24 }, press: 2, sprint: 1, speed: 6, windup: 0.47, keeper: 2.9, sprinklers: [[-8, 11], [1, 5], [9, -4], [3, -14], [-6, -22], [2, -33]],
+    rows: [['chase', 3, [-12, 0, 12]], ['hold', -10, [-16, 16]], ['hold', -21, [-12, 6]], ['hold', -40, [-13, 0, 13], [1]]],
+  },
+  {
+    name: 'Morning dew', added: 4, tip: 'Mowers and wet grass. Leave yourself room to stop.', sky: gold,
+    ball: { x: 0, z: 24 }, press: 1, sprint: 1, speed: 6, windup: 0.46, keeper: 3, sprinklers: [[-10, 12], [10, 8], [0, -8], [-12, -24], [12, -26]], mowers: [[-31, 2, 31, 2, 7], [31, -17, -31, -17, 7]],
+    rows: [['chase', 9, [-10, 10]], ['hold', -10, [-14, 14]], ['hold', -30, [-9, 9]], ['hold', -42, [-12, 0, 12]]],
+  },
+  {
+    name: 'Water break', added: 4, tip: 'Hop over the wettest part. Nothing slows you in the air.', sky: dusk,
+    ball: { x: 6, z: 22 }, press: 2, sprint: 1, speed: 6.2, windup: 0.45, keeper: 3.1, sprinklers: [[-18, 4], [-9, 4], [0, 4], [9, 4], [18, 4], [-13, -20], [-4, -20], [5, -20], [14, -20]],
+    rows: [['chase', 10, [-9, 9], [1]], ['hold', -8, [-15, -4, 7, 18]], ['hold', -28, [-10, 0, 10]], ['hold', -41, [-14, 0, 14], [1]]],
+  },
+  {
+    name: 'Car wash', added: 4, tip: 'One dry lane down the middle, and everybody knows it.', sky: day,
+    ball: { x: 0, z: 24 }, press: 2, sprint: 1, speed: 6.3, windup: 0.45, keeper: 3.2, sprinklers: [[-7, 14], [7, 10], [-7, 4], [7, 0], [-7, -6], [7, -10], [-7, -16], [7, -20], [-7, -26], [7, -30]],
+    rows: [['chase', 7, [-3, 3]], ['hold', -4, [-16, 0, 16]], ['hold', -15, [-1, 12]], ['hold', -26, [-12, 1]], ['hold', -41, [-14, -5, 5, 14], [1, 2]]],
+  },
+  {
+    name: 'Wet weather', added: 4, tip: 'Sprinters slide furthest. Make them turn.', sky: night,
+    ball: { x: 0, z: 26 }, press: 3, sprint: 3, speed: 6.3, windup: 0.44, keeper: 3.3, sprinklers: [[-12, 14], [4, 9], [15, 2], [-5, -4], [8, -13], [-14, -16], [0, -26], [14, -30]],
+    rows: [['chase', 6, [-12, 0, 12], [1]], ['hold', -8, [-17, -6, 6, 17]], ['hold', -22, [-12, 0, 12]], ['hold', -41, [-15, -5, 5, 15], [0, 3]]],
+  },
+  {
+    name: 'Flash flood', added: 4, tip: 'All of it is wet and four mowers are out. Think two moves ahead.', sky: night,
+    ball: { x: 0, z: 24 }, press: 2, sprint: 1, speed: 6.3, windup: 0.44, keeper: 3.3, sprinklers: [[-15, 13], [0, 13], [15, 13], [-8, 1], [8, 1], [-17, -9], [0, -9], [17, -9], [-9, -22], [9, -22], [0, -34]], mowers: [[-31, 7, 31, 7, 7], [31, -4, -31, -4, 8], [-31, -16, 31, -16, 8], [31, -29, -31, -29, 8]],
+    rows: [['chase', 10, [-9, 9]], ['hold', -11, [-12, 5]], ['hold', -24, [-14, 0, 14]], ['hold', -42, [-14, -5, 5, 14], [1, 2]]],
   },
   {
     name: 'The groundsman', added: 3, tip: 'He mows whatever is in front of him, his own side too. He cannot turn quickly.', sky: gold,

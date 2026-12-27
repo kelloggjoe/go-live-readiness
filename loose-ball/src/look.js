@@ -73,7 +73,7 @@ export function createLens(renderer) {
   // Grading is done at the size of the scene. When that is smaller than the screen the finished colours are then enlarged,
   // which takes a few looks a pixel, where grading the big picture would do all of these sums over again for no gain.
   const GRAIN = 'gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + time * 5.6, vec2(.06711056, .00583715)))) - .5) * .012;';
-  const grade = quad(`uniform sampler2D t, glow; uniform vec2 px; uniform vec3 warm; uniform float time, hurt, light;
+  const grade = quad(`uniform sampler2D t, glow; uniform vec2 px; uniform vec3 warm; uniform float time, hurt, light, rush, last;
     // The engine's own film curve, which it leaves out of anything not drawn straight to the screen.
     vec3 film(vec3 c) {
       c = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777) * (c * light / .6);
@@ -87,11 +87,15 @@ export function createLens(renderer) {
       #endif
       vec3 k = film(c + texture2D(glow, v).rgb * .16); float l = dot(k, vec3(.2126, .7152, .0722)); k = mix(vec3(l), k, 1.06); k *= mix(warm, vec3(1.02, 1., .97), smoothstep(.0, .6, l));
       vec2 q = v - .5; k *= 1. - dot(q, q) * .42; k = mix(k, k * vec3(1.15, .55, .5), hurt * smoothstep(.12, .5, dot(q, q)));
+      if (last > .001) { float g = dot(k, vec3(.2126, .7152, .0722)); k = mix(k, vec3(g), last * .36) * (1. - last * .7 * dot(q, q)); } // on your last life
+      if (rush > .01) { // thin streaks running out of the middle, at the edges only
+        float r = length(q), a = atan(q.y, q.x) * 15.; for (int i = 0; i < 2; i++) { float c = floor(a), f = a - c - .5, h = fract(sin(c * 12.9898 + float(i) * 7.) * 43758.5453), at = fract(h * 9. + time / 97. * floor(3. + h * 3.)) * .95 + .12;
+          k += rush * .34 * step(.42, h) * smoothstep(.09 + h * .08, 0., abs(f)) * smoothstep(.3, .56, r) * smoothstep(at - .3, at, r) * step(r, at); a = a * 1.71 + 3.; } }
       gl_FragColor = sRGBTransferOETF(vec4(max(k, 0.), 1.));
       #if !LATER
         ${GRAIN}
       #endif
-    }`, { t: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, warm: { value: new THREE.Color(0.95, 0.99, 1.07) }, time: { value: 0 }, hurt: { value: 0 }, light: { value: 1 } }, { defines: { LATER: 0 }, toneMapped: false });
+    }`, { t: { value: null }, glow: { value: null }, px: { value: new THREE.Vector2() }, warm: { value: new THREE.Color(0.95, 0.99, 1.07) }, time: { value: 0 }, hurt: { value: 0 }, light: { value: 1 }, rush: { value: 0 }, last: { value: 0 } }, { defines: { LATER: 0 }, toneMapped: false });
   // Stretched plainly the picture goes soft, so it is enlarged along a curve that keeps edges crisp,
   // held between the colours nearby so nothing rings. Five looks do for sixteen.
   const enlarge = quad(`uniform sampler2D t; uniform vec2 px; uniform float time;
@@ -109,7 +113,7 @@ export function createLens(renderer) {
   const caughtUp = async () => { const gl = renderer.getContext(), mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); for (let t = performance.now(); mark && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost() && performance.now() - t < 2500;) await new Promise((r) => setTimeout(r, 4)); if (mark) gl.deleteSync(mark); };
   const size = new THREE.Vector2(), read = (mat, from) => { mat.uniforms.t.value = from.texture; mat.uniforms.px.value.set(1 / from.width, 1 / from.height); return mat; };
   const lens = {
-    on: DETAIL.effects, hurt: 0,
+    on: DETAIL.effects, hurt: 0, rush: 0, last: 0,
     get samples() { return samples; }, set samples(n) { if (n !== samples) { samples = n; target?.dispose(); target = null; } }, // call resize() after changing this or scale
     get scale() { return scale; }, set scale(k) { scale = k; }, // size of the scene compared with the canvas
     // Gets every shader ready for the picture it will be drawn into, without holding anything up:
@@ -148,7 +152,7 @@ export function createLens(renderer) {
       const auto = renderer.autoClear; renderer.setRenderTarget(target); renderer.render(world, camera); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; // every pass covers its whole picture, so nothing needs clearing first
       let from = target; mips.forEach((m, i) => { pass(read(i ? down : first, from), m); from = m; });
       for (let i = LEVELS - 1; i > 0; i--) pass(read(up, mips[i]), mips[i - 1]);
-      const g = read(grade, target).uniforms; g.glow.value = mips[0].texture; g.time.value = (clock * 60) % 97; g.hurt.value = lens.hurt; g.light.value = renderer.toneMappingExposure; pass(grade, done); if (done) { read(enlarge, done).uniforms.time.value = g.time.value; pass(enlarge, null); } renderer.autoClear = auto; renderer.shadowMap.autoUpdate = true;
+      const g = read(grade, target).uniforms; g.glow.value = mips[0].texture; g.time.value = (clock * 60) % 97; g.hurt.value = lens.hurt; g.rush.value = lens.rush; g.last.value = lens.last; g.light.value = renderer.toneMappingExposure; pass(grade, done); if (done) { read(enlarge, done).uniforms.time.value = g.time.value; pass(enlarge, null); } renderer.autoClear = auto; renderer.shadowMap.autoUpdate = true;
     },
   };
   return lens;

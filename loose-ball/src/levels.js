@@ -10,13 +10,14 @@ function pickSprinters(team, count, speed = SPRINT.speed) {
   return team;
 }
 
-const SOCCER = PLANS.map(({ rows, speed, windup, keeper, sprint = 0, refs = [], boss, ...level }) => ({
+const KEEPERS = ['', 'line', 'rush', 'dive']; // the season and arcade take them in turn. '' is an ordinary one
+const SOCCER = PLANS.map(({ rows, speed, windup, keeper, sprint = 0, refs = [], boss, gk, ...level }, i) => ({
   ...level,
   defenders: [
     ...pickSprinters(rows.flatMap(([role, z, xs, slide = []]) => xs.map((x, i) => ({ role, x, z, speed: speed - (i % 3) * 0.1, windup, slide: slide.includes(i) }))), sprint),
     ...refs.map(([spell, x, z]) => ({ role: 'ref', spell, x, z, speed: 2.2, windup: 1 })),
     ...(boss ? [{ role: BOSSES[boss[0]].role, boss: boss[0], x: boss[1], z: boss[2], speed: boss[3], windup: boss[4], ...(boss[5] ? { spell: boss[5] } : {}) }] : []),
-    ...(keeper ? [{ role: 'keeper', x: 0, z: -51.6, speed: keeper, windup: windup - 0.08 }] : []),
+    ...(keeper ? [{ role: 'keeper', x: 0, z: -51.6, speed: keeper, windup: windup - 0.08, gk: gk ?? (i < 3 || boss || level.hunter ? '' : KEEPERS[i % 4]) }] : []),
   ],
 }));
 
@@ -59,8 +60,10 @@ function placeStars(level, i, last) {
   return { ...level, stars: out };
 }
 // i only varies the pattern. The eased matches take numbers after everyone else's, so adding them moved no other star.
-const regular = SOCCER.filter((l) => !l.added), spare = SOCCER.filter((l) => l.added).sort((p, q) => (p.added === 3) - (q.added === 3)); // bosses joined last
+const JOINED = [3, 4]; // 1 and 2 count as one group, in the order they are played
+const regular = SOCCER.filter((l) => !l.added), spare = SOCCER.filter((l) => l.added).sort((p, q) => JOINED.indexOf(p.added) - JOINED.indexOf(q.added)); // each group takes its places after the one before
 export { LESSON };
+export const keeperTip = (l) => ({ line: 'The keeper stays on his line', rush: 'The keeper rushes out', dive: 'The keeper dives early' })[l.defenders.find((d) => d.role === 'keeper')?.gk];
 export const isBoss = (l) => !!l.hunter || l.defenders.some((d) => d.boss);
 export const LEVELS = SOCCER.map((l) => placeStars(l, l.added ? regular.length + spare.indexOf(l) : regular.indexOf(l), -46));
 export const FOOTBALL = GRIDIRON.map((l, i) => placeStars(l, i, -38));
@@ -72,7 +75,7 @@ const FULL = 30, LINES = [-28, -16, -40, -22, -34, -10, -43];
 export function arcadeRound(n, game) {
   const football = game === 'football', speed = (Math.min(6.6, 5.4 + n * 0.07) + Math.max(0, n - FULL) * 0.04) * (football ? 0.88 : 1), windup = Math.max(0.38, 0.52 - n * 0.008) + (football ? 0.06 : 0);
   const defenders = Array.from({ length: Math.min(n, FULL) }, (_, k) => {
-    if (k === 3 && !football) return { role: 'keeper', x: 0, z: -51.6, speed: Math.min(3.7, 2.4 + n * 0.06), windup: windup - 0.08 };
+    if (k === 3 && !football) return { role: 'keeper', x: 0, z: -51.6, speed: Math.min(3.7, 2.4 + n * 0.06), windup: windup - 0.08, gk: KEEPERS[n % 4] };
     const d = { role: k % 5 === 0 && k < 20 ? 'chase' : 'hold', x: (((k * 0.618034 + 0.5) % 1) - 0.5) * 46, z: LINES[k % LINES.length], speed: speed - (k % 3) * 0.1, windup, slide: k % 5 === 4 };
     if (k % 6 === 5 && !d.slide) d.sprint = SPRINT.speed * (football ? 0.95 : 1); return d;
   });
