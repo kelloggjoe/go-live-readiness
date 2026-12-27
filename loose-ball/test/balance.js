@@ -12,6 +12,12 @@ const ROUTES = {
   'Long jump': [[-6, [-15, -4], [0, -4], [15, -4]], [-28, [-10, -26], [10, -26]]],
   'Bounce house': [[-1, [0, 1]]],
   'Last light': [[0, [-12, 3], [12, 3]]],
+  'Island hopping': [[8.5, [-6, 11], [6, 11]], [-10.5, [-15, -8], [0, -8], [15, -8]], [-29.5, [-7, -27], [7, -27]]],
+  'Leap of faith': [[-3, [-19, 0], [19, 0]]],
+  'Moon landing': [[12, [-13, 14.5], [13, 14.5]], [-23, [-15, -20.5], [0, -20.5], [15, -20.5]]],
+  Zigzag: [[1, [17, 0]], [-14, [-16, -15]], [-29, [17, -30]]],
+  Tightrope: [[-20, [0, -20]]],
+  'Ridge run': [[-18, [0, -18]]],
 };
 const target = (s, name, aim) => {
   const b = s.ball, leg = ROUTES[name]?.find(([z]) => b.z > z);
@@ -77,7 +83,7 @@ const game = has('football') ? 'football' : 'soccer', arcade = has('arcade'), LE
 const LIMIT = 45; // games per bot, seconds of play before giving up
 
 function play(i) {
-  const level = { ...LEVELS[i], route: arcade ? '' : (game === 'football' ? SOCCER.filter((l) => !l.eased) : SOCCER)[i].name }, row = [];
+  const level = { ...LEVELS[i], route: arcade ? '' : (game === 'football' ? SOCCER.filter((l) => !l.added) : SOCCER)[i].name }, row = [];
   for (const p of [level.ball, ...level.defenders]) for (const h of level.holes ?? []) {
     if (!h.opens && inOutline(h, p.x, p.z, 0.4)) { console.error(`${level.name}: something starts in the hole at ${h.x}, ${h.z}`); process.exitCode = 1; }
   }

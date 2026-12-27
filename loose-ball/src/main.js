@@ -58,29 +58,34 @@ let mode = 'menu'; // menu | game | paused | over
 const gone = []; let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
 async function setGame(g) {
   if (g === 'football') await loadKit(g); // not in the menu for now, so only fetched when asked for
-  game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadBest(); stars = loadStars(); far = store.get(`arcade-${g}`, 0);
+  game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadSaved('best'); stars = loadSaved('stars'); far = store.get(`arcade-${g}`, 0);
   setBall(); stadium.setGame(g); document.body.dataset.game = g;
   $('tagline').firstChild.textContent = g === 'football' ? 'You are the ball, and it is not round. Get over the goal line without getting booted.' : 'You are the ball. Get yourself into the goal before somebody boots you back up the pitch.';
 }
-const bestKey = () => (game === 'football' ? 'best-football-v2' : 'best-v4'), starKey = () => (game === 'football' ? 'stars-football' : 'stars-soccer-v2');
-// Three matches were added after the second, so soccer times and stars saved before that move up to match.
-const moveUp = (old) => Object.fromEntries(Object.entries(old).map(([i, v]) => [i > 1 ? +i + 3 : i, v]));
-function loadStars() {
-  let now = store.get(starKey(), null); if (!now) { now = game === 'football' ? {} : moveUp(store.get('stars-soccer', {})); store.set(starKey(), now); } return now;
+// Times and stars are saved by match name, so adding matches never mixes them up. They used to be saved
+// by number: OLD has those keys, newest first, and which matches had been added by then.
+const OLD = {
+  soccer: { best: [['best-v4', 1], ['best-v3', 0], ['best-v2', 0, true]], stars: [['stars-soccer-v2', 1], ['stars-soccer', 0]] },
+  football: { best: [['best-football-v2', 0], ['best-football', 0, true]], stars: [['stars-football', 0]] },
+};
+function loadSaved(what) {
+  const key = `${what}-by-name-${game}`; let named = store.get(key, null);
+  if (!named) {
+    const [old, by, cut] = OLD[game][what].find(([k]) => store.get(k, null)) ?? ['', 0], list = LEVELS.filter((l) => (l.added ?? 0) <= by); named = {};
+    // The oldest times also count six matches (24 to 29) that were taken out.
+    for (const [i, v] of Object.entries(store.get(old, {}))) { const l = cut && i > 23 ? (i > 29 ? list[i - 6] : null) : list[i]; if (l) named[l.name] = v; }
+    // Later balls cost more stars now that there are more to find, so keep the ones already won.
+    if (what === 'stars' && game === 'soccer') { const had = Object.values(named).reduce((n, v) => n + v, 0); store.set('balls-kept', BALLS.filter((q) => q.was <= had).map((q) => q.id)); }
+    store.set(key, named);
+  }
+  return Object.fromEntries(LEVELS.map((l, i) => [i, named[l.name]]).filter(([, v]) => v));
 }
+const save = (what, all) => store.set(`${what}-by-name-${game}`, Object.fromEntries(Object.entries(all).map(([i, v]) => [LEVELS[i].name, v])));
 // The ball you roll as. Collecting stars in the season unlocks more of them.
-const starTotal = () => Object.values(stars).reduce((n, s) => n + s, 0), unlocked = (b, n = starTotal()) => n >= b.stars;
+const starTotal = () => Object.values(stars).reduce((n, s) => n + s, 0), unlocked = (b, n = starTotal()) => n >= b.stars || store.get('balls-kept', []).includes(b.id);
 function setBall() {
   const b = BALLS.find((q) => q.id === store.get('ball', 'classic')), id = b && (game === 'football' || unlocked(b)) ? b.id : 'classic';
   if (ball) { scene.remove(ball.mesh); ball.mesh.material.dispose(); } ball = createBall(game, id); ball.id = id; scene.add(ball.mesh);
-}
-// Best times are kept by level number. Six levels (24 to 29) were taken out,
-// so times saved before that move down to match.
-function loadBest() {
-  const now = store.get(bestKey(), null); if (now) return now;
-  const old = store.get(game === 'football' ? 'best-football' : 'best-v2', {}), moved = {};
-  for (const [i, t] of Object.entries(old)) if (i < 24) moved[i] = t; else if (i > 29) moved[i - 6] = t;
-  const out = game === 'football' ? moved : moveUp(store.get('best-v3', moved)); store.set(bestKey(), out); return out;
 }
 const eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
 
@@ -121,7 +126,8 @@ function banner(title, sub = '', secs = 1.4) { $('bannerTitle').textContent = ti
 // The three screens you see when not playing. Season is the fixture list.
 function show(screen) {
   arcade = false; round = 1; load(level); mode = 'menu'; pose(); aimCamera(); eye.copy(want); look.copy(wantLook); document.body.dataset.mode = 'menu'; document.body.dataset.screen = screen;
-  $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}, ${stars[i] ?? 0} of 3 stars"><i>${i + 1}</i><b>${l.name}</b>${starRow(stars[i] ?? 0)}</button>`).join('');
+  let keep = $('levels').scrollTop; $('levels').innerHTML = LEVELS.map((l, i) => `<button id="level${i}" data-i="${i}" aria-pressed="${i === level}" aria-label="${i + 1}. ${l.name}${best[i] ? ', won' : ''}, ${stars[i] ?? 0} of 3 stars"><i>${i + 1}</i><b>${l.name}</b>${starRow(stars[i] ?? 0)}</button>`).join('');
+  const list = $('levels'), at = $('level' + level); if (screen === 'season') { const to = at.offsetTop - list.offsetTop; if (to < keep || to + at.offsetHeight > keep + list.clientHeight) keep = to - (list.clientHeight - at.offsetHeight) / 2; list.scrollTop = keep; }
   const l = LEVELS[level], facts = [`${l.defenders.length} players`, ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])], won = Object.keys(best).length;
   $('fixture').innerHTML = `<b>${level + 1}. ${l.name}</b> <span>${facts.join(', ')}. ${l.tip}</span>`;
   $('seasonLine').textContent = won ? `${won} of ${LEVELS.length} matches won` : `${LEVELS.length} matches, three stars in each`;
@@ -162,8 +168,8 @@ const retry = () => (mode === 'menu' ? null : start());
 function finish() {
   if (arcade) { if (sim.phase === 'goal') playRound(round + 1, sim.kicksLeft); else card(`Round ${round}`, newFar ? 'The furthest you have ever got.' : `Your furthest is round ${far}.`, 'Go again', retry); return; }
   if (sim.phase === 'goal') {
-    const t = sim.time, record = !best[level] || t < best[level]; if (record) { best[level] = t; store.set(bestKey(), best); }
-    const got = sim.starCount, had = starTotal(); if (got > (stars[level] ?? 0)) { stars[level] = got; store.set(starKey(), stars); }
+    const t = sim.time, record = !best[level] || t < best[level]; if (record) { best[level] = t; save('best', best); }
+    const got = sim.starCount, had = starTotal(); if (got > (stars[level] ?? 0)) { stars[level] = got; save('stars', stars); }
     const won = game === 'soccer' ? BALLS.filter((b) => unlocked(b) && !unlocked(b, had)).map((b) => b.name) : [];
     const last = level === LEVELS.length - 1;
     card(last ? 'You did it' : game === 'football' ? 'Touchdown!' : 'Goal!', `${won.length ? `New ball unlocked: ${won.join(' and ')}. ` : ''}${t.toFixed(1)} seconds${record ? ', your best yet' : `, best ${best[level].toFixed(1)}`}. Lives lost: ${MAX_KICKS - sim.kicksLeft}. Nutmegs: ${sim.nutmegs}.${last ? '' : ` Up next: ${LEVELS[level + 1].tip}`}`, last ? 'Back to menu' : `Next: ${LEVELS[level + 1].name}`, last ? home : () => play(level + 1), got);
@@ -174,7 +180,7 @@ function pause(on) {
   else if (!on && mode === 'paused') { mode = 'game'; document.body.dataset.mode = 'game'; $('view').focus(); }
 }
 
-$('levels').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { level = +b.dataset.i; menu(); $('level' + level).focus(); } });
+$('levels').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { level = +b.dataset.i; menu(); $('level' + level).focus({ preventScroll: true }); } });
 $('play').onclick = () => kickOff(start);
 $('toSeason').onclick = () => { startAudio(); from = 'toSeason'; go('season'); }; $('toOptions').onclick = () => { startAudio(); from = 'toOptions'; go('options'); };
 $('toArcade').onclick = () => { from = 'toArcade'; kickOff(() => { arcade = true; playRound(1); }); };

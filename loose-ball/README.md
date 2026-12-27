@@ -32,7 +32,7 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 
 ## The season
 
-The season is 33 matches, and you can start at any of them. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
+The season is 93 matches, and you can start at any of them: 13 plain ones, then 13 to 15 for each kind of trouble below, gentle to nasty. Each has three stars to roll through: one near your way, two out wide. Your best count shows in the fixture list. `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
@@ -47,7 +47,7 @@ Round 1 is one on one. Every goal sends on another defender, up to 30, and after
 
 ## Ball shop
 
-Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (90 of 99). They only change how the ball looks. Each one is a line in `BALLS` in `src/ball.js`: a name, a star count and a function that paints it.
+Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 279). They only change how the ball looks. Each one is a line in `BALLS` in `src/ball.js`: a name, a star count and a function that paints it.
 
 ## Football physics
 
@@ -55,7 +55,8 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 
 ## Change it
 
-- `src/levels.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Football reuses the same list with its own names and defence. Add an entry and it appears in the menu.
+- `src/plans.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, dark, sky). Add an entry and it appears in the menu. Times and stars are saved by match name, so renaming one loses them.
+- `src/levels.js`: turns those plans into teams, places the stars, and makes the football and arcade versions. Football skips matches marked `added`.
 - `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/main.js` within about half a second, then remembers it.
 - `src/light.js`: light from the sky boiled down to one small picture, which grass and crowd look up instead of working out full lighting for every pixel.
 - `src/people.js`, `src/footballer.js`: load the player models, and animate them. `src/gait.js` is the run itself: planted feet stay locked to the grass, and the stride changes from walk to sprint with speed.

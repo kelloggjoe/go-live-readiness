@@ -13,21 +13,22 @@ function relief(w, h, height, strength) {
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-// Balls you can roll as in the soccer game. stars: how many season stars unlock it (there are 99).
+// Balls you can roll as in the soccer game. stars: how many season stars unlock it (there are 279), and was: how many
+// it took when there were 99.
 // paint(p) returns [r, g, b] for a point on the ball. p has the direction x, y, z, the distance to the
 // nearest seam, whether it is a pentagon, the panel number, and the position on the map u, v.
 const dim = (c, k) => c.map((n) => n * k), blend = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
 const wave = (p) => Math.sin(p.x * 5.1 + p.y * 3.3) * 0.5 + Math.sin(p.z * 6.7 - p.y * 4.1 + 1.3) * 0.35 + Math.sin((p.x - p.z) * 11 + p.y * 7) * 0.15;
 export const BALLS = [
-  { id: 'classic', name: 'Classic', stars: 0, paint: (p) => (p.pent ? [26, 26, 26] : [236, 236, 236]) },
-  { id: 'leather', name: 'Old leather', stars: 6, worn: 2, look: { roughness: 0.62 }, paint: (p) => dim([150, 84, 40], 0.82 + 0.3 * hash(p.panel, 3)) },
-  { id: 'home', name: 'Home kit', stars: 13, paint: (p) => (p.pent ? [240, 240, 236] : [196, 18, 28]) },
-  { id: 'beach', name: 'Beach ball', stars: 22, plain: true, look: { roughness: 0.18 }, paint: (p) => (Math.abs(p.y) > 0.965 ? [245, 245, 245] : [[228, 38, 40], [245, 245, 245], [22, 98, 220], [250, 196, 20], [245, 245, 245], [24, 160, 84]][Math.floor(p.u * 6) % 6]) },
-  { id: 'tiger', name: 'Tiger', stars: 33, paint: (p) => { const s = Math.sin(p.y * 17 + wave(p) * 3.4) + 0.25 * Math.sin(p.x * 9); return blend([20, 14, 12], p.pent ? [250, 226, 196] : [240, 116, 18], smooth(-0.42, -0.24, s)); } },
-  { id: 'melon', name: 'Watermelon', stars: 45, plain: true, look: { roughness: 0.3 }, paint: (p) => { const s = Math.sin(p.u * Math.PI * 18 + wave(p) * 1.5 + Math.sin(p.y * 22) * 0.35); return blend(blend([18, 70, 30], [28, 92, 38], hash(Math.floor(p.u * 90), Math.floor(p.v * 60))), [128, 186, 84], smooth(-0.1, 0.35, s) * (1 - smooth(0.9, 0.99, Math.abs(p.y)))); } },
-  { id: 'disco', name: 'Disco', stars: 58, tiles: true, look: { roughness: 0.12, metalness: 1 }, paint: (p) => dim([226, 234, 246], 0.6 + 0.4 * hash(p.tile, 5)) },
-  { id: 'lava', name: 'Lava', stars: 74, glow: (p) => dim([255, 92 + 90 * (1 - smooth(0, 0.02, p.seam)), 14], Math.max(1 - smooth(0.004, 0.05, p.seam), 0.55 * smooth(0.45, 0.8, wave(p)))), look: { roughness: 0.75 }, paint: (p) => dim([44, 34, 32], 0.6 + 0.6 * hash(p.panel, 9)) },
-  { id: 'gold', name: 'Solid gold', stars: 90, look: { roughness: 0.2, metalness: 1 }, paint: (p) => (p.pent ? [214, 140, 40] : [255, 198, 84]) },
+  { id: 'classic', name: 'Classic', stars: 0, was: 0, paint: (p) => (p.pent ? [26, 26, 26] : [236, 236, 236]) },
+  { id: 'leather', name: 'Old leather', stars: 6, was: 6, worn: 2, look: { roughness: 0.62 }, paint: (p) => dim([150, 84, 40], 0.82 + 0.3 * hash(p.panel, 3)) },
+  { id: 'home', name: 'Home kit', stars: 16, was: 13, paint: (p) => (p.pent ? [240, 240, 236] : [196, 18, 28]) },
+  { id: 'beach', name: 'Beach ball', stars: 32, was: 22, plain: true, look: { roughness: 0.18 }, paint: (p) => (Math.abs(p.y) > 0.965 ? [245, 245, 245] : [[228, 38, 40], [245, 245, 245], [22, 98, 220], [250, 196, 20], [245, 245, 245], [24, 160, 84]][Math.floor(p.u * 6) % 6]) },
+  { id: 'tiger', name: 'Tiger', stars: 55, was: 33, paint: (p) => { const s = Math.sin(p.y * 17 + wave(p) * 3.4) + 0.25 * Math.sin(p.x * 9); return blend([20, 14, 12], p.pent ? [250, 226, 196] : [240, 116, 18], smooth(-0.42, -0.24, s)); } },
+  { id: 'melon', name: 'Watermelon', stars: 85, was: 45, plain: true, look: { roughness: 0.3 }, paint: (p) => { const s = Math.sin(p.u * Math.PI * 18 + wave(p) * 1.5 + Math.sin(p.y * 22) * 0.35); return blend(blend([18, 70, 30], [28, 92, 38], hash(Math.floor(p.u * 90), Math.floor(p.v * 60))), [128, 186, 84], smooth(-0.1, 0.35, s) * (1 - smooth(0.9, 0.99, Math.abs(p.y)))); } },
+  { id: 'disco', name: 'Disco', stars: 125, was: 58, tiles: true, look: { roughness: 0.12, metalness: 1 }, paint: (p) => dim([226, 234, 246], 0.6 + 0.4 * hash(p.tile, 5)) },
+  { id: 'lava', name: 'Lava', stars: 175, was: 74, glow: (p) => dim([255, 92 + 90 * (1 - smooth(0, 0.02, p.seam)), 14], Math.max(1 - smooth(0.004, 0.05, p.seam), 0.55 * smooth(0.45, 0.8, wave(p)))), look: { roughness: 0.75 }, paint: (p) => dim([44, 34, 32], 0.6 + 0.6 * hash(p.panel, 9)) },
+  { id: 'gold', name: 'Solid gold', stars: 235, was: 90, look: { roughness: 0.2, metalness: 1 }, paint: (p) => (p.pent ? [214, 140, 40] : [255, 198, 84]) },
 ];
 export const ballFor = (id) => BALLS.find((b) => b.id === id) ?? BALLS[0];
 
