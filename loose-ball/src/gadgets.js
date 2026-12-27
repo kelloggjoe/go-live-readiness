@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PAD, TORCH, POWERS } from './sim.js';
+import { PAD, TORCH, POWERS, SPRINKLER } from './sim.js';
 import { SHAPES } from './powers.js';
 import { STAR } from './balls.js';
 import { cutHoles } from './holes.js';
@@ -7,7 +7,7 @@ import { surface, canvasTexture } from './materials.js';
 import { Builder, block, sheet, rope } from './build.js';
 import { kit, personMaterial, skeleton, SHADE } from './people.js';
 
-// Draws the extras a level can have: trampolines, mowers, torches.
+// Draws the extras a level can have: trampolines, mowers, torches, sprinklers.
 const lit = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide });
 
 function beam() { // a torch beam on the grass, bright near the player and fading out
@@ -20,6 +20,19 @@ function beam() { // a torch beam on the grass, bright near the player and fadin
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); return g;
 }
+
+// A sprinkler's water: every drop's flight is worked out on the graphics card. Three jets turn, and a few big soft
+// drops among the small ones are the spray hanging in the air.
+function water() {
+  const N = 330, seed = new Float32Array(N * 4); for (let i = 0; i < N * 4; i++) seed[i] = Math.random(); const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 4)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), SPRINKLER.r + 0.6); return g;
+}
+const WATER = { transparent: true, depthWrite: false, vertexShader: `attribute vec4 seed; uniform float time, on, tall; varying float vA;
+  void main() {
+    float mist = step(.9, seed.w), life = .62, t = fract(seed.x + time / life) * life, born = time - t, a = born * 3.4 + floor(seed.y * 3.) * 2.0944 + (seed.z - .5) * .12, far = ${(SPRINKLER.r / 0.62).toFixed(2)} * (.3 + .7 * sqrt(seed.w));
+    vec3 p = vec3(sin(a) * far * t, .3 + (3.4 - 5.9 * t) * t * (.75 + .5 * seed.z), cos(a) * far * t); vec4 m = modelViewMatrix * vec4(p, 1.);
+    vA = on * (1. - smoothstep(.75, 1., t / life)) * mix(.75, .07, mist); gl_Position = projectionMatrix * m; gl_PointSize = min(mix(.03, .9, mist) * (.7 + t) * projectionMatrix[1][1] * tall / -m.z, mix(tall * .005, 90., mist));
+  }`, fragmentShader: 'uniform vec3 color; varying float vA; void main() { float d = length(gl_PointCoord - .5); if (d > .5 || vA < .004) discard; gl_FragColor = vec4(color, vA * smoothstep(.5, .1, d)); }' };
 
 const starGeo = () => { const R = 0.4, D = 0.03; return new THREE.ExtrudeGeometry(new THREE.Shape(STAR.map(([x, y]) => new THREE.Vector2(x * R, y * R))), { depth: D, bevelSize: 0.035, bevelThickness: 0.018, bevelSegments: 4 }).translate(0, 0, -D / 2); };
 
@@ -39,6 +52,17 @@ export function createGadgets(scene) {
   const pool = new THREE.CircleGeometry(0.62, 40).rotateX(-Math.PI / 2), hoop = new THREE.RingGeometry(0.66, 0.74, 48).rotateX(-Math.PI / 2);
   const powers = Object.fromEntries(Object.entries(POWERS).map(([k, { color }]) => [k, { geo: new THREE.ExtrudeGeometry(new THREE.Shape(SHAPES[k].map(([x, y]) => new THREE.Vector2(x * 0.36, y * 0.36))), { depth: 0.07, bevelSize: 0.028, bevelThickness: 0.024, bevelSegments: 3 }).translate(0, 0, -0.035), mat: new THREE.MeshStandardMaterial({ color, roughness: 0.3, emissive: color, emissiveIntensity: 0.5 }), floor: cutHoles(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false })) }])); let drops = [];
   const drop = (p) => { const g = new THREE.Group(), w = powers[p.kind]; g.position.set(p.x, 0, p.z); root.add(g); return { p, g, o: add(g, w.geo, w.mat, 0, 0.7, 0), f: [add(g, pool, w.floor, 0, 0.028, 0), add(g, hoop, w.floor, 0, 0.03, 0)] }; };
+  // Sprinklers are made once and kept, since only a few matches have them.
+  const soaked = cutHoles(new THREE.MeshStandardMaterial({ color: '#0b2a14', roughness: 0.035, metalness: 0.25, transparent: true, depthWrite: false, envMapIntensity: 1.5, alphaMap: canvasTexture(256, 256, (c, w) => { // a soft-edged pool with grass showing through
+    const f = c.createRadialGradient(w / 2, w / 2, w * 0.2, w / 2, w / 2, w * 0.5); f.addColorStop(0, '#fff'); f.addColorStop(0.8, '#d0d0d0'); f.addColorStop(1, '#000'); c.fillStyle = f; c.fillRect(0, 0, w, w);
+    for (let i = 0; i < 620; i++) { const a = Math.random() * 6.3, r = w * (0.12 + 0.36 * Math.sqrt(Math.random())), q = 1.5 + Math.random() * 3.6; c.globalAlpha = 0.16; c.fillStyle = r > w * 0.36 || i % 3 ? '#000' : '#fff'; c.beginPath(); c.ellipse(w / 2 + Math.sin(a) * r, w / 2 + Math.cos(a) * r, q * 1.7, q, a, 0, 6.3); c.fill(); }
+  }) })), discGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2); let drip = null, taps = [];
+  const tapHead = new THREE.CylinderGeometry(0.045, 0.055, 0.3, 14).translate(0, 0.15, 0), tapNose = new THREE.BoxGeometry(0.05, 0.05, 0.2), tapRing = new THREE.TorusGeometry(0.085, 0.022, 8, 24).rotateX(Math.PI / 2);
+  const pool3 = []; function tap(i) {
+    if (pool3[i]) return pool3[i]; drip ??= water(); const g = new THREE.Group(), wetMat = soaked.clone(); wetMat.onBeforeCompile = soaked.onBeforeCompile; wetMat.customProgramCacheKey = soaked.customProgramCacheKey;
+    const jet = new THREE.ShaderMaterial({ ...WATER, uniforms: { time: { value: 0 }, on: { value: 0 }, tall: { value: 700 }, color: { value: new THREE.Color('#dcecff') } } }), post = new THREE.Group(); g.add(post); add(post, tapHead, M.dark, 0, 0, 0); for (let k = 0; k < 3; k++) { const n = add(post, tapNose, M.steel, Math.sin(k * 2.0944) * 0.07, 0.29, Math.cos(k * 2.0944) * 0.07); n.rotation.y = k * 2.0944; }
+    add(g, tapRing, M.dark, 0, 0.012, 0); const wet = add(g, discGeo, wetMat, 0, 0.02, 0), spray = new THREE.Points(drip, jet); wet.receiveShadow = true; wet.renderOrder = -1; g.add(spray); return pool3[i] = { g, post, wet, spray, wetMat, jet, up: 0 };
+  }
   let pads = [], mowers = [], beams = [], made = [];
   const own = (geo) => { made.push(geo); return geo; };
   const bedGeo = new THREE.CylinderGeometry(PAD.r * 0.765, PAD.r * 0.765, 0.008, 64), arrowGeo = new THREE.ConeGeometry(0.2, 0.22, 4), lampGeo = new THREE.SphereGeometry(0.07, 10, 8);
@@ -90,6 +114,7 @@ export function createGadgets(scene) {
       for (const m of mowers) for (const x of m.userData.bin) x.dispose(); root.clear(); for (const g of made) g.dispose(); made = [];
       stars = sim.stars.map((s) => ({ s, t: 0, o: add(root, starShape, starMat, s.x, 0.7, s.z) }));
       drops = []; if (sim.warmPowers) for (const kind of Object.keys(POWERS)) drop({ kind, x: 0, z: 0 });
+      taps = sim.sprinklers.map((s, i) => { const t = tap(i); t.g.position.set(s.x, 0, s.z); t.wet.rotation.y = i * 1.9; t.up = 0; t.s = s; root.add(t.g); return t; });
       pads = sim.pads.map((p) => {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); root.add(g);
         const bed = add(g, bedGeo, M.mat, 0, 0.126, 0); bed.receiveShadow = true; const rim = trampoline(); g.add(rim);
@@ -103,7 +128,7 @@ export function createGadgets(scene) {
       });
       beams = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref').map((d) => { const o = add(root, beamGeo, M.beam, 0, 0.035, 0), lamp = add(root, lampGeo, M.lamp, 0, 1, 0); lamp.castShadow = false; return { d, o, lamp }; }) : [];
     },
-    update(sim, dt, time) {
+    update(sim, dt, time, tall = 700) {
       stars.forEach((q, i) => { // a collected one goes at once, as its picture takes over and flies to the top of the screen
         if (q.s.got) q.t += dt; const k = Math.min(1, q.t / 0.1), size = 1 - k;
         q.o.visible = k < 1; q.o.scale.setScalar(Math.max(0.001, size)); q.o.rotation.y = time * 1.7 + i * 2 + k * 9; q.o.position.y = 0.72 + Math.sin(time * 2.4 + i) * 0.06;
@@ -118,6 +143,11 @@ export function createGadgets(scene) {
         arrow.position.y = 0.75 + ((time * 0.9) % 1) * 0.5; arrow.rotation.y = time * 1.5;
       }
       sim.mowers.forEach((m, i) => { mowers[i].position.set(m.x, 0, m.z); mowers[i].rotation.y = m.heading; for (const [w, R] of mowers[i].userData.spin) w.rotation.x += (m.speed / R / m.size) * dt * (R < 0.05 ? 0.3 : 1); });
+      for (const t of taps) {
+        t.up += ((t.s.on ? 1 : 0) - t.up) * (1 - Math.exp(-9 * dt)); const w = t.s.wet; t.post.position.y = -0.33 * (1 - t.up); t.post.rotation.y = time * 3.4; t.post.visible = t.up > 0.02;
+        t.wet.visible = w > 0.01; t.wet.scale.setScalar(SPRINKLER.r * (0.3 + 0.7 * Math.min(1, w * 2))); t.wetMat.opacity = Math.min(1, w * 1.8) * 0.95;
+        t.spray.visible = t.up > 0.03; t.jet.uniforms.time.value = time; t.jet.uniforms.on.value = t.up; t.jet.uniforms.tall.value = tall;
+      }
       for (const { d, o, lamp } of beams) {
         const s = Math.sin(d.heading), c = Math.cos(d.heading), up = d.state !== 'fallen' && d.state !== 'getup' && d.state !== 'slide'; o.visible = lamp.visible = up;
         const far = d.boss === 'lamp' ? 1.7 : 1; o.scale.set(far, 1, far); lamp.scale.setScalar(d.size); o.position.set(d.x + s * 0.3, 0.035, d.z + c * 0.3); o.rotation.y = d.heading; o.material = d.alert > 0 ? M.alarm : M.beam;

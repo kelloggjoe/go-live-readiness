@@ -28,16 +28,18 @@ function blend(out, a, b, k) {
 }
 const BASE = ['head', 'arms', 'legs', 'eyes', 'jersey', 'shorts', 'socks', 'boots', 'soles'];
 
+// Goalkeepers wear what they do.
+const GLOVES = { '': '#e8b90c', line: '#1f6fe0', rush: '#7a35d8', dive: '#0aa59b' };
 function dress(def, index, game) {
   const keeper = def.role === 'keeper', ref = def.role === 'ref', fb = game === 'football' && !ref, K = kit(fb ? 'football' : 'soccer'), magic = ref ? SPELLS[def.spell].color : null, skin = SKIN[index % 7];
-  const giant = !!def.boss && !ref; const main = giant ? '#15181f' : keeper ? '#e8b90c' : ref ? '#101014' : fb ? '#132c78' : '#c8141c', other = giant ? '#c8141c' : keeper ? '#15181f' : ref ? '#26262e' : fb ? '#f0b429' : '#f3f3f0', sock = def.sprint ? LIME : main, boots = def.sprint ? LIME : ['#101116', '#eef0f2', '#12b5a6'][index % 3];
+  const giant = !!def.boss && !ref; const main = giant ? '#15181f' : keeper ? GLOVES[def.gk || ''] : ref ? '#101014' : fb ? '#132c78' : '#c8141c', other = giant ? '#c8141c' : keeper ? '#15181f' : ref ? '#26262e' : fb ? '#f0b429' : '#f3f3f0', sock = def.sprint ? LIME : main, boots = def.sprint ? LIME : ['#101116', '#eef0f2', '#12b5a6'][index % 3];
   const style = fb ? null : ref ? null : STYLE[index % 7], face = FACE[index % 7];
   return {
     K, face, pieces: [...BASE, keeper || ref ? 'gloves' : 'hands', ...(style ? ['hair_' + style] : []), ...(fb ? ['helmet', 'mask', 'strap'] : []), ...(ref ? ['hat', 'band'] : [])],
     look: {
       colors: { skin, jersey: main, shorts: keeper || giant ? '#15181f' : ref ? '#101014' : fb ? '#c9ced8' : '#efefec', socks: sock, boots, hair: HAIR[index % 7], eyes: '#fff6ee', helmet: '#e0a012', gloves: ref ? '#1a1a22' : giant ? '#c8141c' : '#f4f4f4', mask: '#c4c8d0', hat: '#20143c', band: ref ? magic : '#e8e8e8', sole: def.sprint ? '#f4f4f4' : '#1a1b20' },
       trim: { jersey: other, shorts: fb ? '#132c78' : giant ? '#c8141c' : keeper || ref ? '#101014' : main, socks: def.sprint ? '#101116' : other, boots: boots === '#eef0f2' ? '#101116' : '#f4f4f4', helmet: '#132c78', gloves: main },
-      face, iris: ['#2e1a0e', '#4d6a7a', '#1f1109', '#4a3018', '#33200f', '#566b4a', '#24140b'][index % 7], hair: HAIR[index % 7], number: ref ? 0 : keeper ? 1 : index + 2, ink: keeper && !giant ? '#15181f' : '#fff', zebra: ref && game === 'football', glow: magic,
+      face, iris: ['#2e1a0e', '#4d6a7a', '#1f1109', '#4a3018', '#33200f', '#566b4a', '#24140b'][index % 7], hair: HAIR[index % 7], number: ref ? 0 : keeper ? 1 : index + 2, ink: keeper && !giant && !def.gk ? '#15181f' : '#fff', zebra: ref && game === 'football', glow: magic,
     },
   };
 }
@@ -121,6 +123,10 @@ export function createFootballer(def, index, game = 'soccer') {
     } else if (d.role === 'keeper' && (d.state === 'windup' || d.state === 'swing')) {
       const out = d.state === 'swing' && d.t < 0.45;
       set({ lean: out ? 1.0 : 0.6, lh: out ? -1.5 : -0.9, lk: out ? 1.9 : 1.2, rh: out ? -0.7 : -0.9, rk: out ? 1.7 : 1.2, la: -1.6, ra: -1.6, lo: 0.3, ro: 0.3, le: -0.1, re: -0.1, lf: -0.3, rf: 0.3 });
+    } else if (d.state === 'dive') { // down and across, both hands behind the ball, then flat along the grass
+      const s = d.dive, l = s > 0, up = d.t < 0.1; ease = up ? 26 : 18;
+      if (up) set({ lean: 0.5, roll: -s * 0.25, low: -0.24, air: 1, lh: -0.9, rh: -0.9, lk: 1.3, rk: 1.3, ls: 0.2, rs: -0.2, la: -0.8, ra: -0.8, lo: 0.6, ro: 0.6, le: -0.5, re: -0.5 });
+      else set({ lean: 0.12, roll: -s * 1.42, low: -(0.68 - 0.24 * Math.max(0, 1 - (d.t - 0.1) / 0.34)), air: 1, x: s * 0.35, lh: l ? -0.15 : -0.75, lk: l ? 0.25 : 1.1, rh: l ? -0.75 : -0.15, rk: l ? 1.1 : 0.25, lf: 0.7, rf: 0.7, la: l ? -2.95 : -2.6, ra: l ? -2.6 : -2.95, lo: 0.15, ro: 0.15, le: -0.12, re: -0.12, nod: 0 });
     } else if (d.state === 'stomp') { // the knee comes right up, and the boot comes down
       ease = 22; const t = d.t; if (t < 0.6) set({ lean: -0.12, rh: -1.75, rk: 1.7, rf: 0.1, lh: 0.02, lk: 0.08, la: -0.5, ra: -0.9, lo: 1.15, ro: 1.15, le: -0.5, re: -0.5, nod: 0.25 }); else set({ lean: 0.55, rh: -0.75, rk: 0.75, rf: 0, lh: -0.35, lk: 0.7, lf: -0.3, la: 0.55, ra: 0.55, lo: 0.75, ro: 0.75, le: -0.4, re: -0.4, nod: 0.2 });
     } else if (d.boss === 'tall' && d.state === 'swing' && ball && d.t < 0.45 && ball.y > 1.2) { ease = 30; set({ lean: d.t < 0.1 ? -0.3 : 0.55, lift: Math.sin(Math.min(1, d.t / 0.4) * Math.PI) * 0.22, la: 0.6, ra: 0.6, lo: 0.8, ro: 0.8, lk: 0.7, rk: 0.9, lh: -0.1, rh: 0.1, lf: 0.5, rf: 0.5, nod: d.t < 0.1 ? -0.5 : 0.7 });
