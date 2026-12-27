@@ -11,6 +11,7 @@ import { change } from './motion.js';
 import { STAR, createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
 import { createBall, ballPicture, BALLS } from './ball.js';
+import { createBetween } from './between.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
 import { startAudio, setMuted, sound } from './audio.js';
 
@@ -48,14 +49,14 @@ const zoneMats = Object.fromEntries(Object.entries(SPELLS).map(([k, s]) => [k, [
 
 // Turf thrown up by kicks and slides.
 const BITS = 70, bits = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.022).scale(1, 0.5, 1.6), new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1 }), BITS);
-bits.frustumCulled = false; bits.castShadow = true; scene.add(bits); for (let i = 0; i < BITS; i++) bits.setColorAt(i, new THREE.Color(i % 3 ? '#4c7a22' : '#3d2816')); // grass and earth
+bits.frustumCulled = false; bits.castShadow = true; bits.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); scene.add(bits); for (let i = 0; i < BITS; i++) bits.setColorAt(i, new THREE.Color(i % 3 ? '#4c7a22' : '#3d2816')); // grass and earth
 const bit = Array.from({ length: BITS }, () => ({ x: 0, y: -5, z: 0, vx: 0, vy: 0, vz: 0 })), dummy = new THREE.Object3D(); let nextBit = 0;
 function turf(x, z, n, power = 1) {
   for (let i = 0; i < n; i++) Object.assign(bit[nextBit++ % BITS], { x, y: 0.05, z, vx: (Math.random() - 0.5) * 4 * power, vy: (1 + Math.random() * 2.5) * power, vz: (Math.random() - 0.5) * 4 * power });
 }
 
 let mode = 'menu'; // menu | game | paused | over
-const gone = []; let level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
+const gone = []; let lost = false, warming = 0, spare = 0, level = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
 async function setGame(g) {
   if (g === 'football') await loadKit(g); // not in the menu for now, so only fetched when asked for
   game = g; LEVELS = g === 'football' ? FOOTBALL : SOCCER; best = loadSaved('best'); stars = loadSaved('stars'); far = store.get(`arcade-${g}`, 0);
@@ -96,14 +97,17 @@ const starRow = (n) => `<span class="stars" role="img" aria-label="${n} of 3 sta
 
 let plays = 0; // goes up with every level started
 function load(i) {
-  plays++;
+  plays++; spare = 0;
   level = i; plan = arcade ? arcadeRound(round, game) : LEVELS[i]; sim = new Sim(plan, Math.random, game);
-  for (const p of players) { scene.remove(p.view.group, p.ring); gone.push(p.view); } // thrown away after the next picture, so the new players can take over their shaders
-  players = sim.defenders.map((d, n) => {
+  // Anyone who looks the same as last time stays, so trying again starts at once. The rest are thrown away
+  // after the next picture, so that new players can take over their shaders.
+  const were = players; players = sim.defenders.map((d, n) => {
+    const like = `${game} ${d.role} ${d.spell} ${!!d.sprint}`, old = were[n]; if (old?.like === like) { were[n] = null; old.view.reset(); old.ring.visible = false; return old; }
     const view = createFootballer(d, n, game), ring = new THREE.Group();
     ring.add(...(d.role === 'ref' ? [new THREE.Mesh(zoneGeo, zoneMats[d.spell][0]), new THREE.Mesh(discGeo, zoneMats[d.spell][1])] : [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)])); ring.position.y = 0.03; ring.visible = false;
-    scene.add(view.group, ring); return { view, ring };
+    scene.add(view.group, ring); return { view, ring, like };
   });
+  for (const p of were) if (p) { scene.remove(p.view.group, p.ring); gone.push(p.view); }
   stadium.setSky(plan.sky); stadium.holes.set(sim.holes); stadium.turf.setHoles(sim.holes.length > 0); gadgets.set(sim); roll = 0;
   $('slope').hidden = !sim.tilting; excitement = 0;
   snap();
@@ -111,7 +115,7 @@ function load(i) {
 }
 
 function play(i) {
-  if (tier > pace.lowest && !pace.fixed && !pace.before) setTier(tier - 1); pace.rest = 0.6; pace.n = pace.sum = pace.before = 0;
+  if (tier > pace.lowest && !pace.fixed && !pace.before) setTier(tier - 1); pace.rest = 0.6; pace.n = pace.sum = pace.worst = pace.next = pace.before = 0;
   load(i); mode = 'game'; for (const p of pows.splice(0)) p.el.remove(); $('banner').classList.remove('on'); releaseAll(); startAudio(); sound('start');
   document.body.dataset.mode = 'game'; $('view').focus(); resize();
 }
@@ -200,30 +204,46 @@ addEventListener('blur', () => pause(true)); document.addEventListener('visibili
 createInput({ pad: $('pad'), stick: $('stick'), hop: $('hop'), boost: $('boostBtn') }, () => mode === 'game');
 
 const bestLens = lens.on;
-// How finely to draw. Each step down is quicker: share of full size, smooth edges, share of the 3D grass, glow.
-const STEPS = [[1, 4, 1, 1], [0.85, 4, 1, 1], [0.75, 2, 0.8, 1], [0.62, 2, 0.6, 1], [0.52, 0, 0.45, 1], [0.5, 0, 0.3, 0]], fast = () => options.picture === 'fast';
+// How finely to draw. Each step down is quicker: size of the scene, smooth edges, share of the 3D grass, glow,
+// and size of the finished picture. The lens enlarges one to the other far better than the browser would.
+const STEPS = [[1, 4, 1, 1, 1], [0.85, 4, 1, 1, 1], [0.75, 2, 0.8, 1, 1], [0.62, 2, 0.6, 1, 0.9], [0.52, 2, 0.45, 1, 0.75], [0.5, 0, 0.3, 0, 0.5]], fast = () => options.picture === 'fast';
 let tier = Math.min(STEPS.length - 1, store.get('tier', 0)), ratio = 1;
-const quality = () => { const full = Math.min(devicePixelRatio, DETAIL.maxPixelRatio, Math.sqrt(DETAIL.maxPixels / (innerWidth * innerHeight))); return Math.max(0.4, (fast() ? Math.min(1, full) : full) * STEPS[tier][0]); };
-function setTier(n) { tier = n; store.set('tier', n); const [, samples, grass, glow] = STEPS[n]; lens.samples = samples; lens.on = bestLens && !fast() && !!glow; stadium.turf.blades?.setShare(grass); resize(); }
+const quality = () => { const full = Math.min(devicePixelRatio, DETAIL.maxPixelRatio, Math.sqrt(DETAIL.maxPixels / (innerWidth * innerHeight))); return Math.max(0.4, (fast() ? Math.min(1, full) : full) * STEPS[tier][lens.on ? 4 : 0]); };
+function setTier(n) { tier = n; store.set('tier', n); const [size, samples, grass, glow, canvas] = STEPS[n]; lens.samples = samples; lens.on = bestLens && !fast() && !!glow; lens.scale = size / canvas; stadium.turf.blades?.setShare(grass); resize(); }
+const made = { w: 0, h: 0, ratio: 0 }; let settled = 0; // when to resize
 let dirty = 0; // pictures still to draw while nothing is moving
 function resize() {
-  dirty = 3;
-  const w = innerWidth, h = innerHeight; ratio = quality(); if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); lens.resize();
+  dirty = 3; settled = 0;
+  const w = innerWidth, h = innerHeight; ratio = quality();
+  if (made.w !== w || made.h !== h || made.ratio !== ratio) { renderer.setDrawingBufferSize(w, h, ratio); Object.assign(made, { w, h, ratio }); } // even setting the same size again throws the picture away
+  lens.resize();
   camera.aspect = w / h;
   // Centre the scene in the space above whichever panel is open.
   const panel = mode === 'menu' ? document.querySelector('.foot') : mode === 'over' ? $('over') : null, cover = panel ? Math.min(panel.offsetHeight, h * 0.8) : 0;
   if (cover) camera.setViewOffset(w, h, 0, cover / 2 + (mode === 'over' ? h * 0.07 : 0), w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize);
+// Phones slide their address bar in and out, which is dozens of new heights in a row. The picture just
+// stretches a little until that settles. A new width means the phone was turned, so that is done at once.
+addEventListener('resize', () => { settled = innerWidth === made.w ? performance.now() + 140 : 1; });
+// Dragged to a screen with finer or coarser pixels, which does not count as a resize.
+(function watch() { matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', () => { settled = 1; watch(); }, { once: true }); })();
+
+// The browser can take the graphics card away, on phones after a while in the background. Hold the game,
+// and when it is handed back paint again what only existed there.
+$('view').addEventListener('webglcontextlost', () => { lost = true; pause(true); });
+$('view').addEventListener('webglcontextrestored', () => { lost = false; stadium.forget(); stadium.setGame(game); stadium.setSky(plan.sky); resize(); warmUp(); });
 
 // Watches how long pictures take. A slow machine steps down within half a second. If stepping down does not
 // help, something else sets the pace (some phones hold every page to 30 a second to save power), so it goes back.
-const pace = { n: 0, sum: 0, rest: 0, lowest: 0, before: 0, from: 0, fixed: false };
+const pace = { good: 0, wait: 40, worst: 0, next: 0, n: 0, sum: 0, rest: 0, lowest: 0, before: 0, from: 0, fixed: false };
 function keepPace(raw) {
   if (pace.fixed || raw > 0.25) return; if (pace.rest > 0) { pace.rest -= raw; return; }
-  pace.n++; pace.sum += raw; if (pace.n < 24) return; const each = pace.sum / pace.n; pace.n = pace.sum = 0;
-  if (each < 1 / 52) { pace.before = 0; return; }
+  pace.n++; pace.sum += raw; if (raw > pace.worst) { pace.next = pace.worst; pace.worst = raw; } else if (raw > pace.next) pace.next = raw;
+  if (pace.n < 24) return; const each = (pace.sum - pace.worst - pace.next) / 22; pace.n = pace.sum = pace.worst = pace.next = 0; // one or two hiccups are not a slow machine
+  // After a good long smooth stretch, a finer picture gets another go at the next kick-off. If it does not last, wait twice as long.
+  if (each < 1 / 52) { pace.before = 0; if (tier && ++pace.good > pace.wait) { pace.good = 0; pace.wait *= 2; pace.lowest = tier - 1; } return; }
+  pace.good = 0;
   if (!pace.before) { pace.before = each; pace.from = tier; } else if (tier >= pace.from + 2 && each > pace.before * 0.93) { pace.fixed = true; setTier(pace.from); return; }
   if (tier < STEPS.length - 1) { pace.lowest = tier + 1; pace.rest = 0.25; setTier(Math.min(STEPS.length - 1, tier + (each > 1 / 28 ? 2 : 1))); }
 }
@@ -253,7 +273,7 @@ function drawPows(dt) {
     const p = pows[i]; p.t += dt; if (p.t > POW_SECS) { p.el.remove(); pows.splice(i, 1); continue; }
     const far = local.copy(p.at).applyMatrix4(camera.matrixWorldInverse).z; if (far < -1.5) { local.applyMatrix4(camera.projectionMatrix); p.x = (local.x + 1) * 50; p.y = (1 - local.y) * 50; p.size = THREE.MathUtils.clamp(3.2 / -far, 0.8, 1.1); }
     if (p.x === undefined) continue; const pop = calm ? 1 : p.t < 0.09 ? 0.3 + p.t * 10.5 : 1 + 0.25 * Math.exp(-(p.t - 0.09) * 14); // jumps out, then settles
-    p.el.style.cssText = `left:${THREE.MathUtils.clamp(p.x, 18, 82)}%;top:${THREE.MathUtils.clamp(p.y, 20, 78)}%;transform:translate(-50%,-50%) rotate(-7deg) scale(${p.size * pop});opacity:${Math.min(1, (POW_SECS - p.t) / 0.15)}`;
+    p.el.style.transform = `translate(${THREE.MathUtils.clamp(p.x, 18, 82) / 100 * made.w}px,${THREE.MathUtils.clamp(p.y, 20, 78) / 100 * made.h}px) translate(-50%,-50%) rotate(-7deg) scale(${p.size * pop})`; p.el.style.opacity = Math.min(1, (POW_SECS - p.t) / 0.15);
   }
 }
 
@@ -300,28 +320,31 @@ function follow(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-8 * dt)); camera.updateProjectionMatrix(); }
 }
 
-let shownArrows = ''; const arrows = $('arrows'), local = new THREE.Vector3();
+const arrows = Array.from({ length: 6 }, () => { const el = document.createElement('i'); el.hidden = true; $('arrows').append(el); return { el, kind: '', on: false }; }), local = new THREE.Vector3();
 function warn() { // arrows for danger the camera cannot see: a defender about to reach you, or a sprinter
-  const show = mode === 'game' && sim.phase === 'play'; let html = '';
+  const show = mode === 'game' && sim.phase === 'play'; let n = 0;
   if (show) for (const d of sim.defenders) {
-    if (d.state === 'fallen') continue;
+    if (d.state === 'fallen' || n === arrows.length) continue;
     const dist = Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z); if (dist > (d.dash > 0 ? 10 : 5)) continue;
     local.set(d.x, 1, d.z).project(camera); const inView = local.z < 1 && Math.abs(local.x) < 1.02; if (inView) continue;
     const rx = d.x - sim.ball.x, rz = d.z - sim.ball.z, x = rx * Math.cos(yaw) - rz * Math.sin(yaw), y = rx * Math.sin(yaw) + rz * Math.cos(yaw);
     const l = Math.hypot(x, y) || 1, a = Math.atan2(y, x);
-    html += `<i class="${d.dash > 0 ? 'fast' : 'near'}" style="left:${50 + (x / l) * 44}%;top:${50 + (y / l) * 36}%;transform:rotate(${a}rad) scale(${1.5 - dist / 18})"></i>`;
+    const q = arrows[n++], kind = d.dash > 0 ? 'fast' : 'near'; if (q.kind !== kind) q.el.className = q.kind = kind; if (!q.on) { q.on = true; q.el.hidden = false; }
+    q.el.style.transform = `translate(${(0.5 + (x / l) * 0.44) * made.w}px,${(0.5 + (y / l) * 0.36) * made.h}px) rotate(${a}rad) scale(${1.5 - dist / 18})`;
   }
-  if (shownArrows !== html) arrows.innerHTML = shownArrows = html;
+  for (; n < arrows.length; n++) if (arrows[n].on) { arrows[n].on = false; arrows[n].el.hidden = true; }
 }
 
 // Soft dark patches where feet and the ball meet the grass, which the sun's shadow alone does not give.
 const spot = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), touch = new THREE.InstancedMesh(spot, cutHoles(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: '#000', opacity: 0.62, alphaMap: canvasTexture(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#999'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }) })), 110); touch.frustumCulled = false; touch.renderOrder = 1; scene.add(touch);
 const foot = new THREE.Vector3();
+let marks = 0;
+function put(x, y, z, size) { if (marks >= 110) return; const s = size * (1 + Math.max(0, y) * 1.6), k = Math.max(0.001, 1 - Math.max(0, y) * 2.2); dummy.position.set(x, 0.012 + marks * 0.00004, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(k < 0.05 ? 0.0001 : s); dummy.updateMatrix(); touch.setMatrixAt(marks++, dummy.matrix); }
 function shadows() {
-  let n = 0; const put = (x, y, z, size) => { if (n >= 110) return; const s = size * (1 + Math.max(0, y) * 1.6), k = Math.max(0.001, 1 - Math.max(0, y) * 2.2); dummy.position.set(x, 0.012 + n * 0.00004, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(k < 0.05 ? 0.0001 : s); dummy.updateMatrix(); touch.setMatrixAt(n++, dummy.matrix); };
+  marks = 0;
   if (!sim.falling) put(sim.ball.x, sim.ball.y - BALL.r, sim.ball.z, 0.4);
   for (const { view } of players) { if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
-  dummy.scale.setScalar(1); touch.count = n; touch.instanceMatrix.needsUpdate = true;
+  dummy.scale.setScalar(1); touch.count = marks; touch.instanceMatrix.needsUpdate = true;
 }
 
 // Nutmegs fill the burst bar, and you should feel it without reading anything: green sparks fly from
@@ -364,25 +387,29 @@ function advance(dt, raw = dt) {
   const input = { x: i.x * c - i.y * s, z: -i.x * s - i.y * c, boost: i.boost, hop: i.hop && mode === 'game' };
   if (sim.phase === 'goal' && game === 'soccer' && !calm && sim.ball.netted && sim.phaseTime < 0.3) dt *= 0.3; // full speed into the net, then a beat of slow motion as it stretches
   if (freeze > 0) { freeze -= raw; drawImpact(); if (freeze > 0) return; }
-  for (spare += dt; spare >= STEP; spare -= STEP) sim.step(STEP, input);
+  for (spare += dt; spare >= STEP; spare -= STEP) { if (spare < STEP * 2) between.before(sim); sim.step(STEP, input); }
   for (const e of sim.events) { sound(e.type); HANDLERS[e.type]?.(e); } sim.events.length = 0;
   if (mode === 'game' && ((sim.phase === 'goal' && sim.phaseTime > 1.9) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
 
-const STEP = 1 / 120; let last = performance.now(), spare = 0, odd = false, held = 0;
+const between = createBetween(), STEP = 1 / 120; let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
-  // Nothing to draw while paused or behind the solid menus, and half as often behind the title.
+  // Nothing to draw while paused or behind the solid menus.
   const screen = document.body.dataset.screen, idle = mode === 'paused' || (mode === 'menu' && (screen === 'shop' || screen === 'options'));
-  if (idle && dirty <= 0) return; dirty--; if (mode === 'menu' && !idle && dirty < 0 && (odd = !odd)) { held += dt; return; }
-  if (mode !== 'paused') { const t = dt + held; held = 0; clock += t; if (mode !== 'menu') advance(dt); draw(t); }
+  if (settled && now >= settled) resize();
+  if (lost || (idle && dirty <= 0)) return; dirty--;
+  if (mode !== 'paused') { clock += dt; if (mode !== 'menu') advance(dt); draw(dt); }
   lens.hurt += ((mode === 'game' && sim.phase === 'kicked' ? 1 : 0) - lens.hurt) * Math.min(1, dt * 6); lens.render(scene, camera, clock); for (const v of gone.splice(0)) v.dispose();
-  if (mode === 'game') keepPace(raw);
+  if (mode === 'game' || (mode === 'menu' && !idle)) keepPace(raw);
 }
 
 const eyes = new THREE.Frustum(), eyesAt = new THREE.Matrix4(), sight = { x: 0, z: 0, sees: (s) => eyes.intersectsSphere(s) };
 function draw(dt) {
+  between.show(sim, mode === 'menu' ? 1 : spare / STEP); picture(dt); between.restore();
+}
+function picture(dt) {
   ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
   sim.defenders.forEach((d, i) => {
     const { view, ring } = players[i]; view.update(d, dt, camera, sight);
@@ -398,7 +425,8 @@ function draw(dt) {
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
     view.setGhost(mode !== 'menu' && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55);
   });
-  let flying = false; bit.forEach((p, i) => { if (p.y < -5) return; flying = true; p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.y * 9, i, p.x * 5); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); });
+  let flying = plays < 2; // drawn once behind the title, so the first kick does not wait for its shader
+  for (let i = 0; i < BITS; i++) { const p = bit[i]; if (p.y <= -5) continue; flying = true; p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.y * 9, i, p.x * 5); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix); }
   bits.visible = flying; if (flying) bits.instanceMatrix.needsUpdate = true;
   stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt, camera); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
@@ -408,8 +436,24 @@ function draw(dt) {
 // Keep the chosen level when a new version of the page is published.
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ level, screen: document.body.dataset.screen }));
 const begin = (d) => { setGame('soccer'); level = LEVELS[d?.level] ? d.level : Math.max(0, LEVELS.findIndex((_, i) => !best[i])); show(focusOn[d?.screen] ? d.screen : 'title'); $('play').disabled = false; $('play').textContent = 'Kick off'; $('status').hidden = true; for (const b of document.querySelectorAll('#title .big')) b.disabled = false; requestAnimationFrame(frame); warmUp(); };
-// Pitches with holes use another version of the grass. Get both ready now, not on the way into a match.
-function warmUp() { stadium.turf.setHoles(true); lens.warm(scene, camera); stadium.turf.setHoles(false); }
+// Some matches need shaders and textures that others do not. Get them all ready while the title is up, a bit at
+// a time, and not on the way into a match. One match of each kind is laid out for as long as it takes to ask.
+async function warmUp() {
+  const mine = ++warming, kinds = [(l) => l.holes?.length, (l) => l.pads?.length, (l) => l.mowers?.length, (l) => l.dark, (l) => l.defenders.some((d) => d.role === 'ref')].map((has) => SOCCER.find(has)).filter(Boolean);
+  lens.warm(scene, camera);
+  for (const l of kinds) {
+    await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 600 }) : setTimeout(r, 60)));
+    if (mode !== 'menu' || mine !== warming || lost) return; // playing already, so stay out of the way
+    const other = new Sim(l), people = l.defenders.some((d) => d.role === 'ref') ? createFootballer(l.defenders.find((d) => d.role === 'ref'), 0) : null; if (people) scene.add(people.group);
+    gadgets.set(other); stadium.holes.set(other.holes); stadium.turf.setHoles(other.holes.length > 0); lens.warm(scene, camera);
+    if (people) { scene.remove(people.group); gone.push(people); } gadgets.set(sim); stadium.holes.set(sim.holes); stadium.turf.setHoles(sim.holes.length > 0);
+  }
+  // Last, one picture with nothing left out for being out of sight. It sends every shape to the graphics card and
+  // builds the shadow shaders, which otherwise happens when you first get near the goal.
+  await new Promise((r) => setTimeout(r, 700)); if (mode !== 'menu' || mine !== warming || lost) return;
+  const out = []; scene.traverse((o) => { if (o.frustumCulled) { out.push(o); o.frustumCulled = false; } });
+  lens.render(scene, camera, clock); for (const o of out) o.frustumCulled = true; pace.rest = Math.max(pace.rest, 0.5);
+}
 if (hot?.ready) hot.ready(begin); else begin();
 
 // Handy in the browser console: looseBall.sim, looseBall.play(2).

@@ -42,6 +42,10 @@ let digits; function numbers() {
 
 const ROUGH = { skin: 0.52, jersey: 0.78, shorts: 0.8, socks: 0.92, boots: 0.34, hair: 0.62, eyes: 0.08, helmet: 0.16, gloves: 0.6, mask: 0.3, hat: 0.95, band: 0.5, sole: 0.4 };
 
+// Shadows of players. Three.js would share one material between these and everything else, and look its
+// shader up again at every switch from one to the other.
+export const SHADE = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+
 // look: { colors: { part: '#hex' }, trim: { part: '#hex' }, hair, number, zebra, glow }
 export function personMaterial(K, look) {
   const m = new THREE.MeshStandardMaterial({ map: K.color, normalMap: K.normal, roughness: 1, metalness: 0 }), lin = (c) => new THREE.Color(c ?? '#fff');

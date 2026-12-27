@@ -39,7 +39,7 @@ export function releaseAll() { for (const k in held) held[k] = false; stick.x = 
 let padHop = false;
 export function readInput(dt) {
   let x = (held.right ? 1 : 0) - (held.left ? 1 : 0) + stick.x, y = (held.up ? 1 : 0) - (held.down ? 1 : 0) + stick.y, boost = !!held.boost;
-  let pad = null; try { pad = [...navigator.getGamepads()].find(Boolean); } catch { /* blocked in some frames */ }
+  let pad = null; try { const all = navigator.getGamepads(); for (let i = 0; i < all.length && !pad; i++) pad = all[i]; } catch { /* blocked in some frames */ }
   if (pad) {
     if (Math.hypot(pad.axes[0], pad.axes[1]) > 0.18) { x += pad.axes[0]; y -= pad.axes[1]; }
     boost ||= pad.buttons[7]?.pressed || pad.buttons[2]?.pressed;

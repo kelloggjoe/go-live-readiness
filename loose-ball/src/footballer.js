@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SPELLS } from './sim.js';
 import { DETAIL } from './assets.js';
-import { kit, personMaterial, skeleton } from './people.js';
+import { kit, personMaterial, skeleton, SHADE } from './people.js';
 import { strideLength, footAt, bodyAt, leg, smooth } from './gait.js';
 
 // A footballer: a real human model, dressed by role and posed in code.
@@ -13,6 +13,18 @@ export const HAIR = ['#0c0908', '#3a2212', '#090706', '#8f6430', '#16100c', '#5f
 const FACE = [1, 0, 1, 2, 2, 0, 1], STYLE = ['crop', 'swept', null, 'crop', 'curls', 'swept', 'curls'];
 const UP_BONES = ['hips', 'spine', 'chest', 'neck', 'head'], clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
 const KICK = [-0.15, -0.085, 0, 0.13, 0.5]; // seconds from the ball: leg back, knee through, strike, follow through, down
+const REST = { lean: 0, py: 0, cy: 0, roll: 0, sway: 0, tilt: 0, lh: 0, ls: 0, lk: 0, lf: 0, lr: 0, rh: 0, rs: 0, rk: 0, rf: 0, rr: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, le: -0.6, re: -0.6, nod: 0, low: 0, air: 0, lift: 0, x: 0, z: 0 };
+// Worked out afresh for one player after another, so everyone shares these: the run, a strike, and any other pose.
+const RUN = { ...REST }, STRIKE = { ...REST }, OTHER = { ...REST };
+// out = from a towards b by k. Written out field by field, as a loop over names makes garbage for every number.
+function blend(out, a, b, k) {
+  out.lean = a.lean + (b.lean - a.lean) * k; out.py = a.py + (b.py - a.py) * k; out.cy = a.cy + (b.cy - a.cy) * k; out.roll = a.roll + (b.roll - a.roll) * k;
+  out.sway = a.sway + (b.sway - a.sway) * k; out.tilt = a.tilt + (b.tilt - a.tilt) * k; out.lh = a.lh + (b.lh - a.lh) * k; out.ls = a.ls + (b.ls - a.ls) * k;
+  out.lk = a.lk + (b.lk - a.lk) * k; out.lf = a.lf + (b.lf - a.lf) * k; out.lr = a.lr + (b.lr - a.lr) * k; out.rh = a.rh + (b.rh - a.rh) * k; out.rs = a.rs + (b.rs - a.rs) * k;
+  out.rk = a.rk + (b.rk - a.rk) * k; out.rf = a.rf + (b.rf - a.rf) * k; out.rr = a.rr + (b.rr - a.rr) * k; out.la = a.la + (b.la - a.la) * k; out.ra = a.ra + (b.ra - a.ra) * k;
+  out.lo = a.lo + (b.lo - a.lo) * k; out.ro = a.ro + (b.ro - a.ro) * k; out.le = a.le + (b.le - a.le) * k; out.re = a.re + (b.re - a.re) * k; out.nod = a.nod + (b.nod - a.nod) * k;
+  out.low = a.low + (b.low - a.low) * k; out.air = a.air + (b.air - a.air) * k; out.lift = a.lift + (b.lift - a.lift) * k; out.x = a.x + (b.x - a.x) * k; out.z = a.z + (b.z - a.z) * k;
+}
 const BASE = ['head', 'arms', 'legs', 'eyes', 'jersey', 'shorts', 'socks', 'boots', 'soles'];
 
 function dress(def, index, game) {
@@ -32,7 +44,7 @@ function dress(def, index, game) {
 export function createFootballer(def, index, game = 'soccer') {
   const { K, face, pieces, look } = dress(def, index, game), ref = def.role === 'ref', mat = personMaterial(K, look), U = mat.userData.u;
   const S = skeleton(K, face), B = S.bones, size = 1 + (((index * 37) % 9) - 4) * 0.008, group = new THREE.Group();
-  const mesh = new THREE.SkinnedMesh(K.geometry(face, pieces, 1), mat); mesh.castShadow = mesh.receiveShadow = true;
+  const mesh = new THREE.SkinnedMesh(K.geometry(face, pieces, 1), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = SHADE;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.9); // covers every pose
   group.add(B.hips, mesh); group.updateMatrixWorld(true); mesh.bind(S.skeleton); group.scale.setScalar(size);
 
@@ -41,10 +53,10 @@ export function createFootballer(def, index, game = 'soccer') {
   // Pose values ease toward their targets, so states blend into each other.
   // h hip, s leg out to the side, k knee, f foot, r foot roll, a arm, o arm out, e elbow, l left, r right.
   // low and air: height of the hips, when standing on the lower foot is not what sets it. x and z shift the hips.
-  const pose = { lean: 0, py: 0, cy: 0, roll: 0, sway: 0, tilt: 0, lh: 0, ls: 0, lk: 0, lf: 0, lr: 0, rh: 0, rs: 0, rk: 0, rf: 0, rr: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, le: -0.6, re: -0.6, nod: 0, low: 0, air: 0, lift: 0, x: 0, z: 0 };
+  const pose = { ...REST };
   // Nobody runs quite like anybody else.
   const own = (k) => (((index * 7919 + k * 104729) % 97) / 48.5) - 1, mine = { stride: 1 + own(1) * 0.05, arms: 1 + own(2) * 0.16, elbow: own(3) * 0.14, out: own(4) * 0.05, lean: own(5) * 0.025, toes: 0.1 + own(6) * 0.06 };
-  let stride = index * 0.37, lod = 1, clock = index * 1.7, last = null, yaw = 0, since = 1, before = '', plant = 0;
+  let stride, clock, last, yaw, since, before, plant, lod = 1;
   const push = { x: 0, z: 0 }, target = new THREE.Vector3(), turn = new THREE.Quaternion(), tip = new THREE.Euler(0, 0, 0, 'YXZ'), at = {}, body = {}, bend = {};
 
   // Bones are only worked out once a frame, here, and not at all for players nobody can see.
@@ -60,6 +72,9 @@ export function createFootballer(def, index, game = 'soccer') {
     p[n + 'h'] = bend.h; p[n + 's'] = bend.s; p[n + 'k'] = bend.k; const shin = p.tilt + bend.h + bend.k;
     p[n + 'f'] = clamp(mix(flex, pitch - shin, grip), -0.65, 1); p[n + 'r'] = -(bend.s + p.sway + p.roll) * grip;
   }
+  // Back to how a player starts a match, so trying again does not mean making everyone again.
+  function reset() { blend(pose, REST, REST, 0); stride = index * 0.37; clock = index * 1.7; last = null; yaw = plant = 0; since = 1; before = ''; push.x = push.z = 0; U.uGhost.value = 0; group.visible = true; }
+  reset();
   const settle = (p) => turn.setFromEuler(tip.set(p.tilt, p.py, p.sway + p.roll)).invert();
 
   // view: { sees(sphere), x, z }, where x and z are the middle of the shadow map.
@@ -80,12 +95,11 @@ export function createFootballer(def, index, game = 'soccer') {
     yaw += (want - yaw) * (1 - Math.exp(-10 * dt)); const forward = Math.cos(way - yaw), ux = v > 0.05 ? vs / v : 0, uz = v > 0.05 ? vf / v : 1;
     bodyAt(stride, v, body); const lf = clamp(push.z / 9.8, -0.9, 0.9), ls = clamp(push.x / 9.8, -0.9, 0.9), fast = smooth(1, 4, v);
     const reverse = away ? -0.4 : 1, front = body.front, lean = mix(0.34, body.lean * reverse + mine.lean + lf * 0.42, go);
-    let p = {
-      tilt: lean * 0.38, lean: lean * 0.62, py: yaw + body.pelvis * go, cy: -yaw + body.chest * go, roll: -ls * 0.42 * go, sway: body.drop * go + Math.sin(clock * 0.9) * 0.02 * idle,
-      la: body.la * mine.arms * go + (-0.25 + breathe * 0.02) * idle, ra: body.ra * mine.arms * go + (-0.25 - breathe * 0.02) * idle, lo: mix(0.42, 0.17 + mine.out + Math.abs(ls) * 0.35, go), ro: mix(0.42, 0.17 + mine.out + Math.abs(ls) * 0.35, go),
-      le: mix(-0.95, body.le + mine.elbow, go), re: mix(-0.95, body.re + mine.elbow, go), nod: mix(0.16, 0.04, go), air: 1, lift: 0,
-      low: mix(0.885 + breathe * 0.004, body.hip - Math.hypot(lf, ls) * 0.05, go) + S.drop - S.rest, x: ls * 0.2 * go + Math.sin(clock * 0.9) * 0.025 * idle + body.sway * go, z: lf * 0.16 * go - 0.03 * idle,
-    };
+    let p = RUN;
+    p.tilt = lean * 0.38; p.lean = lean * 0.62; p.py = yaw + body.pelvis * go; p.cy = -yaw + body.chest * go; p.roll = -ls * 0.42 * go; p.sway = body.drop * go + Math.sin(clock * 0.9) * 0.02 * idle;
+    p.la = body.la * mine.arms * go + (-0.25 + breathe * 0.02) * idle; p.ra = body.ra * mine.arms * go + (-0.25 - breathe * 0.02) * idle; p.lo = p.ro = mix(0.42, 0.17 + mine.out + Math.abs(ls) * 0.35, go);
+    p.le = mix(-0.95, body.le + mine.elbow, go); p.re = mix(-0.95, body.re + mine.elbow, go); p.nod = mix(0.16, 0.04, go); p.air = 1; p.lift = 0;
+    p.low = mix(0.885 + breathe * 0.004, body.hip - Math.hypot(lf, ls) * 0.05, go) + S.drop - S.rest; p.x = ls * 0.2 * go + Math.sin(clock * 0.9) * 0.025 * idle + body.sway * go; p.z = lf * 0.16 * go - 0.03 * idle;
     settle(p); const fx = Math.sin(yaw), fz = Math.cos(yaw);
     for (const side of [1, -1]) {
       footAt(stride + (side > 0 ? 0 : 0.5), v, forward, at); const wide = body.width * side + (1 - Math.abs(forward)) * side * 0.05, still = side * 0.17, q = at.f * Math.min(1, v / 0.6);
@@ -93,7 +107,7 @@ export function createFootballer(def, index, game = 'soccer') {
     }
     const running = p, armed = d.windup || 0.4, gliding = v * dt; if (d.state !== 'windup' && d.state !== 'swing') plant = 0; else if (d.t > armed * 0.45 || d.state === 'swing') plant += gliding;
     let ease = 20;
-    const set = ({ twist = 0, sp = 0.02, ...o }) => { p = { ...p, lift: 0, py: twist * 0.6, cy: -twist * 1.25, sway: 0, roll: 0, tilt: 0, low: 0, air: 0, x: 0, z: 0, lf: 0, rf: 0, ls: sp, rs: -sp, lr: -sp, rr: sp, ...o }; };
+    const set = (o) => { p = OTHER; blend(p, running, running, 0); p.lift = p.py = p.cy = p.sway = p.roll = p.tilt = p.low = p.air = p.x = p.z = p.lf = p.rf = 0; p.ls = p.rr = 0.02; p.rs = p.lr = -0.02; for (const k in o) p[k] = o[k]; };
     if (d.role === 'keeper' && (d.state === 'windup' || d.state === 'swing')) {
       const out = d.state === 'swing' && d.t < 0.45;
       set({ lean: out ? 1.0 : 0.6, lh: out ? -1.5 : -0.9, lk: out ? 1.9 : 1.2, rh: out ? -0.7 : -0.9, rk: out ? 1.7 : 1.2, la: -1.6, ra: -1.6, lo: 0.3, ro: 0.3, le: -0.1, re: -0.1, lf: -0.3, rf: 0.3 });
@@ -102,13 +116,12 @@ export function createFootballer(def, index, game = 'soccer') {
     } else if (!d.hook && (d.state === 'windup' || (d.state === 'swing' && d.t < 0.5))) {
       // A strike: run in, plant the left foot, draw the right leg back, whip it through the ball. The boot arrives as windup ends.
       const q = d.state === 'windup' ? d.t - armed : d.t, w = smooth(-armed * 0.72, -armed * 0.36, q) * (1 - smooth(0.3, 0.5, q)); ease = 70;
-      const key = (...V) => { let i = 0; while (i < KICK.length - 2 && q > KICK[i + 1]) i++; const x = smooth(KICK[i], KICK[i + 1], q); return mix(V[i], V[i + 1], x); };
-      const s = { ...running, tilt: key(-0.02, 0.05, -0.1, -0.16, 0), lean: key(0.05, 0.12, 0.3, 0.32, 0.2), py: key(-0.42, -0.3, 0.2, 0.42, 0.1), cy: key(0.75, 0.6, -0.3, -0.72, -0.1), roll: key(0.12, 0.16, 0.16, 0.08, 0), sway: 0,
-        la: key(0.7, 0.55, -0.35, -0.75, -0.2), ra: key(-0.5, -0.4, 0.35, 0.7, 0.2), lo: key(1.15, 1.15, 0.8, 0.5, 0.3), ro: key(0.45, 0.5, 0.6, 0.6, 0.3), le: key(-0.35, -0.35, -0.5, -0.8, -1), re: key(-1, -0.9, -0.7, -0.6, -0.9), nod: key(0.4, 0.45, 0.45, 0.2, 0.1),
-        low: 0.9 + key(0, -0.03, -0.02, 0.03, 0) + S.drop - S.rest, air: 1, x: 0.05, z: 0 };
+      let i = 0; while (i < 3 && q > KICK[i + 1]) i++; const x = smooth(KICK[i], KICK[i + 1], q), key = (a, b, c, d, e) => (i === 0 ? mix(a, b, x) : i === 1 ? mix(b, c, x) : i === 2 ? mix(c, d, x) : mix(d, e, x));
+      const s = STRIKE; s.lift = 0; s.tilt = key(-0.02, 0.05, -0.1, -0.16, 0); s.lean = key(0.05, 0.12, 0.3, 0.32, 0.2); s.py = key(-0.42, -0.3, 0.2, 0.42, 0.1); s.cy = key(0.75, 0.6, -0.3, -0.72, -0.1); s.roll = key(0.12, 0.16, 0.16, 0.08, 0); s.sway = 0;
+        s.la = key(0.7, 0.55, -0.35, -0.75, -0.2); s.ra = key(-0.5, -0.4, 0.35, 0.7, 0.2); s.lo = key(1.15, 1.15, 0.8, 0.5, 0.3); s.ro = key(0.45, 0.5, 0.6, 0.6, 0.3); s.le = key(-0.35, -0.35, -0.5, -0.8, -1); s.re = key(-1, -0.9, -0.7, -0.6, -0.9); s.nod = key(0.4, 0.45, 0.45, 0.2, 0.1); s.low = 0.9 + key(0, -0.03, -0.02, 0.03, 0) + S.drop - S.rest; s.air = 1; s.x = 0.05; s.z = 0;
       settle(s); const f = clamp(0.3 - plant, -0.42, 0.34), heel = smooth(0.12, -0.42, f) * 0.6; aim(s, 1, 0.13, 0.078 + 0.12 * Math.sin(heel), f + 0.02 * heel, heel, 1, 0);
       s.rh = key(0.62, 0.35, -0.55, -1.3, -0.5); s.rk = key(1.5, 1.75, 0.3, 0.12, 0.7); s.rf = key(0.6, 0.7, 0.65, 0.5, 0); s.rs = key(-0.3, -0.32, -0.08, 0.16, 0); s.rr = 0;
-      p = { ...running }; for (const k in s) p[k] = mix(running[k], s[k], w);
+      p = OTHER; blend(p, running, s, w);
     }
     else if (d.state === 'swing') {
       ease = 34;
@@ -128,7 +141,7 @@ export function createFootballer(def, index, game = 'soccer') {
     // foot, so the easing fades out once the player is back in stride.
     since = d.state === before ? since + dt : 0; before = d.state;
     const k = p === running ? Math.max(1 - Math.exp(-11 * dt), smooth(0.1, 0.4, since)) : 1 - Math.exp(-ease * dt);
-    for (const key in pose) pose[key] += (p[key] - pose[key]) * k;
+    blend(pose, pose, p, k);
 
     group.position.set(d.x, d.y || 0, d.z); group.rotation.y = d.heading;
     const planted = Math.max(-reach(pose.lh, pose.lk, pose.lf), -reach(pose.rh, pose.rk, pose.rf)) + S.drop + pose.lift + 0.012;
@@ -149,7 +162,7 @@ export function createFootballer(def, index, game = 'soccer') {
     place.call(group, true);
   }
   return {
-    group, update, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
+    group, update, reset, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
     // See-through when standing between the camera and the ball.
     setGhost(on) { U.uGhost.value = on ? 0.8 : 0; },
     dispose() { mat.dispose(); S.skeleton.dispose(); },

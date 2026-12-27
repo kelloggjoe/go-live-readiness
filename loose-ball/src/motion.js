@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id), box = $('wipe'), discs = [...box.querySelectorAll('b')], ball = box.querySelector('svg');
 let at = [innerWidth / 2, innerHeight / 2], when = -1e4, busy = false, end = 0;
 addEventListener('pointerdown', (e) => { at = [e.clientX, e.clientY]; when = performance.now(); }, true);
-if (matchMedia('(hover:hover)').matches) addEventListener('pointermove', (e) => { document.body.style.setProperty('--px', (e.clientX / innerWidth * 2 - 1).toFixed(2)); document.body.style.setProperty('--py', (e.clientY / innerHeight * 2 - 1).toFixed(2)); });
+if (matchMedia('(hover:hover)').matches) addEventListener('pointermove', (e) => { if (document.body.dataset.mode !== 'menu') return; document.body.style.setProperty('--px', (e.clientX / innerWidth * 2 - 1).toFixed(2)); document.body.style.setProperty('--py', (e.clientY / innerHeight * 2 - 1).toFixed(2)); });
 
 function origin() {
   if (performance.now() - when < 700) return at;

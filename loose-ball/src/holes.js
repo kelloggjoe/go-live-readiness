@@ -65,6 +65,11 @@ export function createHoles(root) {
       }
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const o = new THREE.Mesh(g, mats[self] ??= soil(self)); o.receiveShadow = true; o.renderOrder = 3; o.position.set(h.x, 0, h.z); group.add(o); o.like = like(h); return o;
+  }
+  // One for each place in the list of holes, kept from match to match so its shader is only ever built once.
+  const mats = [], like = (h) => `${h.x} ${h.z} ${h.rx} ${h.rz}`;
+  function soil(self) {
     const m = earth.clone(); for (const k of ['map', 'normalMap']) if (m[k]) { m[k] = m[k].clone(); m[k].repeat.set(1, 1); }
     m.onBeforeCompile = (s) => { // self keeps a hole from cutting its own walls, so overlapping holes join up
       unpack(s); s.vertexShader = 'varying float vDeep;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeep = -position.y;'); patchHoles(s, self);
@@ -73,18 +78,18 @@ export function createHoles(root) {
         diffuseColor.rgb *= mix(vec3(.55, .48, .42), vec3(1.25, 1.05, .85), smoothstep(.28, .6, wob)); diffuseColor.rgb = mix(vec3(.06, .11, .025), diffuseColor.rgb, smoothstep(.0, .05, wob)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .12, .08), .14 * step(.86, fract(sin(floor(vGround.x * 60. + vGround.y * 45.) * 12.9) * 437.)) * smoothstep(.3, .08, wob) * step(.04, wob));
         diffuseColor.rgb *= exp(-max(vDeep, 0.) * .55);`)
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nfloat dim = exp(-max(vDeep, 0.) * .7); reflectedLight.indirectDiffuse *= dim; reflectedLight.indirectSpecular *= dim * dim;');
-    }; m.customProgramCacheKey = () => 'earth';
-    const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = 3; o.position.set(h.x, 0, h.z); group.add(o); return o;
+    }; m.customProgramCacheKey = () => 'earth'; return m;
   }
 
   let walls = [];
   return {
     set(holes) {
-      for (const w of walls) { group.remove(w); w.geometry.dispose(); w.material.dispose(); }
+      const were = walls; walls = holes.map((h, i) => { const old = were[i]; if (old?.like !== like(h)) return wall(h, i); were[i] = null; return old; }); // the same match again keeps its walls
+      for (const w of were) if (w) { group.remove(w); w.geometry.dispose(); }
       U.holeCount.value = holes.length; pit.visible = holes.length > 0;
       holes.forEach((h, i) => U.holes.value[i].set(h.x, h.z, h.rx, h.rz));
       near.fill(0); for (const h of holes) { const x = h.rx * 1.25 + 1, z = h.rz * 1.25 + 1; for (let j = Math.max(0, Math.floor(h.z - z + ML / 2)); j < Math.min(ML, h.z + z + ML / 2); j++) for (let i = Math.max(0, Math.floor(h.x - x + MW / 2)); i < Math.min(MW, h.x + x + MW / 2); i++) near[j * MW + i] = 255; } U.holeMap.value.needsUpdate = true;
-      walls = holes.map(wall); this.update(holes);
+      this.update(holes);
     },
     update(holes) {
       holes.forEach((h, i) => {

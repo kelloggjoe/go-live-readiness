@@ -3,7 +3,7 @@ import { PAD, TORCH } from './sim.js';
 import { cutHoles } from './holes.js';
 import { surface, canvasTexture } from './materials.js';
 import { Builder, block, sheet, rope } from './build.js';
-import { kit, personMaterial, skeleton } from './people.js';
+import { kit, personMaterial, skeleton, SHADE } from './people.js';
 
 // Draws the extras a level can have: trampolines, mowers, torches.
 const lit = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide });
@@ -37,6 +37,7 @@ export function createGadgets(scene) {
   const starShape = starGeo(), starMat = new THREE.MeshStandardMaterial({ color: '#ffc400', roughness: 0.3, emissive: '#ffae00', emissiveIntensity: 0.55 }); let stars = [];
   let pads = [], mowers = [], beams = [], made = [];
   const own = (geo) => { made.push(geo); return geo; };
+  const bedGeo = new THREE.CylinderGeometry(PAD.r * 0.765, PAD.r * 0.765, 0.008, 64), arrowGeo = new THREE.ConeGeometry(0.2, 0.22, 4), lampGeo = new THREE.SphereGeometry(0.07, 10, 8);
 
   // A ride-on mower. The wheels turn on axles joined to the frame, all six tyres sit on
   // the ground, and the cutting reels carry real helical blades.
@@ -47,9 +48,11 @@ export function createGadgets(scene) {
     for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.2832; for (const s of [-1, 1]) b.add('steel', new THREE.CylinderGeometry(0.012, 0.012, 0.03, 6), s * w * 0.09, Math.cos(a) * R * 0.33, Math.sin(a) * R * 0.33, 0, 0, Math.PI / 2); }
   };
   M.rim.side = M.steel.side = THREE.DoubleSide; const mowerMats = { paint: M.paint, dark: M.dark, steel: M.steel, tyre: new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.88 }), hub: new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.4 }), seat: new THREE.MeshStandardMaterial({ color: '#23262c', roughness: 0.75 }), lamp: M.lamp, box: new THREE.MeshStandardMaterial({ color: '#2f6b3a', roughness: 0.55 }) };
-  const built = (fn) => { const g = new THREE.Group(), b = new Builder(mowerMats); fn(b); b.build(g, { cast: true }); for (const c of g.children) made.push(c.geometry); return g; };
+  // Modelling a mower or a trampoline takes a while, so each part is made once and every copy shares it.
+  const parts = new Map(), once = (name, make) => { if (!parts.has(name)) parts.set(name, make()); return parts.get(name).clone(); };
+  const built = (name, fn) => once(name, () => { const g = new THREE.Group(), b = new Builder(mowerMats); fn(b); b.build(g, { cast: true }); return g; });
   function mower() {
-    const g = built((b) => {
+    const g = built('body', (b) => {
       for (const s of [-1, 1]) b.box('dark', 0.07, 0.1, 2.0, s * 0.24, 0.42, -0.1, 0.01); b.bar('steel', [-0.6, 0.36, -0.62], [0.6, 0.36, -0.62], 0.035, 10); b.bar('steel', [-0.5, 0.23, 0.42], [0.5, 0.23, 0.42], 0.028, 10); b.box('dark', 0.12, 0.2, 0.12, 0, 0.32, 0.42, 0.015);
       const hood = new THREE.ExtrudeGeometry(new THREE.Shape([[-0.36, 0], [0.36, 0], [0.36, 0.3], [0.27, 0.44], [-0.27, 0.44], [-0.36, 0.3]].map((p) => new THREE.Vector2(...p))), { depth: 0.98, bevelSize: 0.025, bevelThickness: 0.03, bevelSegments: 3, curveSegments: 4 }); b.add('paint', hood, 0, 0.5, -0.04); for (let i = 0; i < 7; i++) for (const s of [-1, 1]) b.box('dark', 0.012, 0.018, 0.26, s * 0.387, 0.58 + i * 0.03, 0.62, 0.003); b.box('dark', 0.5, 0.2, 0.03, 0, 0.67, 0.985, 0.01); for (let i = 0; i < 6; i++) b.box('steel', 0.46, 0.008, 0.012, 0, 0.6 + i * 0.028, 1.004, 0.002);
       for (const s of [-1, 1]) { b.add('steel', new THREE.CylinderGeometry(0.075, 0.06, 0.05, 20), s * 0.24, 0.87, 0.93, Math.PI / 2); b.add('lamp', new THREE.CircleGeometry(0.062, 20), s * 0.24, 0.87, 0.957); b.add('paint', new THREE.CylinderGeometry(0.47, 0.47, 0.3, 24, 1, true, -0.9, 1.9).rotateZ(Math.PI / 2), s * 0.58, 0.36, -0.62, -0.35); }
@@ -58,24 +61,24 @@ export function createGadgets(scene) {
       for (const s of [-1, 1]) { b.bar('dark', [s * 0.38, 0.55, -1.0], [s * 0.38, 1.98, -1.02], 0.028, 10); b.bar('dark', [s * 0.38, 1.98, -1.02], [s * 0.3, 2.04, -1.02], 0.028, 10); } b.bar('dark', [-0.3, 2.04, -1.02], [0.3, 2.04, -1.02], 0.028, 10); b.add('lamp', new THREE.SphereGeometry(0.05, 14, 10), 0, 2.09, -1.02);
       for (const x of [-0.62, 0, 0.62]) { b.at(x, 0, 1.3, 0, () => { for (const s of [-1, 1]) { b.box('dark', 0.03, 0.26, 0.34, s * 0.3, 0.17, 0, 0.008); } b.box('paint', 0.62, 0.035, 0.36, 0, 0.31, -0.02, 0.012); b.add('steel', new THREE.CylinderGeometry(0.05, 0.05, 0.58, 16), 0, 0.05, 0.16, 0, 0, Math.PI / 2); b.add('steel', new THREE.CylinderGeometry(0.05, 0.05, 0.58, 16), 0, 0.05, -0.16, 0, 0, Math.PI / 2); b.box('box', 0.58, 0.24, 0.26, 0, 0.3, 0.36, 0.03, 0.12); }); b.bar('dark', [x, 0.32, 1.28], [x * 0.4, 0.44, 0.8], 0.022, 8); }
     });
-    const spin = []; for (const [x, z, R, w] of [[0.6, -0.62, 0.36, 0.26], [-0.6, -0.62, 0.36, 0.26], [0.5, 0.42, 0.23, 0.18], [-0.5, 0.42, 0.23, 0.18]]) { const o = built((b) => wheelParts(b, R, w)); o.position.set(x, R - 0.004, z); g.add(o); spin.push([o, R]); }
-    for (const x of [-0.62, 0, 0.62]) { const o = built((b) => { b.bar('steel', [-0.29, 0, 0], [0.29, 0, 0], 0.016, 8); for (let k = 0; k < 7; k++) b.add('steel', sheet(16, 1, (u, v) => { const a = (k / 7) * 6.2832 + u * 1.5, r = 0.045 + v * 0.055; return [(u - 0.5) * 0.56, Math.cos(a) * r, Math.sin(a) * r]; })); }); o.position.set(x, 0.135, 1.3); g.add(o); spin.push([o, 0.03]); }
+    const spin = []; for (const [x, z, R, w] of [[0.6, -0.62, 0.36, 0.26], [-0.6, -0.62, 0.36, 0.26], [0.5, 0.42, 0.23, 0.18], [-0.5, 0.42, 0.23, 0.18]]) { const o = built('wheel' + R, (b) => wheelParts(b, R, w)); o.position.set(x, R - 0.004, z); g.add(o); spin.push([o, R]); }
+    for (const x of [-0.62, 0, 0.62]) { const o = built('reel', (b) => { b.bar('steel', [-0.29, 0, 0], [0.29, 0, 0], 0.016, 8); for (let k = 0; k < 7; k++) b.add('steel', sheet(16, 1, (u, v) => { const a = (k / 7) * 6.2832 + u * 1.5, r = 0.045 + v * 0.055; return [(u - 0.5) * 0.56, Math.cos(a) * r, Math.sin(a) * r]; })); }); o.position.set(x, 0.135, 1.3); g.add(o); spin.push([o, 0.03]); }
     // The driver is one of the same people as everybody else, sitting on the seat.
-    const K = kit('soccer'), S = skeleton(K, 0), B = S.bones, mat = personMaterial(K, { face: 0, hair: '#7a7068', colors: { skin: '#c98f6c', jersey: '#2f6b3a', shorts: '#4a4233', socks: '#4a4233', boots: '#2a1c12', hair: '#7a7068', eyes: '#fff', sole: '#333' }, trim: { jersey: '#dfe4d6' } }), who = new THREE.SkinnedMesh(K.geometry(0, ['head', 'arms', 'legs', 'hands', 'eyes', 'jersey', 'shorts', 'socks', 'boots', 'soles', 'hair_crop'], 1), mat), seat = new THREE.Group(); who.castShadow = who.receiveShadow = true; who.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.4);
+    const K = kit('soccer'), S = skeleton(K, 0), B = S.bones, mat = personMaterial(K, { face: 0, hair: '#7a7068', colors: { skin: '#c98f6c', jersey: '#2f6b3a', shorts: '#4a4233', socks: '#4a4233', boots: '#2a1c12', hair: '#7a7068', eyes: '#fff', sole: '#333' }, trim: { jersey: '#dfe4d6' } }), who = new THREE.SkinnedMesh(K.geometry(0, ['head', 'arms', 'legs', 'hands', 'eyes', 'jersey', 'shorts', 'socks', 'boots', 'soles', 'hair_crop'], 1), mat), seat = new THREE.Group(); who.castShadow = who.receiveShadow = true; who.customDepthMaterial = SHADE; who.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 1.4);
     seat.add(B.hips, who); seat.updateMatrixWorld(true); who.bind(S.skeleton); B.hips.position.y = 0.92; for (const s of 'LR') { const q = s === 'L' ? 1 : -1; B['hip' + s].rotation.set(-1.3, 0, q * 0.2); B['kn' + s].rotation.x = 1.12; B['an' + s].rotation.x = 0.15; B['sh' + s].rotation.set(-0.72, 0, q * 0.06); B['el' + s].rotation.set(-0.72, -q * 0.5, 0); } B.spine.rotation.x = 0.08; B.head.rotation.x = 0.05; seat.position.set(0, 0, -0.62); g.add(seat);
     g.userData = { spin, bin: [mat, S.skeleton] }; return g;
   }
 
   // Trampoline: a steel ring on legs, a woven bed hung from it by springs, a padded
   // cover split where the panels meet, and cord laced round to hold the cover down.
-  function trampoline() {
+  const trampoline = () => once('trampoline', () => {
     const R = PAD.r, bed = R * 0.76, n = 48, g = new THREE.Group(), b = new Builder({ ring: M.steel, spring: M.steel, pad: M.rim, seam: M.white, cord: M.white }), y = 0.13;
     b.add('ring', new THREE.TorusGeometry(R * 0.97, 0.024, 10, 72), 0, y, 0, Math.PI / 2); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.2832, x = Math.sin(a) * R * 0.97, z = Math.cos(a) * R * 0.97; b.bar('ring', [x, 0, z], [x, y, z], 0.02, 8); b.box('ring', 0.09, 0.012, 0.09, x, 0.008, z, 0.003); }
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, s = Math.sin(a), c = Math.cos(a); b.add('spring', rope([[s * bed, y - 0.004, c * bed], [s * (bed + 0.09), y - 0.004, c * (bed + 0.09)], [s * R * 0.95, y - 0.002, c * R * 0.95]], 0.009, { strands: 1, twist: 190, seg: 4 })); }
     for (let k = 0; k < 8; k++) { const a0 = (k / 8) * 6.2832 + 0.012, a1 = ((k + 1) / 8) * 6.2832 - 0.012; for (const f of [0, 1]) b.add('pad', sheet(16, 8, (u, v) => { const q = f ? 1 - u : u, a = a0 + (a1 - a0) * q, t = v, r = R * 0.83 + t * R * 0.21, puff = Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.5) * Math.pow(Math.max(0, Math.sin(Math.PI * q)), 0.12); return [Math.sin(a) * r, y + (f ? -0.012 : 0.028 + 0.034 * puff), Math.cos(a) * r]; })); }
     const cord = Array.from({ length: 97 }, (_, i) => { const a = (i / 96) * 6.2832; return [Math.sin(a) * R * 1.045, i % 2 ? y + 0.03 : y - 0.045, Math.cos(a) * R * 1.045]; }); b.add('cord', rope(cord, 0.0055, { strands: 2, twist: 120, seg: 4 }));
-    b.build(g, { cast: true }); for (const c of g.children) made.push(c.geometry); return g;
-  }
+    b.build(g, { cast: true }); return g;
+  });
   const weave = canvasTexture(64, 64, (c) => { c.fillStyle = '#17191e'; c.fillRect(0, 0, 64, 64); for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { c.fillStyle = (i + j) % 2 ? '#24272e' : '#1b1d23'; c.fillRect(i * 8 + 0.5, j * 8 + 0.5, 7, 7); c.fillStyle = '#ffffff10'; if ((i + j) % 2) c.fillRect(i * 8 + 1, j * 8 + 1, 6, 1); else c.fillRect(i * 8 + 1, j * 8 + 1, 1, 6); } }); weave.repeat.set(22, 22); M.mat.map = weave; M.mat.color.set('#fff');
 
   return {
@@ -84,15 +87,15 @@ export function createGadgets(scene) {
       stars = sim.stars.map((s) => ({ s, t: 0, o: add(root, starShape, starMat, s.x, 0.7, s.z) }));
       pads = sim.pads.map((p) => {
         const g = new THREE.Group(); g.position.set(p.x, 0, p.z); root.add(g);
-        const bed = add(g, own(new THREE.CylinderGeometry(PAD.r * 0.765, PAD.r * 0.765, 0.008, 64)), M.mat, 0, 0.126, 0); bed.receiveShadow = true; const rim = trampoline(); g.add(rim);
-        const arrow = new THREE.Group(); g.add(arrow); for (const y of [0, 0.32]) { const c = add(arrow, own(new THREE.ConeGeometry(0.2, 0.22, 4)), M.arrow, 0, y, 0); c.castShadow = false; }
+        const bed = add(g, bedGeo, M.mat, 0, 0.126, 0); bed.receiveShadow = true; const rim = trampoline(); g.add(rim);
+        const arrow = new THREE.Group(); g.add(arrow); for (const y of [0, 0.32]) { const c = add(arrow, arrowGeo, M.arrow, 0, y, 0); c.castShadow = false; }
         return { p, bed, rim, arrow };
       });
       mowers = sim.mowers.map((m) => {
         const lane = add(root, own(new THREE.PlaneGeometry(2.1, m.len + 2.4).rotateX(-Math.PI / 2)), M.lane, (m.x0 + m.x1) / 2, 0.012, (m.z0 + m.z1) / 2); lane.rotation.y = Math.atan2(m.x1 - m.x0, m.z1 - m.z0);
         const g = mower(); root.add(g); return g;
       });
-      beams = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref').map((d) => { const o = add(root, beamGeo, M.beam, 0, 0.035, 0), lamp = add(root, own(new THREE.SphereGeometry(0.07, 10, 8)), M.lamp, 0, 1, 0); return { d, o, lamp }; }) : [];
+      beams = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref').map((d) => { const o = add(root, beamGeo, M.beam, 0, 0.035, 0), lamp = add(root, lampGeo, M.lamp, 0, 1, 0); lamp.castShadow = false; return { d, o, lamp }; }) : [];
     },
     update(sim, dt, time) {
       stars.forEach((q, i) => { // a collected one leaps up and spins away

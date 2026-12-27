@@ -184,7 +184,7 @@ export function createStadium(scene, renderer) {
   // Almost nothing in the stadium ever moves, so where everything is gets worked out now and not every frame.
   root.updateMatrixWorld(true); const place = root.updateMatrixWorld; root.updateMatrixWorld = () => {}; const moving = (o) => place.call(o, true);
   return {
-    holes, turf, crowd,
+    holes, turf, crowd, forget() { sky.forget(); },
     setGame(g) { soccer.visible = g === 'soccer'; football.visible = g === 'football'; turf.setGame(g); },
     setSky(s) {
       sky.set(s); scene.fog.color.set(s.horizon).multiplyScalar(s.night ? 0.5 : 0.85); scene.fog.near = 50; scene.fog.far = s.night ? 420 : 520; sun.color.set(s.sun); sun.intensity = s.sunPower; from.copy(sky.dir); if (from.y < 0.42) { from.y = 0.42; from.normalize(); } // shadows never stretch right across the pitch
