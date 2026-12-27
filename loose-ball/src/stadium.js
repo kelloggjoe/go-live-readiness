@@ -42,7 +42,19 @@ function materials() {
         diffuseColor.rgb *= 1. - .42 * damp; roughnessFactor = mix(roughnessFactor, .42, damp); roughnessFactor = mix(roughnessFactor, .05, pool);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), pool * .9));'); };
   for (const [name, m] of Object.entries(M)) if (m.isMeshStandardMaterial && !['paving', 'glass', 'window'].includes(name)) byCorners(m, name === 'concrete' || name === 'dark', name === 'steel' || name === 'galv');
+  // Plain painted things differ in nothing but a few numbers, so in the stands they share one material and one draw.
+  painted(M, 'plain', ['red', 'gold', 'rubber', 'yellow', 'white', 'wood'], false); painted(M, 'thin', ['steel', 'galv'], true);
   return M;
+}
+// One material in place of several without pictures. Each corner carries the number of the paint it wears. See Builder.
+function painted(M, name, from, thin) {
+  const m = M[name] = byCorners(new THREE.MeshStandardMaterial(), false, thin), coat = from.map((k) => new THREE.Vector4(...M[k].color.toArray(), M[k].roughness)), metal = from.map((k) => M[k].metalness), key = m.customProgramCacheKey(), corners = m.onBeforeCompile;
+  m.userData.front = true; from.forEach((k, i) => { M[k].userData.paint = [name, i]; });
+  m.customProgramCacheKey = () => `${key} painted ${from.length}`; m.onBeforeCompile = (s, r) => {
+    corners(s, r); s.uniforms.uCoat = { value: coat }; s.uniforms.uMetal = { value: metal };
+    s.vertexShader = `attribute float paint; uniform vec4 uCoat[${from.length}]; uniform float uMetal[${from.length}]; flat varying vec4 vCoat;\n` + s.vertexShader.replace('float r = roughness', 'vec4 coat = uCoat[int(paint + .5)]; vCoat = vec4(coat.rgb, uMetal[int(paint + .5)]); float r = coat.w');
+    s.fragmentShader = 'flat varying vec4 vCoat;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vCoat.rgb;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vCoat.a;');
+  };
 }
 const bricks = () => { const t = canvasTexture(256, 256, (c) => { c.fillStyle = '#8f8578'; c.fillRect(0, 0, 256, 256); for (let r = 0; r < 16; r++) for (let k = -1; k < 5; k++) { const v = ((r * 7 + k * 13) % 10) / 10; c.fillStyle = `rgb(${120 + v * 45},${52 + v * 18},${40 + v * 12})`; c.fillRect(k * 64 + (r % 2) * 32 + 2, r * 16 + 2, 60, 12); c.fillStyle = '#ffffff14'; c.fillRect(k * 64 + (r % 2) * 32 + 2, r * 16 + 2, 60, 2); } }); t.repeat.set(1 / 0.9, 1 / 1.2); return t; };
 const stripes = () => canvasTexture(256, 64, (c) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#f1efe9' : '#b5151c'; c.fillRect(i * 32, 0, 32, 64); } c.fillStyle = '#0001'; for (let y = 0; y < 64; y += 2) c.fillRect(0, y, 256, 1); c.fillStyle = '#0003'; c.fillRect(0, 3, 256, 1); c.fillRect(0, 60, 256, 1); });
@@ -132,17 +144,19 @@ function boards(root, football) {
   const BW = PITCH.halfW + PITCH.margin, BL = PITCH.halfL + PITCH.margin, H = 0.94, b = { frame: new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.45, metalness: 0.5 }) }, bld = new Builder(b, 0.011), fb = new Builder(b, 0.011);
   // From behind, a board turns to glass, so it never hides the ball.
   const glass = new THREE.MeshBasicMaterial({ color: '#dfe9f5', transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false });
-  const run = (len, x, z, turn, to = root, bb = bld) => { const n = Math.max(1, Math.round(len / 12)), w = len / n; for (let i = 0; i < n; i++) { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, H - 0.06), mats[(i + (turn ? 1 : 0)) % 4]), u = -len / 2 + (i + 0.5) * w; o.add(new THREE.Mesh(o.geometry, glass)); o.position.set(x + Math.cos(turn) * u, H / 2, z - Math.sin(turn) * u); o.rotation.y = turn; to.add(o); }
+  mats.forEach((m, i) => { b['ad' + i] = m; }); b.glass = glass; // each picture is one mesh all the way round
+  const run = (len, x, z, turn, bb = bld) => { const n = Math.max(1, Math.round(len / 12)), w = len / n; for (let i = 0; i < n; i++) { const g = new THREE.PlaneGeometry(w, H - 0.06), u = -len / 2 + (i + 0.5) * w; bb.at(x, 0, z, turn, () => bb.add('ad' + (i + (turn ? 1 : 0)) % 4, g, u, H / 2).add('glass', g, u, H / 2)); }
     bb.at(x, 0, z, turn, () => { bb.box('frame', len, 0.045, 0.09, 0, H - 0.005, -0.02, 0.01); bb.box('frame', len, 0.03, 0.05, 0, 0.02, -0.02, 0.006); }); };
-  const gap = GOAL.halfW + 0.1, end = BW - gap; for (const s of [-1, 1]) run(end, s * (gap + end / 2), -BL, 0); run(gap * 2, 0, -BL, 0, football, fb); run(BW * 2, 0, BL, Math.PI); run(BL * 2, -BW, 0, Math.PI / 2); run(BL * 2, BW, 0, -Math.PI / 2); bld.build(root, { receive: false }); fb.build(football, { receive: false });
+  const gap = GOAL.halfW + 0.1, end = BW - gap; for (const s of [-1, 1]) run(end, s * (gap + end / 2), -BL, 0); run(gap * 2, 0, -BL, 0, fb); run(BW * 2, 0, BL, Math.PI); run(BL * 2, -BW, 0, Math.PI / 2); run(BL * 2, BW, 0, -Math.PI / 2); bld.build(root, { receive: false }); fb.build(football, { receive: false });
 }
 const led = { value: 1 };
 
-export function createStadium(scene, renderer) {
+// breathe: waited for between the parts, so that the menus keep moving while all this is built.
+export async function createStadium(scene, renderer, breathe) {
   const root = new THREE.Group(); scene.add(root);
   const soccer = new THREE.Group(), football = new THREE.Group(); root.add(soccer, football);
   const sun = new THREE.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.setScalar(DETAIL.shadowMap); Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 17, bottom: -15, near: 5, far: 90 }); sun.shadow.normalBias = 0.018; sun.shadow.bias = -0.0003; sun.shadow.radius = 2.5; scene.add(sun, sun.target);
-  const turf = createTurf(root, renderer, sun.shadow), holes = createHoles(root), sky = createSky(scene, renderer), M = materials(), goals = createGoals(soccer, football), seats = []; boards(root, football);
+  const turf = createTurf(root, renderer, sun.shadow), holes = createHoles(root), sky = createSky(scene, renderer), M = materials(), goals = createGoals(soccer, football), seats = []; await breathe(); boards(root, football);
 
   const b = new Builder(M, 0.011), LX = W * 2 + 3, LZ = L * 2 + 3, D0 = W + WALK, E0 = L + WALK; // main numbers: lengths and where the first rows start
   const side = (turn, fn) => { const c = Math.cos(turn), s = Math.sin(turn); b.at(0, 0, 0, turn, () => fn((x, y, z, t) => [x * c + z * s, y, -x * s + z * c, t], turn)); };
@@ -154,6 +168,7 @@ export function createStadium(scene, renderer) {
     b.add('red', new THREE.ExtrudeGeometry(new THREE.Shape([[-9, 0], [9, 0], [0, 3.4]].map((p) => new THREE.Vector2(...p))), { depth: 0.5, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 }), 0, yf + 0.3, zf - 0.4); for (const s of [-1, 1]) b.box('white', 9.9, 0.3, 0.8, s * 4.55, yf + 2.02, zf - 0.1, 0.04, 0, 0, -s * 0.3614);
     b.add('frame', new THREE.CylinderGeometry(1.12, 1.12, 0.16, 40), 0, yf + 1.42, zf + 0.22, Math.PI / 2); b.add('white', new THREE.CircleGeometry(1.0, 40), 0, yf + 1.42, zf + 0.31); for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; b.box('frame', 0.05, i % 3 ? 0.12 : 0.22, 0.02, Math.sin(a) * 0.84, yf + 1.42 + Math.cos(a) * 0.84, zf + 0.33, 0.004, 0, 0, -a); } b.box('frame', 0.07, 0.62, 0.02, 0.2, yf + 1.62, zf + 0.35, 0.005, 0, 0, -0.8); b.box('frame', 0.05, 0.84, 0.02, -0.13, yf + 1.82, zf + 0.37, 0.005, 0, 0, 0.32);
   });
+  await breathe();
   // Main stand: two tiers with a line of glass boxes, the tunnel, dugouts and a camera gantry.
   side(Math.PI / 2, (place, turn) => {
     const gaps = [[0, 2.5, 0, 7], [-36, 1.6, 4, 9], [-20, 1.6, 4, 9], [20, 1.6, 4, 9], [36, 1.6, 4, 9]], t = tier(b, seats, { len: LZ, z0: D0, y0: 1.0, rows: 12, rise: 0.42, run: 0.8, gaps, turn, place });
@@ -161,24 +176,28 @@ export function createStadium(scene, renderer) {
     const y1 = t.yb + 2.3; b.box('dark', LZ, y1, 0.4, 0, y1 / 2, -t.zb - 0.6, 0.03); boxes(b, LZ - 1, t.zb + 0.2, y1); const u = tier(b, seats, { len: LZ, z0: t.zb - 0.6, y0: y1 + 3.4, rows: 13, rise: 0.56, run: 0.8, turn, place, wall: 0.8, glassy: true, gaps: [-24, 0, 24].map((x) => [x, 1.55, 3, 7]) }); for (const x of [-24, 0, 24]) portal(b, x, t.zb - 0.6 + 2.5, y1 + 3.4 + 2 * 0.56, 2.4, 2.3, 3);
     b.box('concrete', LZ, 0.5, 1.6, 0, y1 + 3.1, -t.zb - 0.1, 0.05); b.box('concrete', LZ, u.yb + 4.4, 0.4, 0, (u.yb + 4.4) / 2, -u.zb - 0.2, 0.03); roof(b, LZ, u.zb, 20, u.yb + 5, 0.06, { deep: 2.2, trim: 'white' }); b.at(0, u.yb + 2.1, -(u.zb - 13), 0, () => { b.box('frame', 9, 0.14, 1.8, 0, 0, 0, 0.02); for (const x of [-4.4, -1.5, 1.5, 4.4]) for (const z of [-0.8, 0.8]) b.bar('steel', [x, 0, z], [x, 3.6, z], 0.03, 6); b.bar('galv', [-4.4, 1, 0.85], [4.4, 1, 0.85], 0.025, 6); for (const x of [-2.6, 0.4, 3]) { b.box('rubber', 0.24, 0.26, 0.6, x, 1.25, 0.6, 0.02); b.add('rubber', new THREE.CylinderGeometry(0.09, 0.11, 0.4, 12), x, 1.25, 1.05, Math.PI / 2); b.bar('rubber', [x, 0, 0.5], [x, 1.1, 0.6], 0.03, 6); } });
   });
+  await breathe();
   // Far side: the old covered terrace, low, brick, held up by posts, with a stepped gable at each end.
   side(-Math.PI / 2, (place, turn) => {
     const gaps = [-40, -24, -8, 8, 24, 40].map((x) => [x, 1.55, 3, 8]), t = tier(b, seats, { len: LZ, z0: D0, y0: 0.9, rows: 17, rise: 0.4, run: 0.8, gaps, turn, place, aisle: 8 }); for (const [x, w] of gaps) portal(b, x, D0 + 2.5, 0.9 + 2 * 0.4, w * 2 - 0.7, 2.3, 3, 'brick'); b.box('brick', LZ, t.yb + 3.4, 0.45, 0, (t.yb + 3.4) / 2, -t.zb - 0.2, 0.03);
     roof(b, LZ, t.zb, 12.5, t.yb + 3.7, 0.04, { bay: 6.5, deep: 0.9, trim: 'gold' }); for (let x = -LZ / 2 + 6; x < LZ / 2 - 3; x += 12) b.bar('steel', [x, 1, -(D0 + 5.8)], [x, t.yb + 4, -(D0 + 5.8)], 0.11, 10); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) b.box('brick', 0.5, t.yb + 5.4 - Math.abs(i - 2.5) * 0.9, 2.4, s * (LZ / 2 + 0.6), (t.yb + 5.4 - Math.abs(i - 2.5) * 0.9) / 2, -(D0 + 1.2 + i * 2.4), 0.03);
   });
+  await breathe();
   // Behind you: a shallow open stand with a big screen on legs.
   side(Math.PI, (place, turn) => {
     const gaps = [-22, 0, 22].map((x) => [x, 1.6, 3, 8]), t = tier(b, seats, { len: LX, z0: E0, y0: 0.9, rows: 14, rise: 0.38, run: 0.85, gaps, turn, place }); for (const [x, w] of gaps) portal(b, x, E0 + 2.6, 0.9 + 2 * 0.38, w * 2 - 0.7, 2.3, 3); b.box('concrete', LX, t.yb + 1.6, 0.4, 0, (t.yb + 1.6) / 2, -t.zb - 0.2, 0.03);
     b.box('frame', 16, 7, 0.9, 0, t.yb + 7, -t.zb - 1.4, 0.06); b.add('window', sheet(1, 1, (u, v) => [(u - 0.5) * 15.2, t.yb + 7 + (0.5 - v) * 6.2, -t.zb - 0.93])); for (const s of [-1, 1]) { b.box('steel', 0.7, t.yb + 4, 0.7, s * 6, (t.yb + 4) / 2, -t.zb - 1.6, 0.04); }
   });
   for (const x of [-1, 1]) for (const z of [-1, 1]) pylon(b, x * (W + 13), z * (L + 13));
+  await breathe();
   // The walk round the pitch, with a drain along its low edge.
   const strip = (w, d, x, z) => b.add('paving', metres(sheet(1, 1, (u, v) => [x + (u - 0.5) * w, -0.005, z + (v - 0.5) * d]).rotateX(0))); const out = 40;
   const slab = (x0, x1, z0, z1) => { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, -0.004, (z0 + z1) / 2); b.add('paving', metres(g)); }; slab(-W - out, W + out, -L - out, -L); slab(-W - out, W + out, L, L + out); slab(-W - out, -W, -L, L); slab(W, W + out, -L, L);
   for (const s of [-1, 1]) { b.box('dark', 0.16, 0.1, L * 2 + 0.3, s * (W + 0.04), 0.0, 0, 0.02); b.box('dark', W * 2 + 0.3, 0.1, 0.16, 0, 0.0, s * (L + 0.04), 0.02); for (let z = -L + 0.5; z < L; z += 0.5) b.box('frame', 0.11, 0.012, 0.485, s * (W + 0.42), 0.0, z, 0.003); }
+  await breathe();
   // Blocks: each end is one, each long side is two halves plus whatever runs the whole way along.
-  b.build(root, { order: 3, receive: ['paving', 'dark', 'concrete', 'frame'], split: ({ min, max }) => { const x = (min.x + max.x) / 2, z = (min.z + max.z) / 2, side = Math.abs(z) > L && Math.abs(x) < W + 6 ? (z < 0 ? 'n' : 's') : x < 0 ? 'w' : 'e'; return 'ns'.includes(side) ? side : side + (min.z < -3 && max.z > 3 ? '' : z < 0 ? 'n' : 's'); } }); createProps(root, M, { W, L, D0, E0 });
-  const crowd = createCrowd(root, seats);
+  b.build(root, { order: 3, paint: true, receive: ['paving', 'dark', 'concrete', 'frame'], split: ({ min, max }) => { const x = (min.x + max.x) / 2, z = (min.z + max.z) / 2, side = Math.abs(z) > L && Math.abs(x) < W + 6 ? (z < 0 ? 'n' : 's') : x < 0 ? 'w' : 'e'; return 'ns'.includes(side) ? side : side + (min.z < -3 && max.z > 3 ? '' : z < 0 ? 'n' : 's'); } }); createProps(root, M, { W, L, D0, E0 });
+  await breathe(); const crowd = createCrowd(root, seats);
 
   const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.42), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff', emissiveIntensity: 0.5, roughness: 0.3, fog: false })); marker.scale.y = 1.5; soccer.add(marker); // floats over the goal
 

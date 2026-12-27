@@ -24,6 +24,7 @@ import { createTape, pace as replayPace, FROM, TO } from './replay.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
 import { change } from './motion.js';
 import { startAudio, sound, step, rolling } from './audio.js';
+import { length2 } from './gait.js';
 
 let calm = still;
 const tape = createTape(), again = { on: false, done: false, at: 0, rate: 1, shown: 0, cam: null, hit: false }; let intro = 0, tick = 0; // again: the goal being shown again. intro: seconds left of the look round the ground
@@ -40,7 +41,7 @@ await people;
 
 const breathe = () => new Promise((r) => setTimeout(r)); // lets the menus have a turn
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 500);
-const stadium = createStadium(scene, renderer), lens = createLens(renderer); await breathe();
+const lens = createLens(renderer), stadium = await createStadium(scene, renderer, breathe); await breathe();
 const gadgets = createGadgets(scene); ballLook('soccer', myBall()); // painted while the pictures are still on their way
 await texturesReady(); await breathe();
 let game = S.game, ball;
@@ -258,13 +259,13 @@ const livesLeft = (n) => (n > 0 ? `${n} ${n === 1 ? 'life' : 'lives'} left` : ''
 const viewOf = (d) => players[sim.defenders.indexOf(d)]?.view;
 // Whoever was beaten curses, and somebody near throws up their hands at them.
 function beaten(d) {
-  viewOf(d)?.act('beaten'); let mate = null, near = 11; for (const o of sim.defenders) { const l = Math.hypot(o.x - d.x, o.z - d.z); if (o !== d && o.role === 'hold' && o.state === 'run' && l < near) { near = l; mate = o; } } if (mate) viewOf(mate)?.act('blame', 0.35);
+  viewOf(d)?.act('beaten'); let mate = null, near = 11; for (const o of sim.defenders) { const l = length2(o.x - d.x, o.z - d.z); if (o !== d && o.role === 'hold' && o.state === 'run' && l < near) { near = l; mate = o; } } if (mate) viewOf(mate)?.act('blame', 0.35);
 }
 let gasped = 0; const HANDLERS = {
   kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', S.lesson ? '' : livesLeft(sim.kicksLeft)); },
   nutmeg(e) { pow(e.who); beaten(e.who); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
   swing() { // beaten without a nutmeg: the crowd gasps, and turf flies where the kick should have landed
-    if (sim.phase !== 'play' || clock - gasped < 0.8) return; const d = sim.defenders.find((d) => d.state === 'swing' && d.t < 0.03 && Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z) < 1.7);
+    if (sim.phase !== 'play' || clock - gasped < 0.8) return; const d = sim.defenders.find((d) => d.state === 'swing' && d.t < 0.03 && length2(d.x - sim.ball.x, d.z - sim.ball.z) < 1.7);
     if (d) { beaten(d); gasped = clock; jolt.v -= 0.45; turf(d.x + Math.sin(d.heading) * 0.5, d.z + Math.cos(d.heading) * 0.5, 9, 0.8); sound('missed', {}, side(d.x, d.z)); }
   },
   goal() { document.body.dataset.scored = 1; excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, net() { shake = 1.25; hitStop(); },
@@ -320,7 +321,7 @@ function pickCam() {
   let best = CAMS[0], least = Infinity; const b = sim.ball;
   CAMS.forEach((cam, i) => {
     let blocked = ((i + plays) % 4) * 0.4 + cam[1] * 0.5;
-    for (let at = FROM + 0.1; at < TO; at += 0.1) { tape.show(sim, at); stand(cam, (at - FROM) / (TO - FROM), b, eye); for (const d of sim.defenders) { const x = b.x - eye.x, z = b.z - eye.z, k = ((d.x - eye.x) * x + (d.z - eye.z) * z) / (x * x + z * z); if (k > -0.1 && k < 0.97 && Math.hypot(eye.x + x * k - d.x, eye.z + z * k - d.z) < 0.6 * d.size) blocked += at > -0.4 ? 2 : 1; } }
+    for (let at = FROM + 0.1; at < TO; at += 0.1) { tape.show(sim, at); stand(cam, (at - FROM) / (TO - FROM), b, eye); for (const d of sim.defenders) { const x = b.x - eye.x, z = b.z - eye.z, k = ((d.x - eye.x) * x + (d.z - eye.z) * z) / (x * x + z * z); if (k > -0.1 && k < 0.97 && length2(eye.x + x * k - d.x, eye.z + z * k - d.z) < 0.6 * d.size) blocked += at > -0.4 ? 2 : 1; } }
     if (blocked < least) { least = blocked; best = cam; }
   });
   return best;
@@ -353,10 +354,10 @@ function warn() { // arrows for danger the camera cannot see: a defender about t
   const show = mode === 'game' && sim.phase === 'play'; let n = 0;
   if (show) for (const d of sim.defenders) {
     if (d.state === 'fallen' || n === arrows.length) continue;
-    const dist = Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z); if (dist > (d.dash > 0 ? 10 : 5)) continue;
+    const dist = length2(d.x - sim.ball.x, d.z - sim.ball.z); if (dist > (d.dash > 0 ? 10 : 5)) continue;
     local.set(d.x, 1, d.z).project(camera); const inView = local.z < 1 && Math.abs(local.x) < 1.02; if (inView) continue;
     const rx = d.x - sim.ball.x, rz = d.z - sim.ball.z, x = rx * Math.cos(yaw) - rz * Math.sin(yaw), y = rx * Math.sin(yaw) + rz * Math.cos(yaw);
-    const l = Math.hypot(x, y) || 1, a = Math.atan2(y, x);
+    const l = length2(x, y) || 1, a = Math.atan2(y, x);
     const q = arrows[n++], kind = d.dash > 0 ? 'fast' : 'near'; if (q.kind !== kind) q.el.className = q.kind = kind; if (!q.on) { q.on = true; q.el.hidden = false; }
     q.el.style.transform = `translate(${(0.5 + (x / l) * 0.44) * made.w}px,${(0.5 + (y / l) * 0.36) * made.h}px) rotate(${a}rad) scale(${1.5 - dist / 18})`;
   }
@@ -365,20 +366,22 @@ function warn() { // arrows for danger the camera cannot see: a defender about t
 
 // Soft dark patches where feet and the ball meet the grass, which the sun's shadow alone does not give.
 const spot = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), touch = new THREE.InstancedMesh(spot, cutHoles(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, color: '#000', opacity: 0.62, alphaMap: canvasTexture(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(0.35, '#999'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }) })), 110); touch.frustumCulled = false; touch.renderOrder = 1; scene.add(touch);
-const foot = new THREE.Vector3(), side = (x, z) => ((x - eye.x) * Math.cos(yaw) - (z - eye.z) * Math.sin(yaw)) / (3 + Math.hypot(x - eye.x, z - eye.z)); // side: how far to the left or right of the camera something is
+const foot = new THREE.Vector3(), side = (x, z) => ((x - eye.x) * Math.cos(yaw) - (z - eye.z) * Math.sin(yaw)) / (3 + length2(x - eye.x, z - eye.z)); // side: how far to the left or right of the camera something is
 let marks = 0;
-function put(x, y, z, size) { if (marks >= 110) return; const s = size * (1 + Math.max(0, y) * 1.6), k = Math.max(0.001, 1 - Math.max(0, y) * 2.2); dummy.position.set(x, 0.012 + marks * 0.00004, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(k < 0.05 ? 0.0001 : s); dummy.updateMatrix(); touch.setMatrixAt(marks++, dummy.matrix); }
+// Lies flat at x and z, turned so that its length points along (sin, cos).
+function mark(x, z, sin, cos, wide, long) { const a = touch.instanceMatrix.array, i = marks * 16; a[i] = cos * wide; a[i + 2] = -sin * wide; a[i + 8] = sin * long; a[i + 10] = cos * long; a[i + 12] = x; a[i + 13] = 0.012 + marks++ * 0.00004; a[i + 14] = z; a[i + 5] = a[i + 15] = 1; }
+function put(x, y, z, size) { if (marks >= 110) return; const s = size * (1 + Math.max(0, y) * 1.6), k = Math.max(0.001, 1 - Math.max(0, y) * 2.2); mark(x, z, 0, 1, k < 0.05 ? 0.0001 : s, k < 0.05 ? 0.0001 : s); }
 function shadows() {
   marks = 0;
   if (!sim.falling) put(sim.ball.x, sim.ball.y - BALL.r, sim.ball.z, 0.4);
-  for (const [i, { view }] of players.entries()) { const d = sim.defenders[i]; if (!d) continue; const speedOf = Math.hypot(d.vx, d.vz); if (view.group.visible && view.group.position.y > -0.05) putLong(view.group.position.x, view.group.position.z, view.size); if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); const down = foot.y < 0.13 * view.size; if (down && b.lifted && mode === 'game' && !again.on) { const far = Math.hypot(foot.x - sim.ball.x, foot.z - sim.ball.z); if (far < 12 && speedOf > 1.5) step(side(foot.x, foot.z) * 0.8, (1 - far / 12) ** 2, Math.min(1, speedOf / 7)); } b.lifted = !down; put(foot.x, foot.y - 0.1 * view.size, foot.z, 0.46 * view.size); } }
-  dummy.scale.setScalar(1); touch.count = marks; touch.instanceMatrix.needsUpdate = true;
+  for (let i = 0; i < players.length; i++) { const { view } = players[i], d = sim.defenders[i]; if (!d) continue; const speedOf = length2(d.vx, d.vz); if (view.group.visible && view.group.position.y > -0.05) putLong(view.group.position.x, view.group.position.z, view.size); if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); const down = foot.y < 0.13 * view.size; if (down && b.lifted && mode === 'game' && !again.on) { const far = length2(foot.x - sim.ball.x, foot.z - sim.ball.z); if (far < 12 && speedOf > 1.5) step(side(foot.x, foot.z) * 0.8, (1 - far / 12) ** 2, Math.min(1, speedOf / 7)); } b.lifted = !down; put(foot.x, foot.y - 0.1 * view.size, foot.z, 0.46 * view.size); } }
+  touch.count = marks; touch.instanceMatrix.clearUpdateRanges(); touch.instanceMatrix.addUpdateRange(0, marks * 16); touch.instanceMatrix.needsUpdate = true;
 }
 
 // A long soft shadow for players beyond the reach of the real ones, growing in as the real one ends.
 function putLong(x, z, size = 1) {
-  const away = Math.hypot(x - sim.ball.x, z - sim.ball.z + 5), k = THREE.MathUtils.smoothstep(away, 12, 16), s = SKY.uSunDir.value, flat = Math.hypot(s.x, s.z); if (k <= 0 || marks >= 110) return;
-  const long = (Math.min(5, (1.7 * flat) / Math.max(0.1, s.y)) + 0.5) * size; dummy.position.set(x - (s.x / flat) * long * 0.42, 0.012 + marks * 0.00004, z - (s.z / flat) * long * 0.42); dummy.rotation.set(0, Math.atan2(s.x, s.z), 0); dummy.scale.set(0.95 * k * size, 1, long * k * 1.25); dummy.updateMatrix(); touch.setMatrixAt(marks++, dummy.matrix);
+  const away = length2(x - sim.ball.x, z - sim.ball.z + 5), k = THREE.MathUtils.smoothstep(away, 12, 16), s = SKY.uSunDir.value, flat = length2(s.x, s.z); if (k <= 0 || marks >= 110) return;
+  const long = (Math.min(5, (1.7 * flat) / Math.max(0.1, s.y)) + 0.5) * size; mark(x - (s.x / flat) * long * 0.42, z - (s.z / flat) * long * 0.42, s.x / flat, s.z / flat, 0.95 * k * size, long * k * 1.25);
 }
 
 // Nutmegs fill the burst bar, and you should feel it without reading anything: green sparks fly from
@@ -398,7 +401,7 @@ const starShape = document.createElement('b'); starShape.innerHTML = starRow(0).
 function flyStar(e, k) {
   const slot = $('stars').querySelectorAll('svg')[k], match = plays; if (!slot) return; if (still) { slot.classList.add('on'); return; }
   const box = slot.getBoundingClientRect(), x1 = box.left + box.width / 2, y1 = box.top + box.height / 2; local.set(e.x, 1, e.z).project(camera);
-  const seenIt = local.z < 1, x0 = seenIt ? THREE.MathUtils.clamp((local.x + 1) / 2, 0.05, 0.95) * innerWidth : innerWidth / 2, y0 = seenIt ? THREE.MathUtils.clamp((1 - local.y) / 2, 0.1, 0.9) * innerHeight : innerHeight * 0.7, big = THREE.MathUtils.clamp(innerHeight * 0.75 / Math.max(2, Math.hypot(e.x - eye.x, e.z - eye.z)) / 24, 1.6, 6);
+  const seenIt = local.z < 1, x0 = seenIt ? THREE.MathUtils.clamp((local.x + 1) / 2, 0.05, 0.95) * innerWidth : innerWidth / 2, y0 = seenIt ? THREE.MathUtils.clamp((1 - local.y) / 2, 0.1, 0.9) * innerHeight : innerHeight * 0.7, big = THREE.MathUtils.clamp(innerHeight * 0.75 / Math.max(2, length2(e.x - eye.x, e.z - eye.z)) / 24, 1.6, 6);
   const el = starShape.cloneNode(true), at = (x, y, s, r) => `translate(${x}px,${y}px) scale(${s}) rotate(${r}deg)`; $('sparks').append(el);
   el.animate([{ transform: at(x0, y0, big, 0), easing: 'cubic-bezier(.2,.8,.4,1)' }, { transform: at(x0 + (x1 - x0) * 0.12, y0 - innerHeight * 0.16, big * 1.15, 200), offset: 0.36, easing: 'cubic-bezier(.55,0,.8,.5)' }, { transform: at(x1, y1, 0.95, 720) }], { duration: 620, fill: 'both' }).onfinish = () => {
     el.remove(); if (match !== plays) return; slot.classList.add('on'); sound('slot', { k }); burst(x1, y1, k === 2 ? 16 : 6, k === 2 ? 90 : 34);
@@ -442,7 +445,7 @@ function popPower(e) {
 const FREEZE = 0.17; let freeze = 0, hold = 0; // hold: a kick stops everything too, but only for four pictures and with nothing drawn over it
 function hitStop() {
   if (calm) return; freeze = FREEZE; local.set(sim.ball.x, sim.ball.y, sim.ball.z).project(camera);
-  document.body.style.setProperty('--flash', plan.sky.sunPower > 2.6 && !plan.sky.night ? 1.15 : 2.1); const w = innerWidth, h = innerHeight, cx = (local.x + 1) / 2 * w, cy = (1 - local.y) / 2 * h, far = Math.hypot(w, h), near = Math.min(w, h) * 0.17, at = (a, r) => `${(cx + Math.cos(a) * r).toFixed(0)},${(cy + Math.sin(a) * r).toFixed(0)}`, lines = (seed) => { let d = ''; for (let i = 0; i < 64; i++) { const a = ((i + Math.random() * 0.8) / 64) * Math.PI * 2, wide = 0.008 + Math.random() * 0.026; d += `M${at(a, near * (1 + Math.random() * seed))}L${at(a - wide, far)} ${at(a + wide, far)}Z`; } return d; };
+  document.body.style.setProperty('--flash', plan.sky.sunPower > 2.6 && !plan.sky.night ? 1.15 : 2.1); const w = innerWidth, h = innerHeight, cx = (local.x + 1) / 2 * w, cy = (1 - local.y) / 2 * h, far = length2(w, h), near = Math.min(w, h) * 0.17, at = (a, r) => `${(cx + Math.cos(a) * r).toFixed(0)},${(cy + Math.sin(a) * r).toFixed(0)}`, lines = (seed) => { let d = ''; for (let i = 0; i < 64; i++) { const a = ((i + Math.random() * 0.8) / 64) * Math.PI * 2, wide = 0.008 + Math.random() * 0.026; d += `M${at(a, near * (1 + Math.random() * seed))}L${at(a - wide, far)} ${at(a + wide, far)}Z`; } return d; };
   $('impact').innerHTML = `<path d="${lines(1.3)}"/><path d="${lines(2.4)}"/><path d="${lines(3.2)}"/>`; drawImpact();
 }
 function drawImpact() { const k = freeze > FREEZE * 0.66 ? '1' : freeze > FREEZE * 0.3 ? '2' : freeze > 0 ? '3' : ''; if (document.body.dataset.impact !== k) document.body.dataset.impact = k; }
@@ -461,7 +464,7 @@ function advance(dt, raw = dt) {
   // The rules run up to or just past the present, so the blend between the last two steps lands exactly on now.
   for (spare += dt; spare > 0; spare -= STEP) { if (spare <= STEP) between.before(sim); sim.step(STEP, input); if (mode === 'game' && game === 'soccer' && ++tick & 1) tape.keep(sim); }
   if (mode === 'game' && !S.lesson && game === 'soccer') { watch(sim); for (const e of sim.events) saw(e, sim); }
-  for (const e of sim.events) { const at = e.who ?? e; if (at.x === undefined) sound(e.type, e); else { const far = Math.hypot(at.x - sim.ball.x, at.z - sim.ball.z); sound(e.type, e, side(at.x, at.z), 1 / (1 + far * 0.08)); } HANDLERS[e.type]?.(e); } sim.events.length = 0;
+  for (const e of sim.events) { const at = e.who ?? e; if (at.x === undefined) sound(e.type, e); else { const far = length2(at.x - sim.ball.x, at.z - sim.ball.z); sound(e.type, e, side(at.x, at.z), 1 / (1 + far * 0.08)); } HANDLERS[e.type]?.(e); } sim.events.length = 0;
   if (mode === 'game' && sim.phase === 'goal' && sim.phaseTime > 1.35 && !again.done && !still && options.replay === 'on' && tape.ready) { startReplay(); return; }
   if (mode === 'game' && ((sim.phase === 'goal' && (again.done || sim.phaseTime > 1.9)) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
@@ -506,7 +509,7 @@ function picture(dt) {
     if (d.state === 'slide' && Math.random() < 30 * dt) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
-    view.setGhost(mode !== 'menu' && !again.on && intro <= 0 && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55 * view.size);
+    view.setGhost(mode !== 'menu' && !again.on && intro <= 0 && t > -0.25 && t < 0.93 && length2(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55 * view.size);
   });
   if (mode === 'game' && sim.bursting && sim.ball.y < 0.2 && Math.random() < 34 * dt) turf(sim.ball.x, sim.ball.z, 1, 0.55);
   let flying = plays < 2; // drawn once behind the title, so the first kick does not wait for its shader
@@ -514,13 +517,14 @@ function picture(dt) {
   bits.visible = flying; if (flying) bits.instanceMatrix.needsUpdate = true;
   stadium.film = intro > 0; stadium.tall = sim.defenders.some((d) => d.boss === 'wall'); stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt, camera); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
-  if (S.lesson && mode === 'game' && !again.on) { coach.update(sim, dt); } showBubble(dt); hud(dt); warn(); drawPows(dt); rolling(mode === 'game' && !again.on && sim.ball.y < BALL.r + 0.03 && !sim.falling ? Math.hypot(sim.ball.vx, sim.ball.vz) : 0);
+  if (S.lesson && mode === 'game' && !again.on) { coach.update(sim, dt); } showBubble(dt); hud(dt); warn(); drawPows(dt); rolling(mode === 'game' && !again.on && sim.ball.y < BALL.r + 0.03 && !sim.falling ? length2(sim.ball.vx, sim.ball.vz) : 0);
 }
 
+const plain = new THREE.Mesh(spot); plain.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); // stands in for everything without one of its own
 // One of each kind of thing that throws a shadow, dressed as the renderer will draw it into the shadow map.
 function shades() {
   const kinds = new Map(); scene.traverse((o) => { if (o.isMesh && o.castShadow && o.customDepthMaterial) kinds.set(`${o.isSkinnedMesh} ${o.isInstancedMesh} ${o.customDepthMaterial.uuid}`, o); });
-  return [...kinds.values()].map((o) => { const s = new THREE.Scene(), c = o.clone(false); c.material = o.customDepthMaterial; s.add(c); return s; });
+  kinds.set('plain', plain); return [...kinds.values()].map((o) => { const s = new THREE.Scene(), c = o.clone(false); c.material = o.customDepthMaterial; c.material.side = THREE.BackSide; s.add(c); return s; }); // the side is what the shadow map will ask for, or it would be built twice
 }
 // Some matches need shaders and textures that others do not. Get them all ready while the title is up, a bit at
 // a time, and not on the way into a match. One match of each kind is laid out for as long as it takes to ask.
@@ -542,8 +546,8 @@ async function warmUp() {
 }
 const idle = setInterval(() => { if (mode !== 'game' && !lost) sharper(); }, 250);
 
-setGame(S.game); await breathe(); lay(); resize(); lens.warm(scene, camera);
-await breathe(); await lens.built(shades()); await lens.rehearse(scene, camera, () => !lost, waiting);
+setGame(S.game); await breathe(); lay(); resize(); await breathe(); await lens.prepare(scene, camera, breathe);
+await breathe(); await lens.built(shades(), scene); await lens.rehearse(scene, camera, () => !lost, waiting);
 requestAnimationFrame((t) => { frame(t); ready({ show, start: () => start(), arcade: () => { S.arcade = true; start(); }, lesson: () => { S.arcade = false; warmUpFirst(Object.assign(() => show('options'), { label: 'Back' })); }, ball: setBall, stand: (id, drop) => plinth.set(id, drop), option: setOption }); warmUp(); });
 sharpen((swap) => new Promise((done) => swaps.push({ swap, done }))).then(() => clearInterval(idle));
 

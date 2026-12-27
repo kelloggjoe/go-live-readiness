@@ -3,6 +3,7 @@ import { ballLook } from './ball.js';
 import { BALL } from './sim.js';
 import { canvasTexture } from './materials.js';
 import { sound } from './audio.js';
+import { length2 } from './gait.js';
 
 // The ball you are using, on show in the shop. Drag it to turn it, and it drops in and bounces when you pick it.
 // It is drawn into a corner of the game's own canvas, which is out of sight then, and copied across, so there is
@@ -19,7 +20,7 @@ export function createStand(renderer, stage, box, still) {
     if (!grab) return; const now = performance.now(), dt = Math.max(0.008, (now - grab[2]) / 1000), k = 5.2 / box.clientWidth, dx = (e.clientX - grab[0]) * k, dy = (e.clientY - grab[1]) * k; rotate(dy, dx); spin.x += (dy / dt - spin.x) * 0.5; spin.y += (dx / dt - spin.y) * 0.5; grab = [e.clientX, e.clientY, now]; dirty = true;
   });
   for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, () => { if (grab && performance.now() - grab[2] > 90) spin.x = spin.y = 0; grab = null; idle = 0; }); // held still before letting go
-  function rotate(x, z) { const a = Math.hypot(x, z); if (a > 1e-5) mesh.quaternion.premultiply(turn.setFromAxisAngle(axis.set(x / a, z / a, 0), a)); }
+  function rotate(x, z) { const a = length2(x, z); if (a > 1e-5) mesh.quaternion.premultiply(turn.setFromAxisAngle(axis.set(x / a, z / a, 0), a)); }
   return {
     // Puts a ball on show. drop: it was just picked.
     async set(next, drop) {
@@ -32,7 +33,7 @@ export function createStand(renderer, stage, box, still) {
     },
     frame(dt) {
       if (!id) return; const free = !grab;
-      if (free) { idle += dt; const slow = Math.exp(-1.5 * dt); spin.x *= slow; spin.y *= slow; if (!still && idle > 0.6) spin.y += (0.7 - spin.y) * Math.min(1, dt * 1.6); if (Math.hypot(spin.x, spin.y) > 0.01) { rotate(spin.x * dt, spin.y * dt); dirty = true; } }
+      if (free) { idle += dt; const slow = Math.exp(-1.5 * dt); spin.x *= slow; spin.y *= slow; if (!still && idle > 0.6) spin.y += (0.7 - spin.y) * Math.min(1, dt * 1.6); if (length2(spin.x, spin.y) > 0.01) { rotate(spin.x * dt, spin.y * dt); dirty = true; } }
       if (y > 0 || v) { v -= G * dt; y += v * dt; dirty = true; if (y <= 0) { y = 0; const hit = -v; if (hit > 0.35) { v = hit * 0.6; give = -Math.min(5.5, hit * 2.2); sound('bounce', { power: hit * 2.6 }); } else v = 0; } }
       if (Math.abs(flat) + Math.abs(give) > 1e-3) { give += (-flat * 620 - give * 17) * Math.min(dt, 0.02); flat += give * Math.min(dt, 0.02); dirty = true; }
       if (!dirty) return; dirty = false;

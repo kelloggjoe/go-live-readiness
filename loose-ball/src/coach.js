@@ -1,4 +1,5 @@
 // The warm-up's teacher. It shows one key and one word at a time, and only for as long as you need it.
+import { length2 } from './gait.js';
 const cap = (t, wide) => `<kbd${wide ? ' class="wide"' : ''}>${t}</kbd>`;
 const STEPS = {
   roll: { word: 'Roll', keys: `<span class="wasd">${cap('W')}<br>${cap('A')}${cap('S')}${cap('D')}</span>`, touch: 'stick' },
@@ -17,7 +18,7 @@ export function createCoach(el, buttons) {
     start() { shown = undefined; burst = moved = 0; say(null); }, stop() { say(null); },
     update(sim, dt) {
       const b = sim.ball, d = sim.defenders; if (sim.phase !== 'play') { say(null); return; }
-      moved += Math.hypot(b.vx, b.vz) * dt; if (sim.bursting) burst += dt;
+      moved += length2(b.vx, b.vz) * dt; if (sim.bursting) burst += dt;
       say(moved < 5 ? 'roll' : b.z > 9 ? (b.z < 25 && burst < 0.35 ? 'burst' : null) : b.z > 0.8 ? 'hop' : b.z > d[0].z && b.z < -4 && !sim.nutmegs ? 'legs' : b.z < -23.5 && b.z > d[1].z - 0.5 ? 'dodge' : null);
     },
   };

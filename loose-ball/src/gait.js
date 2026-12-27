@@ -22,6 +22,8 @@ const FLEX = [0.5, 0.5, 0.25, 0.05, -0.1, -0.05, 0]; // ankle, relative to the s
 const TIMES = [0, ...AIR, 1], V = new Float64Array(7), A = {}, B = {}; // scratch, so that nothing is made anew every frame
 const SOLE = 0.078, BALL = 0.12, HEEL = -0.05; // ankle height, and the ball of the foot and heel from it
 
+// The same as Math.hypot, but quick: that one guards against enormous numbers and makes garbage at every call.
+export const length2 = (x, y) => Math.sqrt(x * x + y * y), length3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const row = (r, v) => { let i = 0; while (i < 3 && v > SPEED[i + 1]) i++; return r[i] + (r[i + 1] - r[i]) * clamp((v - SPEED[i]) / (SPEED[i + 1] - SPEED[i]), 0, 1); };
@@ -73,7 +75,7 @@ export function bodyAt(phase, v, out = {}) {
 // Bends a leg so the ankle reaches (x, y, z) from the hip joint. Returns hip swing (forward is
 // negative), how far the leg angles out, and knee bend. Knees only bend the way knees bend.
 export function leg(x, y, z, thigh, shin, out = {}) {
-  const r = clamp(Math.hypot(x, y, z), Math.abs(thigh - shin) + 0.05, (thigh + shin) * 0.997), full = Math.hypot(x, y, z) || 1; x *= r / full; y *= r / full; z *= r / full;
+  const r = clamp(length3(x, y, z), Math.abs(thigh - shin) + 0.05, (thigh + shin) * 0.997), full = length3(x, y, z) || 1; x *= r / full; y *= r / full; z *= r / full;
   const k = Math.PI - Math.acos(clamp((thigh * thigh + shin * shin - r * r) / (2 * thigh * shin), -1, 1)), a = thigh + shin * Math.cos(k), s = Math.asin(clamp(x / a, -1, 1));
   let h = Math.atan2(z, y) - Math.atan2(-shin * Math.sin(k), -a * Math.cos(s)); h = Math.atan2(Math.sin(h), Math.cos(h));
   out.h = h; out.s = s; out.k = k; return out;

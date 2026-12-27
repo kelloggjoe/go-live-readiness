@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // of those makes the graphics chip put down the picture and pick it up again.
 // A row of the table is one player: three texels a bone, which place it straight from the model as built.
 const ROWS = 128, WIDE = 64, data = new Float32Array(ROWS * WIDE * 4), table = new THREE.DataTexture(data, WIDE, ROWS, THREE.RGBAFormat, THREE.FloatType), free = Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i);
-table.needsUpdate = true;
+table.needsUpdate = true; let from = ROWS, to = -1; // the rows that changed since they were last sent
 Object.assign(THREE.ShaderChunk, {
   skinning_pars_vertex: `#ifdef USE_SKINNING
     uniform mat4 bindMatrix; uniform highp sampler2D boneTexture; // bindMatrix only carries the number of the row
@@ -15,6 +15,18 @@ Object.assign(THREE.ShaderChunk, {
   skinnormal_vertex: '#ifdef USE_SKINNING\n objectNormal = vec3(dot(boneX.xyz, objectNormal), dot(boneY.xyz, objectNormal), dot(boneZ.xyz, objectNormal));\n#endif',
   skinning_vertex: '#ifdef USE_SKINNING\n { vec4 q = vec4(transformed, 1.); transformed = vec3(dot(boneX, q), dot(boneY, q), dot(boneZ, q)); }\n#endif',
 });
+
+// Sends what has changed, before a picture is drawn. Three.js can only send a whole table, most of which is empty.
+export function sendBones(renderer) {
+  if (to < 0) return; const gl = renderer.getContext(), mine = renderer.properties.get(table);
+  if (mine.__webglTexture === undefined || mine.__version !== table.version) renderer.initTexture(table);
+  else {
+    renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, mine.__webglTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, from, WIDE, to - from + 1, gl.RGBA, gl.FLOAT, data, from * WIDE * 4);
+  }
+  from = ROWS; to = -1;
+}
 
 class Turn { constructor() { this.x = this.y = this.z = 0; this.order = 'XYZ'; } set(x, y, z) { this.x = x; this.y = y; this.z = z; } }
 
@@ -35,7 +47,7 @@ export function rig(names, parent, at, inverse, order) {
     }
     let t = row * WIDE * 4;
     for (let i = 0; i < n; i++) for (let k = 0, o = i * 12; k < 12; k += 4) { const x = M[o + k], y = M[o + k + 1], z = M[o + k + 2], v = i * 12; data[t++] = x * inverse[v] + y * inverse[v + 4] + z * inverse[v + 8]; data[t++] = x * inverse[v + 1] + y * inverse[v + 5] + z * inverse[v + 9]; data[t++] = x * inverse[v + 2] + y * inverse[v + 6] + z * inverse[v + 10]; data[t++] = x * inverse[v + 3] + y * inverse[v + 7] + z * inverse[v + 11] + M[o + k + 3]; }
-    table.needsUpdate = true;
+    if (row < from) from = row; if (row > to) to = row;
   };
   return {
     bones: Object.fromEntries(names.map((k, i) => [k, list[i]])), skeleton, solve,

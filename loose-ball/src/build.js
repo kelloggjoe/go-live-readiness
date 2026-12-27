@@ -74,24 +74,25 @@ export class Builder {
   bar(mat, a, b, r, seg) { return this.add(mat, between(a, b, r, seg)); }
   // receive: true, or the names of the materials that shadows can fall on. split(box) names the block a part
   // belongs to. Each block becomes its own mesh, so blocks out of view are not drawn. order: when to draw it.
-  build(root, { cast = false, receive = true, split = null, order = 0 } = {}) {
+  // paint: join the materials that share a painted one.
+  build(root, { cast = false, receive = true, split = null, order = 0, paint = false } = {}) {
     const made = {}, lists = {}, box = new THREE.Box3();
-    for (const [name, list] of Object.entries(this.parts)) for (const p of list) { let key = name; if (split) { p[0].computeBoundingBox(); key += '|' + split(box.copy(p[0].boundingBox).applyMatrix4(p[1])); } (lists[key] ??= []).push(p); }
+    for (const [name, list] of Object.entries(this.parts)) for (const p of list) { const coat = paint && this.mats[name].userData.paint; let key = coat ? coat[0] : name; p[2] = coat ? coat[1] : 0; if (split) { p[0].computeBoundingBox(); key += '|' + split(box.copy(p[0].boundingBox).applyMatrix4(p[1])); } (lists[key] ??= []).push(p); }
     for (const [key, list] of Object.entries(lists)) {
       const name = key.split('|')[0], mat = this.mats[name]; if (!mat) throw new Error('No material called ' + name);
       // Nobody sees the inside of a closed shape, so these materials are only drawn from the front. A thin sheet gets a second one, facing the other way.
-      if (mat.userData.front) for (const [g, m] of list.slice()) if (!g.solid) list.push([reversed(g), m]);
+      if (mat.userData.front) for (const [g, m, coat] of list.slice()) if (!g.solid) list.push([reversed(g), m, coat]);
       let nv = 0, ni = 0; for (const [g] of list) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let a = 0, b = 0;
-      for (const [g, m] of list) {
+      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Float32Array(nv * 2), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni), C = Object.values(this.mats).some((q) => paint && q.userData?.paint?.[0] === name) ? new Uint8Array(nv * 4) : null; let a = 0, b = 0;
+      for (const [g, m, coat] of list) {
         const p = g.attributes.position.array, n = g.attributes.normal.array, count = p.length / 3, e = m.elements, q = NM.getNormalMatrix(m).elements; T.set(g.attributes.uv.array, a * 2);
         for (let i = 0; i < count; i++) {
           const j = i * 3, k = (a + i) * 3, x = p[j], y = p[j + 1], z = p[j + 2], u = n[j], v = n[j + 1], w = n[j + 2]; P[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
           const X = q[0] * u + q[3] * v + q[6] * w, Y = q[1] * u + q[4] * v + q[7] * w, Z = q[2] * u + q[5] * v + q[8] * w, l = 127 / (Math.hypot(X, Y, Z) || 1), o = (a + i) * 4; N[o] = Math.round(X * l); N[o + 1] = Math.round(Y * l); N[o + 2] = Math.round(Z * l);
         }
-        const c = g.index ? g.index.count : count, ix = g.index?.array; for (let i = 0; i < c; i++) I[b + i] = a + (ix ? ix[i] : i); a += count; b += c;
+        if (C) for (let i = 0; i < count; i++) C[(a + i) * 4] = coat; const c = g.index ? g.index.count : count, ix = g.index?.array; for (let i = 0; i < c; i++) I[b + i] = a + (ix ? ix[i] : i); a += count; b += c;
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(T, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); if (C) g.setAttribute('paint', new THREE.BufferAttribute(C, 4));
       const mesh = new THREE.Mesh(g, mat); mesh.castShadow = cast && !mat.transparent; mesh.receiveShadow = receive === true || (receive && receive.includes(name)); mesh.renderOrder = order; root.add(mesh); (made[name] ??= mesh);
     }
     return made;

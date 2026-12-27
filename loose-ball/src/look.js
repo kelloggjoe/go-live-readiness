@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sendBones } from './bones.js';
 import { DETAIL } from './assets.js';
 import { SKY, skyLight } from './light.js';
 
@@ -120,18 +121,27 @@ export function createLens(renderer) {
     // they are only set going here, and browsers build them in the background.
     warm(world, camera) { renderer.setRenderTarget(lens.on ? target : null); renderer.compile(world, camera); renderer.setRenderTarget(null);
       world.traverse((o) => { if (o.material) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (o.material[k]?.image) renderer.initTexture(o.material[k]); }); },
+    // The same a few at a time, for the first go, when there is everything to do and the menus are up.
+    async prepare(world, camera, breathe) {
+      const one = new Map(); world.traverse((o) => { if (o.material && !one.has(o.material)) one.set(o.material, o); }); let n = 0;
+      for (const [m, o] of one) {
+        renderer.setRenderTarget(lens.on ? target : null); const kids = o.children; o.children = []; renderer.compile(o, camera, world); o.children = kids; renderer.setRenderTarget(null);
+        for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (m[k]?.image) renderer.initTexture(m[k]); if (++n % 5 === 0) await breathe();
+      }
+    },
     // The same for the finishing touches and for shadows, then waits until all of them are built. The page stays
     // quick meanwhile, where drawing straight away would freeze it until every last one was done.
-    async built(shades) {
+    async built(shades, world) {
       if (lens.on) { for (const [mat, to] of [[first, mips[0]], [down, mips[1]], [up, mips[0]], [grade, done], ...(done ? [[enlarge, null]] : [])]) { plane.material = mat; renderer.setRenderTarget(to); renderer.compile(scene, cam); } }
-      renderer.setRenderTarget(mips[0]); for (const o of shades) renderer.compile(o, cam); renderer.setRenderTarget(null);
+      renderer.setRenderTarget(mips[0]); const { fog } = world; world.fog = null; for (const o of shades) renderer.compile(o, cam, world); world.fog = fog; /* shadows know the lights but no fog */ renderer.setRenderTarget(null);
       for (let t = performance.now(); renderer.info.programs.some((p) => !p.isReady()) && performance.now() - t < 5000;) await new Promise((r) => setTimeout(r, 12));
+      for (let i = 0, t = performance.now(); i < renderer.info.programs.length; i++) { const p = renderer.info.programs[i]; p.getUniforms(); p.getAttributes(); if (performance.now() - t > 12) { await new Promise((r) => setTimeout(r)); t = performance.now(); } } // asking what a shader needs makes some browsers wait for it, so never for all of them at once
     },
-    // Draws everything for the first time into a corner two pixels wide, a few materials at a time. Graphics cards put
+    // Draws everything for the first time into a corner two pixels wide, a few shaders at a time. Graphics cards put
     // off a lot of work until something is first drawn, and all at once that is a long stop. going() says to carry on,
     // and hurry() that somebody is waiting to play.
     async rehearse(world, camera, going, hurry) {
-      const kinds = new Map(), all = [], eye = camera.clone(); world.traverseVisible((o) => { if (o.isLight) o.layers.enable(1); else if (o.material) { const k = o.material.uuid; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(o); all.push([o, o.frustumCulled]); o.frustumCulled = false; } });
+      const kinds = new Map(), all = [], eye = camera.clone(); world.traverseVisible((o) => { if (o.isLight) o.layers.enable(1); else if (o.material) { const k = renderer.properties.get(o.material).currentProgram?.id ?? o.material.uuid; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(o); all.push([o, o.frustumCulled]); o.frustumCulled = false; } });
       eye.layers.set(1); const lists = [...kinds.values()], back = () => { for (const [o, was] of all) o.frustumCulled = was; }, front = () => { for (const [o] of all) o.frustumCulled = false; };
       for (let i = 0, n = 4; i < lists.length && going(); i += n) {
         n = hurry() ? 10 : 4;
@@ -148,6 +158,7 @@ export function createLens(renderer) {
       if (later) { done ??= new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); done.setSize(w, h); } else if (done) { done.dispose(); done = null; }
     },
     render(world, camera, clock) {
+      sendBones(renderer);
       if (!lens.on) { renderer.setRenderTarget(null); renderer.render(world, camera); return; }
       const auto = renderer.autoClear; renderer.setRenderTarget(target); renderer.render(world, camera); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; // every pass covers its whole picture, so nothing needs clearing first
       let from = target; mips.forEach((m, i) => { pass(read(i ? down : first, from), m); from = m; });
