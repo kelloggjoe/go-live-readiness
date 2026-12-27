@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { holeAt } from './sim.js';
-import { surface, unpack } from './materials.js';
+import { surface, unpack, laterReady } from './materials.js';
 
 // Holes are cut in the shader, so no ground mesh has to change. cutHoles() works
 // on any material that lies on the pitch, including one with HD textures.
@@ -52,7 +52,7 @@ export function createHoles(root) {
   pit.position.y = -8; pit.renderOrder = 8; root.add(pit);
   // From the top: a lip of torn turf, its roots, dark topsoil, stony subsoil, then the dark.
   const rings = [[0.012, 0], [-0.03, 0.0], [-0.1, 0.012], [-0.24, 0.02], [-0.5, 0.045], [-0.95, 0.06], [-1.6, 0.1], [-2.8, 0.14], [-8, 0.2]];
-  const earth = surface('soil', { roughness: 0.95, side: THREE.DoubleSide });
+  const earth = surface('soil', { color: '#4a3220', roughness: 0.95, side: THREE.DoubleSide });
 
   function wall(h, self) {
     const N = 120, pos = [], uv = [], idx = [], round = (h.rx + h.rz) * Math.PI;
@@ -69,8 +69,9 @@ export function createHoles(root) {
   }
   // One for each place in the list of holes, kept from match to match so its shader is only ever built once.
   const mats = [], like = (h) => `${h.x} ${h.z} ${h.rx} ${h.rz}`;
+  const dig = (m) => { m.color.copy(earth.color); m.normalScale.copy(earth.normalScale); for (const k of ['map', 'normalMap']) if (earth[k]) { m[k] = earth[k].clone(); m[k].repeat.set(1, 1); } m.needsUpdate = true; };
   function soil(self) {
-    const m = earth.clone(); for (const k of ['map', 'normalMap']) if (m[k]) { m[k] = m[k].clone(); m[k].repeat.set(1, 1); }
+    const m = earth.clone(); dig(m);
     m.onBeforeCompile = (s) => { // self keeps a hole from cutting its own walls, so overlapping holes join up
       unpack(s); s.vertexShader = 'varying float vDeep;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeep = -position.y;'); patchHoles(s, self);
       s.fragmentShader = 'varying float vDeep;\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -83,6 +84,7 @@ export function createHoles(root) {
 
   let walls = [];
   return {
+    ready: () => laterReady().then(() => { for (const m of mats) if (!m.map) dig(m); }), // plain brown until the pictures of soil are here
     set(holes) {
       const were = walls; walls = holes.map((h, i) => { const old = were[i]; if (old?.like !== like(h)) return wall(h, i); were[i] = null; return old; }); // the same match again keeps its walls
       for (const w of were) if (w) { group.remove(w); w.geometry.dispose(); }

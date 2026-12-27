@@ -14,6 +14,8 @@ export function startAudio() {
     ctx.resume().catch(() => {});
   } catch { ctx = null; }
 }
+// The crowd falls silent while the game is out of sight, which also lets the sound hardware rest.
+document.addEventListener('visibilitychange', () => { if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); });
 export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.5, ctx.currentTime, 0.02); }
 
 function env(vol, len, at = 0) {

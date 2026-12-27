@@ -104,7 +104,7 @@ export function createLens(renderer) {
       world.traverse((o) => { if (o.material) for (const k of ['map', 'normalMap', 'emissiveMap', 'alphaMap']) if (o.material[k]?.image) renderer.initTexture(o.material[k]); }); },
     resize() {
       renderer.getDrawingBufferSize(size); const w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale)); if (!lens.on) { if (target) { target.dispose(); target = null; } return; }
-      target ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false }); target.setSize(w, h); mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
+      target ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, resolveDepthBuffer: false, ...(samples < 4 ? small : {}) }) /* a machine that is struggling gets half as much to move about */; target.setSize(w, h); mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
       const bigger = scale < 0.98 ? 1 : 0; if (grade.defines.ENLARGE !== bigger) { grade.defines.ENLARGE = bigger; grade.needsUpdate = true; }
     },
     render(world, camera, clock) {

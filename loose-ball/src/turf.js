@@ -123,6 +123,8 @@ function createBlades(root, U, shadow) {
     for (const [y, k] of [[0, 1], [0.5, 0.85], [1, 0]]) for (const s of k ? [-1, 1] : [0]) { pos.push(x - Math.sin(t) * w * k * s, y * h, z + Math.cos(t) * w * k * s); bend.push(Math.cos(t) * lean * y * y, Math.sin(t) * lean * y * y, s); }
     idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4); }
   const P = new THREE.Float32BufferAttribute(pos, 3), Bd = new THREE.Float32BufferAttribute(bend, 3), I = new THREE.Uint16BufferAttribute(idx, 1);
+  // Further off a blade is a pixel wide and its bend cannot be seen, so it is one triangle and not three.
+  const few = new THREE.Uint16BufferAttribute(Array.from({ length: B }, (_, b) => [b * 5, b * 5 + 1, b * 5 + 4]).flat(), 1), NEAR = 5;
   const all = Array.from({ length: DETAIL.tufts }, () => [Math.random(), Math.random(), Math.random(), Math.random()]), square = ([x, z]) => Math.floor(x * CUT) + Math.floor(z * CUT) * CUT; all.sort((a, b) => square(a) - square(b));
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(all.flat()), 4, 1), count = new Array(CUT * CUT).fill(0); for (const q of all) count[square(q)]++;
   const m = new THREE.ShaderMaterial({
@@ -153,19 +155,20 @@ function createBlades(root, U, shadow) {
   });
   const group = new THREE.Group(), ball = new THREE.Sphere(new THREE.Vector3(), S / CUT * 0.72), eyes = new THREE.Frustum(), M = new THREE.Matrix4(); root.add(group); let start = 0;
   const squares = count.map((n, i) => {
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', P); g.setAttribute('bend', Bd); g.setIndex(I); g.setAttribute('seed', new THREE.InterleavedBufferAttribute(buf, 4, start * 4)); g.instanceCount = n; start += n;
-    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1; mesh.onBeforeRender = () => { SKY.uShadow.value = shadow.map?.texture ?? null; }; group.add(mesh); return { mesh, x: (i % CUT + 0.5) * S / CUT, z: (Math.floor(i / CUT) + 0.5) * S / CUT };
+    const seeds = new THREE.InterleavedBufferAttribute(buf, 4, start * 4), [fine, plain] = [I, few].map((index) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', P); g.setAttribute('bend', Bd); g.setIndex(index); g.setAttribute('seed', seeds); g.instanceCount = n; return g; }); start += n;
+    const mesh = new THREE.Mesh(fine, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 1; mesh.onBeforeRender = () => { SKY.uShadow.value = shadow.map?.texture ?? null; }; group.add(mesh); return { mesh, fine, plain, x: (i % CUT + 0.5) * S / CUT, z: (Math.floor(i / CUT) + 0.5) * S / CUT };
   });
   // Where a square can turn up along one axis: usually one place, but two when it straddles the edge of the patch.
   const half = S / CUT / 2, spot = (c, at) => THREE.MathUtils.euclideanModulo(c - at, S) - S / 2, twin = (d) => (d > S / 2 - half ? d - S : d < half - S / 2 ? d + S : d);
   const seen = (at, x, z) => { if (Math.hypot(x, z) >= S * 0.49 + ball.radius) return false; ball.center.set(at.x + x, 0, at.y + z); return eyes.intersectsSphere(ball); };
   return {
-    group, material: m, setShare(k) { squares.forEach((q, i) => { q.mesh.geometry.instanceCount = Math.ceil(count[i] * k); }); }, setHoles(on) { if (m.defines.HOLES !== on) { m.defines.HOLES = on; m.needsUpdate = true; } },
+    group, material: m, setShare(k) { squares.forEach((q, i) => { q.fine.instanceCount = q.plain.instanceCount = Math.ceil(count[i] * k); }); }, setHoles(on) { if (m.defines.HOLES !== on) { m.defines.HOLES = on; m.needsUpdate = true; } },
     update(at, camera) {
       eyes.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const q of squares) {
         const x = spot(q.x, at.x), z = spot(q.z, at.y), x2 = twin(x), z2 = twin(z);
         q.mesh.visible = seen(at, x, z) || (x2 !== x && seen(at, x2, z)) || (z2 !== z && seen(at, x, z2)) || (x2 !== x && z2 !== z && seen(at, x2, z2));
+        q.mesh.geometry = x2 === x && z2 === z && Math.hypot(at.x + x - camera.position.x, at.y + z - camera.position.z) > NEAR ? q.plain : q.fine; // one that straddles the edge is in two places, so it stays fine
       }
     },
   };
