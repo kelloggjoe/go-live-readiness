@@ -15,11 +15,13 @@ import { createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
 import { createBall, ballLook } from './ball.js';
 import { createBetween } from './between.js';
+import { createTape, pace as replayPace, FROM, TO } from './replay.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
 import { change } from './motion.js';
 import { startAudio, sound, step, rolling } from './audio.js';
 
 let calm = still;
+const tape = createTape(), again = { on: false, done: false, at: 0, rate: 1, shown: 0, cam: null, hit: false }; let intro = 0, tick = 0; // again: the goal being shown again. intro: seconds left of the look round the ground
 const people = loadKit('soccer'); people.catch(() => {}); // on its way while the fonts load
 try { await Promise.race([Promise.all(['Ruckus', 'Ruckus Small', 'Ruckus Text'].map((f) => document.fonts.load(`40px "${f}"`))), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
 
@@ -76,7 +78,7 @@ const eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Ve
 const swaps = []; const sharper = () => { const s = swaps.shift(); if (s) { for (const t of s.swap()) renderer.initTexture(t); s.done(); } };
 let plays = 0; // goes up with every match started
 function load(i) {
-  plays++; spare = 0; sharper();
+  plays++; spare = 0; sharper(); tape.clear(); again.on = again.done = false; intro = 0; delete document.body.dataset.film;
   S.level = i; plan = S.arcade ? arcadeRound(round, game) : S.levels[i]; sim = new Sim(plan, Math.random, game);
   // Anyone who looks the same as last time stays, so trying again starts at once. The rest are thrown away
   // after the next picture, so that new players can take over their shaders.
@@ -89,13 +91,29 @@ function load(i) {
   for (const p of were) if (p) { scene.remove(p.view.group, p.ring); gone.push(p.view); }
   stadium.setSky(plan.sky); stadium.holes.set(sim.holes); stadium.turf.setHoles(sim.holes.length > 0); gadgets.set(sim); roll = 0;
   $('slope').hidden = !sim.tilting; excitement = 0;
-  snap();
+  snap(); ball.clean();
   $('levelName').textContent = plan.name; $('kicks').innerHTML = '<i></i>'.repeat(MAX_KICKS); $('stars').hidden = S.arcade; $('stars').innerHTML = starRow(0); shownBoost = 1; charge = fill = hold = 0; $('sparks').replaceChildren(); freeze = 0; document.body.dataset.impact = ''; delete document.body.dataset.scored; gasped = 0; $('boost').classList.remove('fed'); $('boostBtn').classList.remove('fed');
 }
 
+// The first time you come to a match the camera sweeps down from the stand before the whistle. Never on a retry.
+const INTRO = 2.5, seen = new Set(store.get('seen', []));
+function firstLook() {
+  const key = S.arcade ? 'arcade' : plan.name; if (still || game === 'football' || (S.arcade ? round > 1 : S.best[S.level]) || seen.has(key)) return false;
+  seen.add(key); store.set('seen', [...seen]); return true;
+}
+function kickOffNow() { intro = 0; delete document.body.dataset.film; sound('start'); }
+// Any key or touch skips the sweep or the replay.
+function skip() { if (intro > 0) { kickOffNow(); snap(); return true; } if (again.on && again.shown > 0.3) { endReplay(); return true; } return false; }
+
+function startReplay() {
+  again.on = true; again.at = FROM; again.shown = 0; again.hit = false; again.cam = pickCam(); document.body.dataset.film = 'replay'; rolling(0);
+  for (const { view } of players) view.reset(); for (let i = 12; i > 0; i--) { tape.show(sim, FROM - i / 60); sim.defenders.forEach((d, n) => players[n].view.update(d, 1 / 60, camera, null, sim.ball)); } // so that everyone is in full stride from the first picture
+}
+function endReplay() { again.on = false; again.done = true; tape.restore(sim); delete document.body.dataset.film; for (const { view } of players) view.reset(); snap(); }
+
 function play(i) {
   if (tier > pace.lowest && !pace.fixed && !pace.before) setTier(tier - 1); pace.rest = 0.6; pace.n = pace.sum = pace.worst = pace.next = pace.quick = pace.before = 0;
-  load(i); mode = 'game'; for (const p of pows.splice(0)) p.el.remove(); $('banner').classList.remove('on'); releaseAll(); startAudio(); sound('start');
+  load(i); mode = 'game'; for (const p of pows.splice(0)) p.el.remove(); $('banner').classList.remove('on'); releaseAll(); startAudio(); if (firstLook()) { intro = INTRO; document.body.dataset.film = 'intro'; } else sound('start');
   document.body.dataset.mode = 'game'; $('view').focus(); resize();
 }
 // Arcade rounds follow straight on from each other, and your lives have to last the whole run.
@@ -142,8 +160,9 @@ function pause(on) {
 $('retry').onclick = retry; $('resume').onclick = () => pause(false); $('pauseRetry').onclick = retry;
 $('pause').onclick = () => pause(true);
 for (const b of document.querySelectorAll('[data-menu]')) b.onclick = home;
+addEventListener('pointerdown', (e) => { if (mode === 'game' && skip() && e.target === $('hop')) e.stopPropagation(); }, true);
 addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  if (e.repeat) return; const film = again.on; if (mode === 'game' && e.code !== 'KeyR' && e.code !== 'KeyM' && skip() && (e.code === 'Space' || (film && (e.code === 'Escape' || e.code === 'KeyP')))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') pause(mode === 'game');
   if (e.code === 'KeyR' && mode !== 'menu') retry();
 });
@@ -185,7 +204,8 @@ $('view').addEventListener('webglcontextrestored', () => { lost = false; stadium
 // help, something else sets the pace (some phones hold every page to 30 a second to save power), so it goes back.
 const pace = { quick: 0, good: 0, wait: 40, worst: 0, next: 0, n: 0, sum: 0, rest: 0, lowest: 0, before: 0, from: 0, fixed: false };
 function keepPace(raw) {
-  if (pace.fixed || raw > 0.25) return; if (pace.rest > 0) { pace.rest -= raw; return; }
+  if (pace.fixed || raw > 0.25 || again.on || intro > 0) return; // the films do not decide how finely the match is drawn
+  if (pace.rest > 0) { pace.rest -= raw; return; }
   pace.n++; pace.sum += raw; if (raw > pace.worst) { pace.next = pace.worst; pace.worst = raw; } else if (raw > pace.next) pace.next = raw;
   if (raw < 0.0105) pace.quick++;
   if (pace.n < 24) return; const fine = pace.quick > 5 && tier < 2; pace.quick = 0; const each = (pace.sum - pace.worst - pace.next) / 22; pace.n = pace.sum = pace.worst = pace.next = 0; // one or two hiccups are not a slow machine
@@ -223,15 +243,20 @@ function drawPows(dt) {
 
 const livesLeft = (n) => (n > 0 ? `${n} ${n === 1 ? 'life' : 'lives'} left` : '');
 // The big lettering is kept for losing a life. Everything else speaks through the picture and the sound.
+const viewOf = (d) => players[sim.defenders.indexOf(d)]?.view;
+// Whoever was beaten curses, and somebody near throws up their hands at them.
+function beaten(d) {
+  viewOf(d)?.act('beaten'); let mate = null, near = 11; for (const o of sim.defenders) { const l = Math.hypot(o.x - d.x, o.z - d.z); if (o !== d && o.role === 'hold' && o.state === 'run' && l < near) { near = l; mate = o; } } if (mate) viewOf(mate)?.act('blame', 0.35);
+}
 let gasped = 0; const HANDLERS = {
-  kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', livesLeft(sim.kicksLeft)); },
-  nutmeg(e) { pow(e.who); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
+  kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); if (e.by !== 'mower') { const d = sim.defenders.find((d) => (d.state === 'swing' && d.t < 0.03) || (d.state === 'slide' && Math.hypot(d.x - e.x, d.z - e.z) < 1)); viewOf(d)?.act(d.role !== 'keeper' && d.state === 'swing' && Math.random() < 0.55 ? 'slide' : 'fist'); } banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', livesLeft(sim.kicksLeft)); },
+  nutmeg(e) { pow(e.who); beaten(e.who); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
   swing() { // beaten without a nutmeg: the crowd gasps, and turf flies where the kick should have landed
     if (sim.phase !== 'play' || clock - gasped < 0.8) return; const d = sim.defenders.find((d) => d.state === 'swing' && d.t < 0.03 && Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z) < 1.7);
-    if (d) { gasped = clock; jolt.v -= 0.45; turf(d.x + Math.sin(d.heading) * 0.5, d.z + Math.cos(d.heading) * 0.5, 9, 0.8); sound('missed', {}, side(d.x, d.z)); }
+    if (d) { beaten(d); gasped = clock; jolt.v -= 0.45; turf(d.x + Math.sin(d.heading) * 0.5, d.z + Math.cos(d.heading) * 0.5, 9, 0.8); sound('missed', {}, side(d.x, d.z)); }
   },
   goal() { document.body.dataset.scored = 1; excitement = 1; goalSide = sim.ball.x > 0 ? -1 : 1; }, net() { shake = 1.25; hitStop(); },
-  star(e) { $('stars').innerHTML = starRow(sim.starCount); turf(e.x, e.z, 5, 0.6); },
+  star(e) { flyStar(e, sim.starCount - 1); turf(e.x, e.z, 5, 0.6); },
   squash(e) { turf(e.x, e.z, 14); },
   post() { shake = 0.3; },
   hop() { hopUsed(); ball.squash(-0.16); turf(sim.ball.x, sim.ball.z, 3, 0.5); },
@@ -257,9 +282,35 @@ function aimCamera() {
   if (scored) { want.y = 0.42; want.z -= Math.min(0.9, sim.phaseTime * 0.5); wantLook.set(b.x * 0.8, 1.15 + y * 0.35, b.z); } // low and slowly closing in, so the crowd going up is behind the net
 }
 
+// From high up in front of the main stand, down and round to where you play from.
+const high = new THREE.Vector3(), farOff = new THREE.Vector3();
+function sweep() {
+  const t = 1 - intro / INTRO, p = t * t * t * (t * (t * 6 - 15) + 10), a = (1 - p) * 0.95; high.set(-22 * (1 - p), 15 * (1 - p) ** 1.4, 10 * (1 - p)); farOff.set(4, 2.5, GOAL.z + 6);
+  eye.copy(want).add(high); look.copy(farOff).lerp(wantLook, 1 - Math.cos(p * Math.PI / 2)); camera.position.copy(eye); camera.lookAt(look); camera.rotateZ(-a * 0.05);
+  const fov = 62 - 14 * Math.sin(p * Math.PI) * 0.6; camera.fov = fov; camera.updateProjectionMatrix();
+}
+// Replay cameras: either side of the goal, out by the corner, or behind the net. t runs from 0 to 1.
+const CAMS = [[1, 0], [-1, 0], [1, 1], [-1, 1]], stand = (cam, t, b, to) => (cam[1] ? to.set(cam[0] * (2.2 - t * 0.6), 1.5, GOAL.z - GOAL.depth - 3.2) : to.set(cam[0] * (GOAL.halfW + 5.2 - t), 2.1 - t * 0.5, GOAL.z + 5.4 - t * 1.2));
+// The one with the fewest players in the way. When it makes no odds, they take turns.
+function pickCam() {
+  let best = CAMS[0], least = Infinity; const b = sim.ball;
+  CAMS.forEach((cam, i) => {
+    let blocked = ((i + plays) % 4) * 0.4 + cam[1] * 0.5;
+    for (let at = FROM + 0.1; at < TO; at += 0.1) { tape.show(sim, at); stand(cam, (at - FROM) / (TO - FROM), b, eye); for (const d of sim.defenders) { const x = b.x - eye.x, z = b.z - eye.z, k = ((d.x - eye.x) * x + (d.z - eye.z) * z) / (x * x + z * z); if (k > -0.1 && k < 0.97 && Math.hypot(eye.x + x * k - d.x, eye.z + z * k - d.z) < 0.6) blocked += at > -0.4 ? 2 : 1; } }
+    if (blocked < least) { least = blocked; best = cam; }
+  });
+  return best;
+}
+function filmGoal() {
+  const b = sim.ball, t = (again.at - FROM) / (TO - FROM); stand(again.cam, t, b, eye);
+  look.set(b.x * 0.92, Math.max(0.55, b.y * 0.75 + 0.3), b.z); camera.fov = again.cam[1] ? 46 - t * 5 : 38 - t * 8;
+  camera.position.copy(eye); camera.lookAt(look); camera.updateProjectionMatrix();
+}
+
 function follow(dt) {
   const b = sim.ball, target = wantYaw();
-  yaw += (target - yaw) * (1 - Math.exp(-3 * dt)); aimCamera();
+  if (again.on) { filmGoal(); return; }
+  yaw += (target - yaw) * (1 - Math.exp(-3 * dt)); aimCamera(); if (intro > 0) { sweep(); return; }
   const k = 1 - Math.exp(-(sim.phase === 'kicked' ? 5 : 14) * dt); eye.lerp(want, k); look.lerp(wantLook, k);
   shake = Math.max(0, shake - dt * 2.4); jolt.v += (-jolt.y * 260 - jolt.v * 22) * Math.min(dt, 1 / 60); jolt.y += jolt.v * Math.min(dt, 1 / 60);
   // The shake is a few waves that never line up and not fresh dice for every picture, so it is the same shake at any frame rate.
@@ -296,7 +347,7 @@ function put(x, y, z, size) { if (marks >= 110) return; const s = size * (1 + Ma
 function shadows() {
   marks = 0;
   if (!sim.falling) put(sim.ball.x, sim.ball.y - BALL.r, sim.ball.z, 0.4);
-  for (const [i, { view }] of players.entries()) { const d = sim.defenders[i]; if (!d) continue; const speedOf = Math.hypot(d.vx, d.vz); if (view.group.visible && view.group.position.y > -0.05) putLong(view.group.position.x, view.group.position.z); if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); const down = foot.y < 0.13; if (down && b.lifted && mode === 'game') { const far = Math.hypot(foot.x - sim.ball.x, foot.z - sim.ball.z); if (far < 12 && speedOf > 1.5) step(side(foot.x, foot.z) * 0.8, (1 - far / 12) ** 2, Math.min(1, speedOf / 7)); } b.lifted = !down; put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
+  for (const [i, { view }] of players.entries()) { const d = sim.defenders[i]; if (!d) continue; const speedOf = Math.hypot(d.vx, d.vz); if (view.group.visible && view.group.position.y > -0.05) putLong(view.group.position.x, view.group.position.z); if (view.group.position.distanceToSquared(camera.position) > 900 || view.group.position.y < -0.05) continue; if (!view.group.visible) continue; for (const b of view.feet) { foot.setFromMatrixPosition(b.matrixWorld); const down = foot.y < 0.13; if (down && b.lifted && mode === 'game' && !again.on) { const far = Math.hypot(foot.x - sim.ball.x, foot.z - sim.ball.z); if (far < 12 && speedOf > 1.5) step(side(foot.x, foot.z) * 0.8, (1 - far / 12) ** 2, Math.min(1, speedOf / 7)); } b.lifted = !down; put(foot.x, foot.y - 0.1, foot.z, 0.46); } }
   dummy.scale.setScalar(1); touch.count = marks; touch.instanceMatrix.needsUpdate = true;
 }
 
@@ -317,6 +368,21 @@ function feed(d) {
     el.animate([{ transform: at(x0, y0, 0.4), easing: 'cubic-bezier(.1,.8,.4,1)' }, { transform: at(x0 + Math.cos(turn) * burst, y0 + Math.sin(turn) * burst * 0.7 - 30, 0.55 + Math.random() * 0.9), offset: 0.38, easing: 'cubic-bezier(.6,0,.9,.5)' }, { transform: at(x1, y1, 0.7) }], { duration: 430 + i * 22, fill: 'both' }).onfinish = () => el.remove();
   }
   fill = still ? 0 : 0.36; wrap.classList.remove('fed'); void wrap.offsetWidth; wrap.classList.add('fed'); $('boostBtn').classList.remove('fed'); void $('boostBtn').offsetWidth; $('boostBtn').classList.add('fed');
+}
+// A star you collect flies up into its place at the top of the screen. The third sets off all of them.
+const starShape = document.createElement('b'); starShape.innerHTML = starRow(0).match(/<svg.*?<\/svg>/)[0];
+function flyStar(e, k) {
+  const slot = $('stars').querySelectorAll('svg')[k], match = plays; if (!slot) return; if (still) { slot.classList.add('on'); return; }
+  const box = slot.getBoundingClientRect(), x1 = box.left + box.width / 2, y1 = box.top + box.height / 2; local.set(e.x, 1, e.z).project(camera);
+  const seenIt = local.z < 1, x0 = seenIt ? THREE.MathUtils.clamp((local.x + 1) / 2, 0.05, 0.95) * innerWidth : innerWidth / 2, y0 = seenIt ? THREE.MathUtils.clamp((1 - local.y) / 2, 0.1, 0.9) * innerHeight : innerHeight * 0.7, big = THREE.MathUtils.clamp(innerHeight * 0.75 / Math.max(2, Math.hypot(e.x - eye.x, e.z - eye.z)) / 24, 1.6, 6);
+  const el = starShape.cloneNode(true), at = (x, y, s, r) => `translate(${x}px,${y}px) scale(${s}) rotate(${r}deg)`; $('sparks').append(el);
+  el.animate([{ transform: at(x0, y0, big, 0), easing: 'cubic-bezier(.2,.8,.4,1)' }, { transform: at(x0 + (x1 - x0) * 0.12, y0 - innerHeight * 0.16, big * 1.15, 200), offset: 0.36, easing: 'cubic-bezier(.55,0,.8,.5)' }, { transform: at(x1, y1, 0.95, 720) }], { duration: 620, fill: 'both' }).onfinish = () => {
+    el.remove(); if (match !== plays) return; slot.classList.add('on'); sound('slot', { k }); burst(x1, y1, k === 2 ? 16 : 6, k === 2 ? 90 : 34);
+    if (k === 2) $('stars').querySelectorAll('svg').forEach((s, i) => s.animate([{ transform: 'none' }, { transform: 'translateY(-55%) scale(1.45) rotate(24deg)', offset: 0.4 }, { transform: 'none' }], { duration: 420, delay: 60 + i * 70, easing: 'cubic-bezier(.3,.7,.3,1)' }));
+  };
+}
+function burst(x, y, n, far) {
+  for (let i = 0; i < n; i++) { const el = starShape.cloneNode(true), a = (i + Math.random()) / n * 6.283, r = far * (0.6 + Math.random() * 0.6); $('sparks').append(el); el.animate([{ transform: `translate(${x}px,${y}px) scale(.5)`, opacity: 1 }, { transform: `translate(${x + Math.cos(a) * r}px,${y + Math.sin(a) * r}px) scale(.12) rotate(200deg)`, opacity: 1 }], { duration: 380 + Math.random() * 180, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' }).onfinish = () => el.remove(); }
 }
 // The page is only touched when what it says has changed.
 const said = new Map(), H = Object.fromEntries(['kicks', 'distance', 'unit', 'time', 'boostFill', 'boost', 'curse', 'curseName', 'curseFill'].map((k) => [k, $(k)])), say = (key, v, fn) => { if (said.get(key) !== v) { said.set(key, v); fn(v); } };
@@ -342,15 +408,21 @@ function hitStop() {
 function drawImpact() { const k = freeze > FREEZE * 0.66 ? '1' : freeze > FREEZE * 0.3 ? '2' : freeze > 0 ? '3' : ''; if (document.body.dataset.impact !== k) document.body.dataset.impact = k; }
 
 function advance(dt, raw = dt) {
+  if (intro > 0) { intro -= raw; if (readInput(0).hop) intro = 0; if (intro <= 0) kickOffNow(); return; }
+  if (again.on) {
+    again.rate = replayPace(again.at); again.at += raw * again.rate; again.shown += raw; if (!again.hit && again.at > 0.05) { again.hit = true; sound('net', {}, 0, 0.55); }
+    if (again.at < TO && !(again.shown > 0.3 && readInput(dt).hop)) return; endReplay();
+  }
   const i = readInput(dt), c = Math.cos(yaw), s = Math.sin(yaw);
   const input = { x: i.x * c - i.y * s, z: -i.x * s - i.y * c, boost: i.boost, hop: i.hop && mode === 'game' };
   if (sim.phase === 'goal' && game === 'soccer' && !calm && sim.ball.netted && sim.phaseTime < 0.3) dt *= 0.3; // full speed into the net, then a beat of slow motion as it stretches
   if (hold > 0) { hold -= raw; if (hold > 0) return; }
   if (freeze > 0) { freeze -= raw; drawImpact(); if (freeze > 0) return; }
   // The rules run up to or just past the present, so the blend between the last two steps lands exactly on now.
-  for (spare += dt; spare > 0; spare -= STEP) { if (spare <= STEP) between.before(sim); sim.step(STEP, input); }
+  for (spare += dt; spare > 0; spare -= STEP) { if (spare <= STEP) between.before(sim); sim.step(STEP, input); if (mode === 'game' && game === 'soccer' && ++tick & 1) tape.keep(sim); }
   for (const e of sim.events) { const at = e.who ?? e; if (at.x === undefined) sound(e.type, e); else { const far = Math.hypot(at.x - sim.ball.x, at.z - sim.ball.z); sound(e.type, e, side(at.x, at.z), 1 / (1 + far * 0.08)); } HANDLERS[e.type]?.(e); } sim.events.length = 0;
-  if (mode === 'game' && ((sim.phase === 'goal' && sim.phaseTime > 1.9) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
+  if (mode === 'game' && sim.phase === 'goal' && sim.phaseTime > 1.35 && !again.done && !still && options.replay === 'on' && tape.ready) { startReplay(); return; }
+  if (mode === 'game' && ((sim.phase === 'goal' && (again.done || sim.phaseTime > 1.9)) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
 
 const between = createBetween(), STEP = 1 / 120; let last = performance.now();
@@ -369,10 +441,11 @@ function frame(now) {
 
 const eyes = new THREE.Frustum(), eyesAt = new THREE.Matrix4(), sight = { x: 0, z: 0, sees: (s) => eyes.intersectsSphere(s) };
 function draw(dt) {
+  if (again.on) { tape.show(sim, again.at); picture(dt * again.rate); return; }
   between.show(sim, mode === 'menu' ? 1 : 1 + spare / STEP); picture(dt); between.restore();
 }
 function picture(dt) {
-  ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
+  if (mode === 'game' && !again.on) ball.soil(sim.ball, dt, plan.sky.wet ?? 0.1); ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
   sim.defenders.forEach((d, i) => {
     const { view, ring } = players[i]; view.update(d, dt, camera, sight, sim.ball);
     const winding = d.state === 'windup' || d.state === 'crouch'; ring.visible = winding;
@@ -382,10 +455,10 @@ function picture(dt) {
       ring.children[1].visible = casting; ring.children[1].scale.setScalar(Math.min(1, d.t / 1.1) || 0.01);
     }
     if (d.dash > 0 && Math.random() < 15 * dt) turf(d.x, d.z, 1, 0.6);
-    if (d.state === 'slide' && Math.random() < 30 * dt) turf(d.x, d.z, 1, 0.8);
+    if ((d.state === 'slide' || view.kneeling()) && Math.random() < 30 * dt) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
-    view.setGhost(mode !== 'menu' && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55);
+    view.setGhost(mode !== 'menu' && !again.on && intro <= 0 && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55);
   });
   if (mode === 'game' && sim.bursting && sim.ball.y < 0.2 && Math.random() < 34 * dt) turf(sim.ball.x, sim.ball.z, 1, 0.55);
   let flying = plays < 2; // drawn once behind the title, so the first kick does not wait for its shader
@@ -393,7 +466,7 @@ function picture(dt) {
   bits.visible = flying; if (flying) bits.instanceMatrix.needsUpdate = true;
   stadium.update(sim.ball, clock, calm ? 0 : Math.max(excitement, 0.04), dt, camera); shadows();
   if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').classList.remove('on');
-  hud(dt); warn(); drawPows(dt); rolling(mode === 'game' && sim.ball.y < BALL.r + 0.03 && !sim.falling ? Math.hypot(sim.ball.vx, sim.ball.vz) : 0);
+  hud(dt); warn(); drawPows(dt); rolling(mode === 'game' && !again.on && sim.ball.y < BALL.r + 0.03 && !sim.falling ? Math.hypot(sim.ball.vx, sim.ball.vz) : 0);
 }
 
 // One of each kind of thing that throws a shadow, dressed as the renderer will draw it into the shadow map.
@@ -429,4 +502,4 @@ sharpen((swap) => new Promise((done) => swaps.push({ swap, done }))).then(() => 
 // Handy in the browser console: looseBall.sim, looseBall.play(2).
 // skipTo(test) runs the game without drawing until test(sim) is true.
 const skipTo = (test, limit = 20) => { for (let t = 0; t < limit; t += 1 / 60) { if (test(sim) || mode !== 'game') return true; clock += 1 / 60; advance(1 / 60); draw(1 / 60); } return false; };
-window.looseBall = { lens, stage: scene, get sim() { return sim; }, get mode() { return mode; }, play: (i) => { S.arcade = false; play(i); }, playRound: (n) => { S.arcade = true; playRound(n); }, show, menu: () => show('season'), skipTo, setGame, camera, renderer, players: () => players };
+window.looseBall = { lens, stage: scene, get sim() { return sim; }, get mode() { return mode; }, play: (i, look) => { S.arcade = false; play(i); if (!look && intro > 0) kickOffNow(); }, playRound: (n) => { S.arcade = true; playRound(n); if (intro > 0) kickOffNow(); }, show, menu: () => show('season'), skipTo, setGame, camera, renderer, players: () => players, ball: () => ball };

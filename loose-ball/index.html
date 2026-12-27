@@ -44,6 +44,10 @@ body[data-mode=game] #hud,body[data-mode=paused] #hud{display:block}
 #impact{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none}#impact path{display:none}
 body[data-impact="1"] #view{filter:grayscale(1) brightness(var(--flash,1.15)) contrast(7)}body[data-impact="2"] #view{filter:grayscale(1) contrast(7) invert(1)}body:is([data-impact="1"],[data-impact="2"],[data-impact="3"]) #impact{display:block}
 body[data-impact="1"] #impact path:nth-child(1){display:block;fill:#090b10}body[data-impact="2"] #impact path:nth-child(2){display:block;fill:#f52232}body[data-impact="3"] #impact path:nth-child(3){display:block;fill:#fff}
+#sparks b{position:fixed;left:-12px;top:-12px;width:24px;height:24px;will-change:transform}#sparks svg{display:block;width:100%;height:100%;overflow:visible}#sparks path{fill:#ffc400}
+/* Black bars while the camera is doing the talking. */
+#film{position:fixed;inset:0;pointer-events:none;display:none}#film::before,#film::after{content:'';position:absolute;left:0;right:0;height:9%;background:#000;animation:bar .28s both}#film::before{top:0}#film::after{bottom:0}#film span{position:absolute;right:18px;bottom:calc(4.5% - 9px);z-index:1;color:#fff;font:400 16px/18px var(--mid)}@keyframes bar{from{height:0}}
+body[data-mode=game][data-film] #film{display:block}body[data-film] #hud,body[data-film] .touch{opacity:0}body[data-film] #pause{pointer-events:none}body[data-film] #sparks{visibility:hidden}body[data-mode=game] #hud{transition:opacity .25s}
 #sparks i{position:fixed;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#39d353;border:3px solid #fff}
 #boost.fed>div{animation:fed 1.25s .34s}#boost.fed #boostFill{animation:fedFill 1.25s .34s}@keyframes fed{0%{transform:none}14%{transform:scale(1.07,1.55);border-color:#fff;box-shadow:0 0 0 3px #39d353}45%{transform:scale(1.03,1.25);box-shadow:0 0 0 2px #39d353}70%{box-shadow:0 0 0 10px #39d35300}100%{transform:none;box-shadow:0 0 0 0 #39d35300}}@keyframes fedFill{0%,75%{background:#39d353}100%{background:#fff}}
 #boostBtn.fed{animation:fedBtn 1.25s .34s}@keyframes fedBtn{0%,60%{background:#39d353;color:#090b10}18%{scale:1.22}}
@@ -154,6 +158,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
   @media(max-height:480px){#boost{top:118px;left:18px;transform:none}#banner{top:27%;padding-inline:110px}#curse{top:96px}}
   .byTouch{display:block;order:3}.byKeys,.solid dl.byKeys{display:none}.solid dl.byTouch{display:grid}
 }
+@media(max-height:430px){#options dl{grid-template-columns:repeat(4,auto);justify-content:start}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <!-- Every script, asked for at once. The menus come first, as they work without the rest. -->
@@ -186,6 +191,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
 <link rel="modulepreload" href="./src/materials.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/people.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/props.js" fetchpriority="low">
+<link rel="modulepreload" href="./src/replay.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/stadium.js" fetchpriority="low">
 <link rel="modulepreload" href="./src/turf.js" fetchpriority="low">
 </head>
@@ -204,6 +210,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
   <div id="boost"><span>Burst</span><div><div id="boostFill"></div></div></div>
 </div>
 
+<div id="film" aria-hidden="true"><span>Skip</span></div>
 <div id="pad"></div>
 <div id="stick" class="touch"><i></i></div>
 <button id="hop" class="touch">Hop</button>
@@ -234,6 +241,7 @@ body[data-mode=over] #over,body[data-mode=paused] #paused{display:grid}
   <div class="opt" data-opt="sound" style="--n:1"><span>Sound</span><button data-v="on">On</button><button data-v="off">Off</button></div>
   <div class="opt" data-opt="shake" style="--n:2"><span>Camera shake</span><button data-v="on">On</button><button data-v="off">Off</button></div>
   <div class="opt" data-opt="picture" style="--n:3"><span>Picture</span><button data-v="best">Best</button><button data-v="fast">Fast</button></div>
+  <div class="opt" data-opt="replay" style="--n:4"><span>Goal replays</span><button data-v="on">On</button><button data-v="off">Off</button></div>
   <dl class="byKeys" style="--n:4"><dt>WASD or arrows</dt><dd>Roll</dd><dt>Shift</dt><dd>Burst</dd><dt>Space</dt><dd>Hop</dd><dt>P or Esc</dt><dd>Pause</dd><dt>R</dt><dd>Restart</dd></dl>
   <dl class="byTouch" style="--n:4"><dt>Left thumb</dt><dd>Roll</dd><dt>Right thumb</dt><dd>Burst and hop</dd></dl>
   <button class="alt" id="optBack" style="--n:5">Back</button>

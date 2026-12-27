@@ -97,9 +97,9 @@ export function createGadgets(scene) {
       beams = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref').map((d) => { const o = add(root, beamGeo, M.beam, 0, 0.035, 0), lamp = add(root, lampGeo, M.lamp, 0, 1, 0); lamp.castShadow = false; return { d, o, lamp }; }) : [];
     },
     update(sim, dt, time) {
-      stars.forEach((q, i) => { // a collected one leaps up and spins away
-        if (q.s.got) q.t += dt; const k = Math.min(1, q.t / 0.45), size = k < 0.3 ? 1 + k * 1.6 : 1.48 * (1 - (k - 0.3) / 0.7);
-        q.o.visible = k < 1; q.o.scale.setScalar(Math.max(0.001, size)); q.o.rotation.y = time * 1.7 + i * 2 + k * 9; q.o.position.y = 0.72 + Math.sin(time * 2.4 + i) * 0.06 + k * 1.3;
+      stars.forEach((q, i) => { // a collected one goes at once, as its picture takes over and flies to the top of the screen
+        if (q.s.got) q.t += dt; const k = Math.min(1, q.t / 0.1), size = 1 - k;
+        q.o.visible = k < 1; q.o.scale.setScalar(Math.max(0.001, size)); q.o.rotation.y = time * 1.7 + i * 2 + k * 9; q.o.position.y = 0.72 + Math.sin(time * 2.4 + i) * 0.06;
       });
       for (const { p, bed, rim, arrow } of pads) {
         p.hit += dt; const k = Math.exp(-p.hit * 5) * Math.cos(p.hit * 26); bed.position.y = 0.126 + k * 0.1; rim.position.y = Math.abs(k) * 0.012;

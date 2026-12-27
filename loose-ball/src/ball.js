@@ -106,7 +106,21 @@ export function createBall(game = 'soccer', id = 'classic') {
     for (const s of [-1, 1]) for (const g of rope(Array.from({ length: 9 }, (_, i) => { const y = -0.058 + i * 0.0145; return [s * 0.0035, y, -r(y) - 0.0012]; }), 0.0032, { strands: 2, twist: 160 })) add(g);
     for (let i = 0; i < 8; i++) { const y = -0.052 + i * 0.0149; for (const g of rope(Array.from({ length: 7 }, (_, k) => { const x = (k / 6 - 0.5) * 0.044, dip = Math.abs(k - 3) === 3 ? 0.004 : 0; return [x, y, -Math.sqrt(Math.max(0, r(y) ** 2 - x * x)) - 0.0035 + dip]; }), 0.0036, { strands: 2, twist: 160 })) add(g); }
   }
-  const axis = new THREE.Vector3(), turn = new THREE.Quaternion(), pull = new THREE.Matrix4(); let flat = 0, rate = 0, long = 0; mesh.matrixAutoUpdate = false;
+  const MOST = 0.62; // never so dirty that you cannot tell which ball it is
+  // Mud and grass picked up on the way, worked out only for the ball's own pixels. x: mud, y: grass, z: how it is spread this time.
+  const dirt = { value: new THREE.Vector3() }, inner = mesh.material.onBeforeCompile;
+  if (!egg) { mesh.material.customProgramCacheKey = () => 'dirtyBall' + inner; mesh.material.onBeforeCompile = (s, r) => {
+    inner.call(mesh.material, s, r); s.uniforms.uDirt = dirt; s.vertexShader = 'varying vec3 vOn;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvOn = position / ${BALL.r};`);
+    s.fragmentShader = `uniform vec3 uDirt; varying vec3 vOn;
+      float speck(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+      float cloud(vec3 p) { vec3 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(mix(speck(i), speck(i + vec3(1., 0., 0.)), f.x), mix(speck(i + vec3(0., 1., 0.)), speck(i + vec3(1., 1., 0.)), f.x), f.y), mix(mix(speck(i + vec3(0., 0., 1.)), speck(i + vec3(1., 0., 1.)), f.x), mix(speck(i + vec3(0., 1., 1.)), speck(i + vec3(1.)), f.x), f.y), f.z); }\n` + s.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float muck = 0.; if (uDirt.x + uDirt.y > .01) { vec3 q = vOn + 20. + uDirt.z; float a = cloud(q * 2.3), b = cloud(q * 8. + a * 3.), n = a * .62 + b * .38;
+          float grass = smoothstep(.86 - uDirt.y * .5, 1.02 - uDirt.y * .5, a * .45 + cloud(q * vec3(5., 14., 5.) + b * 2. + 9.) * .55) * .6, mud = smoothstep(.82 - uDirt.x * .46, .9 - uDirt.x * .42, n) * (.72 + .28 * b);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .14, .03), grass); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.105, .06, .03) * (.7 + .6 * b), mud); muck = max(mud, grass * .6); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .92, muck);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - muck;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1. - muck * .8;');
+  }; }
+  const axis = new THREE.Vector3(), turn = new THREE.Quaternion(), pull = new THREE.Matrix4(); let flat = 0, rate = 0, long = 0, soiledBefore = true; mesh.matrixAutoUpdate = false;
   // Leather gives: flat is how far it is squashed from top to bottom, long how far it is drawn out along its flight.
   const place = (b) => {
     mesh.matrix.makeRotationFromQuaternion(mesh.quaternion); const v = Math.hypot(b.vx, b.vy, b.vz), up = 1 - flat, wide = 1 + flat * 0.5;
@@ -115,7 +129,10 @@ export function createBall(game = 'soccer', id = 'classic') {
     mesh.matrix.setPosition(b.x, b.y - BALL.r * Math.max(0, flat) * (b.y < 0.3 ? 1 : 0), b.z); mesh.matrixWorldNeedsUpdate = true;
   };
   return {
-    mesh, squash(k) { if (!egg) { flat = k; rate = 0; } }, glow: !egg && ballFor(id).glow ? 1.3 : 0,
+    mesh, clean() { dirt.value.set(0, 0, Math.random() * 40); },
+    // Rolling, and landing most of all. A wet pitch is muddier.
+    soil(b, dt, wet) { if (egg) return; const d = dirt.value, low = b.y < BALL.r + 0.05, v = Math.hypot(b.vx, b.vz); if (low && !soiledBefore) { d.x += (MOST - d.x) * 0.06; d.y += (MOST - d.y) * 0.06; } soiledBefore = low; if (!low) return; d.x += (MOST - d.x) * v * dt * (0.008 + wet * 0.02); d.y += (MOST - d.y) * v * dt * 0.018; },
+    squash(k) { if (!egg) { flat = k; rate = 0; } }, glow: !egg && ballFor(id).glow ? 1.3 : 0,
     update(b, dt) {
       mesh.position.set(b.x, b.y, b.z); const t = Math.min(dt, 1 / 60), fast = Math.hypot(b.vx, b.vy, b.vz); rate += (-flat * 900 - rate * 26) * t; flat += rate * t; long += (Math.min(0.16, Math.max(0, fast - 11) * 0.02) - long) * Math.min(1, dt * 18);
       if (b.q) { mesh.quaternion.set(...b.q); flat = long = 0; place(b); return; } // the football has real physics

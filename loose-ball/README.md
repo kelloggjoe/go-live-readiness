@@ -22,6 +22,7 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 | Burst | Shift | Burst | RT or X |
 | Hop | Space | Hop | A |
 | Pause, restart, mute | P, R, M | Pause button | |
+| Skip a replay | Any key | Tap | A |
 
 - A red ring means a kick is coming, and its edge is the kick's reach. Change direction or get out.
 - The boards on the lines keep you in play. There is no way round the outside.
@@ -74,6 +75,10 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `underRoof` in `src/light.js` says how much sun and sky reaches a point in the covered stands. The stands and the crowd both use it.
 - Light worked out at the corners of a shape and passed on must be `centroid`, and capped on rails and trusses (`thin`). Without that, bars thinner than a pixel flash white.
 - `hitStop` and `hold` in `src/game.js` stop time for a goal and for a kick. `jolt` dips the camera on a landing. All of it is off when camera shake is off.
+- `src/replay.js` keeps the last three seconds of a match and lays them back over it for the goal replay. The rules never notice. `FROM`, `TO` and `pace` set how much is shown and how slowly, and `CAMS` in `src/game.js` where from: it picks the camera with the fewest players in the way. Goal replays can be turned off in Options.
+- The first visit to a match opens with a sweep down from the stand (`sweep`). Which ones you have seen is saved, so a retry starts at once. Any key or tap skips it, and the replay too. Neither is shown to people who ask their device for less motion.
+- `act` in `src/footballer.js` gives a player a mood on top of their run: `beaten`, `blame`, `fist` or a knee `slide`. It is only for show, and any new tackle ends it.
+- The ball gets muddy as it rolls, quicker on a wet pitch (`soil` in `src/ball.js`), and is clean again for the next match.
 - `closeHands` in `src/people.js` bends the model's flat fingers into loose fists once, at load. Gloves stay open.
 - `src/audio.js` draws the crowd's voices and the stadium echo in the background after the first tap. `sound(name, event, from, close)` places a sound left or right and near or far.
 
