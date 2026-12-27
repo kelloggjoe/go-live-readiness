@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { file } from './assets.js';
+import { file, grab } from './assets.js';
+import { picture } from './materials.js';
 
 // Loads the player models made by tools/players.py: real human shapes with three
 // levels of detail, one texture atlas per kit, and one skeleton.
 // A whole player is a single draw call. The shader looks up each part's colour.
 
 const kits = {};
-const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
-const texture = (url) => new THREE.TextureLoader().loadAsync(file(url)).then((t) => { t.flipY = true; t.anisotropy = 8; return t; });
+const bytes = (s) => { if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s).buffer; const t = atob(s), out = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i); return out.buffer; };
+const texture = (url) => picture(url).then((t) => { t.anisotropy = 8; return t; });
 
 export function loadKit(name) {
-  return (kits[name] ??= Promise.all([fetch(file(`models/${name}.json`)).then((r) => { if (!r.ok) throw new Error(`models/${name}.json: ${r.status}`); return r.json(); }), texture(`models/${name}_color.webp`), texture(`models/${name}_normal.webp`)]).then(([d, color, normal]) => {
+  return (kits[name] ??= Promise.all([grab(file(`models/${name}.json`)).then((r) => r.json()), texture(`models/${name}_color.webp`), texture(`models/${name}_normal.webp`)]).then(([d, color, normal]) => {
     const attr = (Type, s, n, norm) => new THREE.BufferAttribute(new Type(bytes(s)), n, norm);
     const shared = { uv: attr(Uint16Array, d.uv, 2, true), part: attr(Uint8Array, d.part, 1), skinIndex: attr(Uint8Array, d.skin, 4), skinWeight: attr(Uint8Array, d.weight, 4, true) };
     const faces = d.faces.map((f) => {
@@ -18,6 +19,7 @@ export function loadKit(name) {
       return { joints: f.joints, position: new THREE.BufferAttribute(out, 3), normal: attr(Int8Array, f.normal, 4, true) };
     });
     const index = new (d.wide ? Uint32Array : Uint16Array)(bytes(d.index)), cache = new Map();
+    for (const k of ['uv', 'part', 'skin', 'weight', 'index']) delete d[k]; for (const q of d.faces) { delete q.position; delete q.normal; } // a megabyte of text, unpacked by now
     return (kits[name].ready = {
       name, color, normal, parts: d.parts, bones: d.bones, faces,
       // One geometry per face, outfit and level of detail, shared by everyone who looks like that.

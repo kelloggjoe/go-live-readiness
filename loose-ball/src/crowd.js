@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { DETAIL, file } from './assets.js';
+import { DETAIL } from './assets.js';
+import { picture } from './materials.js';
 import { SKY, SKY_GLSL } from './light.js';
 
 // The crowd. The same human models as the players were photographed once by tools/pictures.mjs,
@@ -10,12 +11,11 @@ export const COLS = 16, WIDE = 1.08, TALL = 1.75;
 
 // seats: [x, y, z, facing] with y at the floor of that row.
 export function createCrowd(root, seats) {
-  const picture = new THREE.TextureLoader().load(file('textures/crowd.webp')); picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 4;
   const taken = seats.filter(() => Math.random() < DETAIL.crowd), who = taken.map(() => [Math.floor(Math.random() * COLS), Math.random(), Math.random()]);
   // Everybody facing the same way sits in the same stand. The long stands are split in two.
   const stands = {}; taken.forEach((q, i) => { const long = Math.abs(Math.sin(q[3])) > 0.7; (stands[Math.round(q[3] * 4) + (long ? (q[2] < 0 ? 'n' : 's') : '')] ??= []).push(i); });
   const flat = new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3);
-  const U = { uTime: { value: 0 }, uJoy: { value: 0 }, uFaces: { value: picture }, ...SKY, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) }, m = new THREE.ShaderMaterial({
+  const U = { uTime: { value: 0 }, uJoy: { value: 0 }, uFaces: { value: null }, ...SKY, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) }, m = new THREE.ShaderMaterial({
     side: THREE.DoubleSide, alphaToCoverage: true, fog: true, uniforms: U,
     vertexShader: `attribute vec4 at; attribute vec3 who; uniform float uTime, uJoy; varying vec2 vPic; varying vec3 vLit, vShine; ${SKY_GLSL}
       #include <fog_pars_vertex>
@@ -36,6 +36,7 @@ export function createCrowd(root, seats) {
         #include <fog_fragment>
       }`,
   });
+  picture('textures/crowd.webp').then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; U.uFaces.value = t; }).catch(() => {});
   for (const list of Object.values(stands)) {
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3(); g.setAttribute('position', flat); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((i) => taken[i])), 4)); g.setAttribute('who', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((i) => who[i])), 3)); g.instanceCount = list.length;

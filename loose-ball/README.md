@@ -66,6 +66,7 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `src/gadgets.js`: draws trampolines, mowers and torch beams.
 - `src/sim.js`: all rules and physics, with no rendering. It takes 120 fixed steps a second. Code that runs for every player at every step hands results back through shared scratch arrays instead of new objects, so there is little to clean up mid-match.
 - `src/between.js`: screens rarely show exactly one picture per step, so each picture blends the last two. That keeps rolling smooth at 60, 90, 120 or 144 Hz.
+- `src/materials.js`: every picture is asked for as soon as this file runs, and unpacked in the background. `later: true` on a slot in `src/assets.js` leaves its pictures until the title screen is up.
 
 `npm test` checks the rules, the net and that every star can be reached, then has two bots play every level in both games and the first 16 arcade rounds: one rolls straight at goal, one dodges. It fails if the dodging bot almost never wins.
 

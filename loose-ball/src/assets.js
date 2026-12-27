@@ -14,13 +14,13 @@
 // whose image wraps the whole part once (the ball and the footballers).
 // Extra optional keys: metalnessMap, metalness, roughness, normalScale, and packed: true
 // for our own normal maps, which keep height in the blue channel, and sharp: how crisp to keep
-// it at a shallow angle, from 1 to 16. Higher is slower.
+// it at a shallow angle, from 1 to 16. Higher is slower. later: true does not hold up the title screen.
 
 export const ASSETS = {
   grass: { tile: 0.95, sharp: 4, map: 'textures/grass_color.webp', normalMap: 'textures/grass_normal.webp', packed: true },
   concrete: { tile: 3, map: 'textures/concrete_color.webp', normalMap: 'textures/concrete_normal.webp', packed: true }, // stands
   paving: { tile: 2.4, map: 'textures/paving_color.webp', normalMap: 'textures/paving_normal.webp', packed: true },
-  soil: { tile: 1.5, map: 'textures/soil_color.webp', normalMap: 'textures/soil_normal.webp', packed: true }, // inside the holes
+  soil: { later: true, tile: 1.5, map: 'textures/soil_color.webp', normalMap: 'textures/soil_normal.webp', packed: true }, // inside the holes
   boards: {},              // advertising boards, one image per 12 m board
   goalFrame: {},
   football: {},            // x goes round the ball, y runs from tip to tip
@@ -43,4 +43,8 @@ export const DETAIL = {
 // Every model and texture address goes through here. A site that caches files hard
 // can set <meta name="asset-version"> and each new version gets a new address.
 const version = document.querySelector('meta[name="asset-version"]')?.content;
+// Fetches a file, with a second go if the connection drops.
+export async function grab(url) {
+  for (let go = 0; ; go++) try { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r; } catch (e) { if (go) throw e; await new Promise((r) => setTimeout(r, 700)); }
+}
 export const file = (path) => new URL('../' + path, import.meta.url).href + (version ? `?v=${version}` : '');

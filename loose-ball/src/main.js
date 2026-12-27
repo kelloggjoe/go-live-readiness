@@ -10,7 +10,7 @@ import { texturesReady, canvasTexture } from './materials.js';
 import { change } from './motion.js';
 import { STAR, createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
-import { createBall, ballPicture, BALLS } from './ball.js';
+import { createBall, ballLook, ballPicture, BALLS } from './ball.js';
 import { createBetween } from './between.js';
 import { createInput, readInput, releaseAll, hopUsed } from './input.js';
 import { startAudio, setMuted, sound } from './audio.js';
@@ -32,6 +32,7 @@ await people.catch((e) => { $('status').textContent = 'Could not load. Refresh t
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.05, 500);
 const stadium = createStadium(scene, renderer), gadgets = createGadgets(scene), lens = createLens(renderer);
+const chosen = store.get('ball', 'classic'); ballLook('soccer', BALLS.some((b) => b.id === chosen) ? chosen : 'classic'); // painted while the pictures are still on their way
 await texturesReady();
 let game = 'soccer', LEVELS, best, stars, ball;
 // Arcade: one more defender after every goal. far is the furthest round reached.
@@ -115,7 +116,7 @@ function load(i) {
 }
 
 function play(i) {
-  if (tier > pace.lowest && !pace.fixed && !pace.before) setTier(tier - 1); pace.rest = 0.6; pace.n = pace.sum = pace.worst = pace.next = pace.before = 0;
+  if (tier > pace.lowest && !pace.fixed && !pace.before) setTier(tier - 1); pace.rest = 0.6; pace.n = pace.sum = pace.worst = pace.next = pace.quick = pace.before = 0;
   load(i); mode = 'game'; for (const p of pows.splice(0)) p.el.remove(); $('banner').classList.remove('on'); releaseAll(); startAudio(); sound('start');
   document.body.dataset.mode = 'game'; $('view').focus(); resize();
 }
@@ -236,12 +237,15 @@ $('view').addEventListener('webglcontextrestored', () => { lost = false; stadium
 
 // Watches how long pictures take. A slow machine steps down within half a second. If stepping down does not
 // help, something else sets the pace (some phones hold every page to 30 a second to save power), so it goes back.
-const pace = { good: 0, wait: 40, worst: 0, next: 0, n: 0, sum: 0, rest: 0, lowest: 0, before: 0, from: 0, fixed: false };
+const pace = { quick: 0, good: 0, wait: 40, worst: 0, next: 0, n: 0, sum: 0, rest: 0, lowest: 0, before: 0, from: 0, fixed: false };
 function keepPace(raw) {
   if (pace.fixed || raw > 0.25) return; if (pace.rest > 0) { pace.rest -= raw; return; }
   pace.n++; pace.sum += raw; if (raw > pace.worst) { pace.next = pace.worst; pace.worst = raw; } else if (raw > pace.next) pace.next = raw;
-  if (pace.n < 24) return; const each = (pace.sum - pace.worst - pace.next) / 22; pace.n = pace.sum = pace.worst = pace.next = 0; // one or two hiccups are not a slow machine
+  if (raw < 0.0105) pace.quick++;
+  if (pace.n < 24) return; const fine = pace.quick > 5 && tier < 2; pace.quick = 0; const each = (pace.sum - pace.worst - pace.next) / 22; pace.n = pace.sum = pace.worst = pace.next = 0; // one or two hiccups are not a slow machine
   // After a good long smooth stretch, a finer picture gets another go at the next kick-off. If it does not last, wait twice as long.
+  // On a 120 Hz screen or faster, a machine that nearly keeps up flickers between two speeds. Two steps at most are worth it to stop that.
+  if (fine && each > 0.0098 && each < 1 / 52) { pace.lowest = tier + 1; pace.good = 0; pace.rest = 0.25; setTier(tier + 1); return; }
   if (each < 1 / 52) { pace.before = 0; if (tier && ++pace.good > pace.wait) { pace.good = 0; pace.wait *= 2; pace.lowest = tier - 1; } return; }
   pace.good = 0;
   if (!pace.before) { pace.before = each; pace.from = tier; } else if (tier >= pace.from + 2 && each > pace.before * 0.93) { pace.fixed = true; setTier(pace.from); return; }
@@ -387,7 +391,8 @@ function advance(dt, raw = dt) {
   const input = { x: i.x * c - i.y * s, z: -i.x * s - i.y * c, boost: i.boost, hop: i.hop && mode === 'game' };
   if (sim.phase === 'goal' && game === 'soccer' && !calm && sim.ball.netted && sim.phaseTime < 0.3) dt *= 0.3; // full speed into the net, then a beat of slow motion as it stretches
   if (freeze > 0) { freeze -= raw; drawImpact(); if (freeze > 0) return; }
-  for (spare += dt; spare >= STEP; spare -= STEP) { if (spare < STEP * 2) between.before(sim); sim.step(STEP, input); }
+  // The rules run up to or just past the present, so the blend between the last two steps lands exactly on now.
+  for (spare += dt; spare > 0; spare -= STEP) { if (spare <= STEP) between.before(sim); sim.step(STEP, input); }
   for (const e of sim.events) { sound(e.type); HANDLERS[e.type]?.(e); } sim.events.length = 0;
   if (mode === 'game' && ((sim.phase === 'goal' && sim.phaseTime > 1.9) || (sim.phase === 'lost' && sim.phaseTime > 1))) finish();
 }
@@ -395,6 +400,7 @@ function advance(dt, raw = dt) {
 const between = createBetween(), STEP = 1 / 120; let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
+  if (mode === 'menu' && now - last < 9.5) return; // the title does not need more than 90 pictures a second, and phones stay cooler
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   // Nothing to draw while paused or behind the solid menus.
   const screen = document.body.dataset.screen, idle = mode === 'paused' || (mode === 'menu' && (screen === 'shop' || screen === 'options'));
@@ -407,7 +413,7 @@ function frame(now) {
 
 const eyes = new THREE.Frustum(), eyesAt = new THREE.Matrix4(), sight = { x: 0, z: 0, sees: (s) => eyes.intersectsSphere(s) };
 function draw(dt) {
-  between.show(sim, mode === 'menu' ? 1 : spare / STEP); picture(dt); between.restore();
+  between.show(sim, mode === 'menu' ? 1 : 1 + spare / STEP); picture(dt); between.restore();
 }
 function picture(dt) {
   ball.update(sim.ball, dt); follow(dt); camera.updateMatrixWorld(); eyes.setFromProjectionMatrix(eyesAt.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sight.x = sim.ball.x; sight.z = sim.ball.z; stadium.holes.update(sim.holes); gadgets.update(sim, dt, clock);
@@ -440,7 +446,7 @@ const begin = (d) => { setGame('soccer'); level = LEVELS[d?.level] ? d.level : M
 // a time, and not on the way into a match. One match of each kind is laid out for as long as it takes to ask.
 async function warmUp() {
   const mine = ++warming, kinds = [(l) => l.holes?.length, (l) => l.pads?.length, (l) => l.mowers?.length, (l) => l.dark, (l) => l.defenders.some((d) => d.role === 'ref')].map((has) => SOCCER.find(has)).filter(Boolean);
-  lens.warm(scene, camera);
+  await stadium.holes.ready(); lens.warm(scene, camera);
   for (const l of kinds) {
     await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 600 }) : setTimeout(r, 60)));
     if (mode !== 'menu' || mine !== warming || lost) return; // playing already, so stay out of the way

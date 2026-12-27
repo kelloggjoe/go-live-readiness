@@ -57,11 +57,14 @@ function panels(kind, w, hh) {
     }
   }
   // One point is filled in again and again, as half a million separate ones would take a lot of memory.
-  const point = (k) => { const i = k % w, j = (k - i) / w, st = Math.sin((j / hh) * Math.PI); p.x = -cos[i] * st; p.y = Math.cos((j / hh) * Math.PI); p.z = sin[i] * st; p.u = i / w; p.v = j / hh; p.seam = seam[k]; p.pent = pents[k]; p.panel = panel[k]; p.tile = tile[k]; return p; };
+  const down = Float64Array.from({ length: hh }, (_, j) => Math.sin((j / hh) * Math.PI)), up = Float64Array.from({ length: hh }, (_, j) => Math.cos((j / hh) * Math.PI));
+  const point = (k) => { const i = k % w, j = (k - i) / w, st = down[j]; p.x = -cos[i] * st; p.y = up[j]; p.z = sin[i] * st; p.u = i / w; p.v = j / hh; p.seam = seam[k]; p.pent = pents[k]; p.panel = panel[k]; p.tile = tile[k]; return p; };
   const at = (u, v) => Math.min(hh - 1, Math.floor(v * hh)) * w + (Math.floor(u * w) % w), worn = kind.worn ?? 1;
   const sheet = (fill) => canvasTexture(w, hh, (ctx) => { const img = ctx.createImageData(w, hh); for (let k = 0; k < N; k++) { const c = fill(point(k), k); for (let q = 0; q < 3; q++) img.data[k * 4 + q] = c[q]; img.data[k * 4 + 3] = 255; } ctx.putImageData(img, 0, 0); });
+  // Big and small blotches of dirt are the same all over each square of theirs, so work them out once.
+  const blotch = (bits) => { const n = 1024 >> bits, t = new Float64Array(n * (512 >> bits)); for (let q = 0; q < t.length; q++) t[q] = hash(q % n, Math.floor(q / n)); return (i, j) => t[(j >> bits) * n + (i >> bits)]; }, large = blotch(5), little = blotch(3);
   const map = sheet((p, k) => {
-    const e = seam[k], i = ((k % w) * 1024) / w, j = (Math.floor(k / w) * 512) / hh, dirt = hash(i >> 5, j >> 5) * 0.5 + hash(i >> 3, j >> 3) * 0.3 + hash(i, j) * 0.2, line = smooth(0.001, 0.008, e);
+    const e = seam[k], i = ((k % w) * 1024) / w, j = (Math.floor(k / w) * 512) / hh, dirt = large(i, j) * 0.5 + little(i, j) * 0.3 + hash(i, j) * 0.2, line = smooth(0.001, 0.008, e);
     const m = kind.tiles || kind.look?.metalness ? 0 : (smooth(0.62, 0.95, dirt) * 0.22 + (1 - smooth(0.004, 0.03, e)) * 0.16) * worn, c = kind.paint(p); return [0, 1, 2].map((q) => (c[q] * line + 40 * (1 - line)) * (1 - m * [0.75, 0.7, 1.1][q]));
   });
   // Panels are padded: they swell in the middle and dip to a stitched seam. Mirror tiles are flat, each at its own angle.
