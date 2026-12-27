@@ -20,6 +20,8 @@
 // mowers:  as [x0, z0, x1, z1, speed]. They drive back and forth between the ends.
 // added:   when the match joined the season (1, 2...), if it was not there at the start. Football skips
 //          these, and saved stars and times find their new places by it. See main.js.
+// boss:    one giant, as [kind, x, z, speed, windup, spell]. Kinds are in sim.js.
+// hunter:  a mower that comes after you, as [x, z, speed, size].
 // dark:    true = defenders patrol with torches and only chase what they see.
 // tilt:   { power, period }. The pitch tips a new way every period seconds.
 
@@ -99,6 +101,11 @@ export const PLANS = [
     name: 'Pitch invasion', football: { sprint: 1, speed: 0.82, windup: 0.13 }, tip: 'The whole club is on. Good luck.', sky: night,
     ball: { x: 0, z: 36 }, press: 3, sprint: 2, speed: 6.6, windup: 0.4, keeper: 3.7,
     rows: [['chase', 13, [-16, -6, 6, 16], [0, 3]], ['hold', 3, [-24, -12, 0, 12, 24], [1, 3]], ['hold', -11, [-24, -14, -5, 5, 14, 24], [0, 5]], ['hold', -26, [-22, -11, 0, 11, 22], [2]], ['hold', -40, [-21, -14, -7, 0, 7, 14, 21], [1, 3, 5]]],
+  },
+  {
+    name: 'Big Norman', added: 3, tip: 'He fills the whole goal. Look at the gap between his legs.', sky: gold,
+    ball: { x: 0, z: 12 }, press: 1, sprint: 1, speed: 6, windup: 0.46, boss: ['wall', 0, -51, 2.1, 0.66],
+    rows: [['chase', -10, [-9, 9]], ['hold', -21, [-15, 0, 15]], ['hold', -34, [-10, 10]]],
   },
 
   // Missing pitch.
@@ -198,6 +205,12 @@ export const PLANS = [
     ],
     rows: [['chase', -2, [-10, 0, 10], [0, 2]], ['hold', -14, [-18, 0, 18]], ['hold', -28, [-12, 0, 12], [1]], ['hold', -42, [-15, -5, 5, 15], [0, 3]]],
   },
+  {
+    name: 'Thunderfoot', added: 3, tip: 'When he lifts that boot, change direction. The grass in front of you is about to go.', sky: dusk,
+    ball: { x: 0, z: 22 }, press: 1, sprint: 0, speed: 5.9, windup: 0.46, keeper: 2.9, boss: ['stomp', 0, -6, 4.1, 0.6],
+    holes: [[-9, 10], [9, 8], [0, 3], [-17, 0], [17, -2], [-8, -9], [8, -10], [0, -17], [-16, -19], [16, -20], [-7, -28], [7, -29], [0, -37], [-14, -38], [14, -38]].map(([x, z]) => ({ x, z, rx: 5, rz: 3, opens: Infinity })),
+    rows: [['chase', -14, [-12, 12]], ['hold', -24, [-20, 20]], ['hold', -42, [-11, 0, 11]]],
+  },
 
   // Referees who cast spells.
   {
@@ -283,6 +296,12 @@ export const PLANS = [
     holes: [{ x: -24, z: -10, rx: 6, rz: 4 }, { x: 24, z: -14, rx: 6, rz: 4 }, { x: 0, z: -30, rx: 6, rz: 3 }],
     rows: [['chase', 7, [-9, 9], [1]], ['hold', -8, [-15, -6, 6, 15], [1]], ['hold', -22, [-14, -5, 5, 14]], ['hold', -41, [-16, -8, 0, 8, 16], [1, 3]]],
   },
+  {
+    name: 'The head referee', added: 3, tip: 'He knows all three spells, and he follows you. Do not stay in his circle.', sky: night,
+    ball: { x: 0, z: 20 }, press: 3, sprint: 1, speed: 6.4, windup: 0.44, keeper: 3.4, boss: ['wizard', 0, -14, 4.8, 0.8, 'reverse'],
+    holes: [{ x: -20, z: -4, rx: 6, rz: 4 }, { x: 20, z: -6, rx: 6, rz: 4 }, { x: 0, z: -31, rx: 6, rz: 3 }],
+    rows: [['chase', 2, [-9, 0, 9], [1]], ['hold', -12, [-14, -5, 5, 14]], ['hold', -25, [-9, 0, 9]], ['hold', -41, [-14, -5, 5, 14], [1, 2]]],
+  },
 
   // A pitch that tips.
   {
@@ -362,6 +381,12 @@ export const PLANS = [
       { x: 0, z: -22, rx: 7, rz: 3, opens: 6.5 }, { x: 22, z: -26, rx: 6, rz: 4 }, { x: 8, z: -35, rx: 5, rz: 2.4, opens: 9 },
     ],
     rows: [['chase', 8, [-8, 0, 8], [0, 2]], ['hold', -5, [-19, 14]], ['hold', -17, [-9, 0, 9], [1]], ['hold', -29, [-6, 12]], ['hold', -42, [-16, -8, 0, 8, 16], [1, 3]]],
+  },
+  {
+    name: 'Heavyweight', added: 3, tip: 'The pitch tips towards him wherever he goes. Keep well away and burst.', sky: day,
+    ball: { x: -6, z: 22 }, press: 2, sprint: 1, speed: 6.2, windup: 0.45, keeper: 3.2, boss: ['heavy', 6, -8, 3.7, 0.6], tilt: { power: 5, period: 3, boss: true },
+    holes: [{ x: -19, z: -4, rx: 5, rz: 3 }, { x: 20, z: -12, rx: 5, rz: 3 }, { x: -6, z: -29, rx: 5, rz: 2.6 }],
+    rows: [['chase', 2, [-12]], ['hold', -14, [-14, 14]], ['hold', -26, [-4, 12]], ['hold', -41, [-10, 0, 10]]],
   },
 
   // Trampolines.
@@ -450,6 +475,13 @@ export const PLANS = [
     pads: [[-12, 9], [12, 7], [0, 1], [-8, -11], [8, -11], [0, -28], [-17, -29], [17, -29]],
     rows: [['chase', 8, [-3, 4], [1]], ['hold', -6, [-20, -4, 4, 20], [2]], ['hold', -26, [-12, -4, 4, 12]], ['hold', -37, [-10, -3, 3, 10], [0, 3]], ['hold', -43, [-6, 6]]],
   },
+  {
+    name: 'Skyscraper', added: 3, tip: 'Fly near him and he heads you away. Bounce where he is not.', sky: day,
+    ball: { x: 0, z: 22 }, press: 1, sprint: 1, speed: 6, windup: 0.46, keeper: 3, boss: ['tall', 0, -10, 4.4, 0.5],
+    holes: [{ x: 0, z: -2, rx: 60, rz: 3.7 }, { x: -20, z: -22, rx: 6, rz: 4 }, { x: 20, z: -24, rx: 6, rz: 4 }],
+    pads: [[-20, 4], [0, 4.5], [20, 4], [0, -26]],
+    rows: [['chase', 12, [-10, 10]], ['hold', -14, [-15, 15]], ['hold', -28, [-9, 9]], ['hold', -42, [-12, 0, 12]]],
+  },
 
   // Mowers.
   {
@@ -532,6 +564,11 @@ export const PLANS = [
     mowers: [[-31, 15, 31, 15, 11], [31, 11, -31, 11, 10], [-20, 6, -20, -18, 8], [20, -18, 20, 6, 8], [-31, -8, 31, -23, 11], [31, -8, -31, -23, 11], [-31, -29, 31, -29, 12], [31, -35, -31, -35, 10]],
     rows: [['chase', 6, [-9, 0, 9], [1]], ['hold', -5, [-12, 0, 12]], ['hold', -15, [-8, 8], [0]], ['hold', -25, [-15, 0, 15]], ['hold', -42, [-14, -5, 5, 14], [1, 2]]],
   },
+  {
+    name: 'The groundsman', added: 3, tip: 'He mows whatever is in front of him, his own side too. He cannot turn quickly.', sky: gold,
+    ball: { x: 0, z: 24 }, press: 1, sprint: 1, speed: 6, windup: 0.46, keeper: 3, hunter: [0, -8, 6.1, 1.5],
+    rows: [['chase', 2, [-14, 14]], ['hold', -12, [-10, 0, 10]], ['hold', -26, [-14, 14]], ['hold', -41, [-11, 0, 11]]],
+  },
 
   // Torches in the dark.
   {
@@ -607,4 +644,18 @@ export const PLANS = [
     pads: [[-12, 3], [12, 3]], mowers: [[-31, 13, 31, 13, 7], [31, -31, -31, -31, 8]],
     rows: [['hold', 18, [-14, 13]], ['hold', 8, [-18, 0, 18], [1]], ['hold', -14, [-6, 8, 22], [0]], ['hold', -23, [-8, 6]], ['hold', -36, [-14, 0, 14], [1]], ['hold', -43, [-9, 9]]],
   },
+  {
+    name: 'The lighthouse', added: 3, tip: 'If he sees you, they all do. Wait for his light to pass.', sky: black, dark: true,
+    ball: { x: -10, z: 26 }, press: 2, sprint: 1, speed: 6.2, windup: 0.45, keeper: 3.1, boss: ['lamp', 0, -14, 2.6, 0.62],
+    holes: [{ x: -14, z: 2, rx: 6, rz: 3 }, { x: 16, z: -8, rx: 6, rz: 3 }],
+    rows: [['hold', 8, [-4, 16]], ['hold', -6, [-20, 26]], ['hold', -24, [-14, 0, 14]], ['hold', -38, [-12, 12]]],
+  },
 ];
+
+// The first lesson: a warm-up in a straight line. Roll, burst, hop a gap, go between the legs of somebody
+// standing still, dodge one kick, score. coach.js says what to do at each point.
+export const LESSON = {
+  name: 'Warm-up', tip: '', sky: day, lesson: true, ball: { x: 0, z: 34 }, press: 1,
+  holes: [-28, -10, 10, 28].map((x) => ({ x, z: 0, rx: 13, rz: 1.15 })), stars: [[0, 23], [0, -7], [0, -44]],
+  defenders: [{ role: 'hold', x: 0, z: -17, speed: 0, windup: 1, dummy: true }, { role: 'hold', x: 0, z: -33, speed: 4.6, windup: 0.8 }],
+};
