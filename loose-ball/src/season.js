@@ -6,7 +6,7 @@ import { ballPicture } from './balls.js';
 const STEP = 76, GAP = 104, LEAD = 64;
 // A name for each chapter, and a picture of what is new in it.
 const CHAPTERS = [
-  ['Open play', 'M50 14a36 36 0 1 0 .1 0M50 36l14 10-5 16H41l-5-16z'], ['Missing pitch', 'M14 58c4-20 26-28 40-24s34 6 32 24-22 24-38 22S10 76 14 58zM30 56c8-10 30-14 42-2'],
+  ['Grassroots', 'M22 84V44M78 84V44M8 84h84M50 84a11 11 0 1 0-.1 0'], ['Open play', 'M50 14a36 36 0 1 0 .1 0M50 36l14 10-5 16H41l-5-16z'], ['Missing pitch', 'M14 58c4-20 26-28 40-24s34 6 32 24-22 24-38 22S10 76 14 58zM30 56c8-10 30-14 42-2'],
   ['The officials', 'M34 14h34v46H34zM52 60v28'], ['On the tilt', 'M12 70 88 34M50 52v34M34 86h32'], ['Trampolines', 'M14 74h72M24 74v14M76 74v14M50 62V16M36 30l14-14 14 14'],
   ['The grounds crew', 'M50 88V52M36 88h28M50 46c0-14-12-20-26-16M50 46c0-14 12-20 26-16M50 40V14'], ['Lights out', 'M38 88h24M50 88V60M34 60h32l8-34H26zM38 14l4 6M62 14l-4 6'],
 ];
@@ -17,7 +17,7 @@ const spot = (t) => { const i = Math.max(0, Math.min(xs.length - 1, Math.floor(t
 const turn = (i) => ys[i];
 
 function build() {
-  const { levels } = S; chapters = []; let from = 0; levels.forEach((l, i) => { if (l.added === 3 || i === levels.length - 1) { chapters.push([from, i]); from = i + 1; } });
+  const { levels } = S; chapters = []; let from = 0; levels.forEach((l, i) => { if (l.added === 3 || l.last || i === levels.length - 1) { chapters.push([from, i]); from = i + 1; } });
   xs = []; ys = []; let x = LEAD, a = 0; for (const [p, q] of chapters) { const n = q - p + 1, winds = Math.max(1, Math.round(n / 7)) * Math.PI * 2; for (let i = p; i <= q; i++) { xs[i] = x; ys[i] = a + (winds * (i - p + 1)) / n; x += STEP; } x += GAP - STEP; x += STEP; a += winds; }
   const wide = xs.at(-1) + LEAD + 20, named = chapters.length === CHAPTERS.length; let line = ''; for (let k = 0; k <= (xs.length - 1) * 6; k++) { const [px, py] = spot(k / 6); line += `${k ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(2)}`; }
   list.innerHTML = `<div class="road" style="width:${wide}px">${chapters.map(([p, q], c) => `<div class="part" style="left:${p ? (xs[p] + xs[p - 1]) / 2 : 0}px;width:${(q + 1 < xs.length ? (xs[q] + xs[q + 1]) / 2 : wide) - (p ? (xs[p] + xs[p - 1]) / 2 : 0)}px">${named ? `<h3><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${CHAPTERS[c][1]}"/></svg>${CHAPTERS[c][0]}</h3>` : ''}</div>`).join('')}`

@@ -20,6 +20,7 @@
 // mowers:  as [x0, z0, x1, z1, speed]. They drive back and forth between the ends.
 // added:   when the match joined the season (1, 2...), if it was not there at the start. Football skips
 //          these, and saved stars and times find their new places by it. See main.js.
+// last:    the end of a chapter that has no boss.
 // boss:    one giant, as [kind, x, z, speed, windup, spell]. Kinds are in sim.js.
 // hunter:  a mower that comes after you, as [x, z, speed, size].
 // sprinklers: as [x, z]. They come on in turn and leave the grass slick.
@@ -40,9 +41,99 @@ const ring = (n, r, x, z, rx, rz, gaps = []) => Array.from({ length: n }, (_, i)
 
 export const PLANS = [
   {
+    name: 'Jumpers for goalposts', tip: 'One defender, one goal. Roll round him.', sky: day, added: 5,
+    ball: { x: 0, z: -12 }, press: 1, speed: 4.4, windup: 0.7,
+    rows: [['hold', -30, [0]]],
+  },
+  {
+    name: 'Back garden', tip: 'Two of them now. Go where they are not.', sky: gold, added: 5,
+    ball: { x: 3, z: -10 }, press: 1, speed: 4.6, windup: 0.68,
+    rows: [['hold', -27, [-7]], ['hold', -38, [7]]],
+  },
+  {
+    name: 'Lunch break', tip: 'Hold burst to get away, then let it fill up again.', sky: day, added: 5,
+    ball: { x: -3, z: -8 }, press: 1, speed: 4.7, windup: 0.66,
+    rows: [['chase', -26, [6]], ['hold', -36, [-9, 9]]],
+  },
+  {
+    name: 'School sports day', tip: 'Turn late. They cannot stop as fast as you can.', sky: day, added: 5,
+    ball: { x: 0, z: -6 }, press: 1, speed: 4.8, windup: 0.64,
+    rows: [['chase', -24, [-6]], ['hold', -33, [-11, 11]], ['hold', -43, [0]]],
+  },
+  {
+    name: 'New gloves', tip: 'Your first goalkeeper. Aim for a corner.', sky: gold, added: 5,
+    ball: { x: 2, z: -6 }, press: 1, speed: 4.85, windup: 0.62, keeper: 1.8,
+    rows: [['chase', -25, [7]], ['hold', -34, [-9, 9]]],
+  },
+  {
+    name: 'Soft ground', tip: 'Mind the hole. You can hop across it.', sky: day, added: 5,
+    ball: { x: 0, z: -6 }, press: 1, speed: 4.9, windup: 0.61,
+    holes: [{ x: 0, z: -22, rx: 5, rz: 2.6 }],
+    rows: [['chase', -14, [-13]], ['hold', -33, [-12, 0, 12]]],
+  },
+  {
+    name: 'Evening fives', tip: 'Wait for the red ring, then swerve.', sky: dusk, added: 5,
+    ball: { x: -4, z: -5 }, press: 1, speed: 5, windup: 0.6, keeper: 2,
+    rows: [['chase', -23, [6]], ['hold', -32, [-12, 0, 12]]],
+  },
+  {
+    name: 'Garden hose', tip: 'Wet grass is slippery. For them too.', sky: day, added: 5,
+    ball: { x: 0, z: -4 }, press: 1, speed: 5.05, windup: 0.59,
+    sprinklers: [[-7, -20], [8, -31]],
+    rows: [['chase', -23, [-8]], ['hold', -34, [-11, 0, 11]]],
+  },
+  {
+    name: 'Park rules', tip: 'Burst down the wing and cut inside.', sky: gold, added: 5,
+    ball: { x: 5, z: -4 }, press: 1, speed: 5.15, windup: 0.57, keeper: 2,
+    rows: [['chase', -23, [-5]], ['hold', -33, [-13, 0, 13]], ['hold', -44, [6]]],
+  },
+  {
     name: 'Kickabout', tip: 'Swerve when a red ring appears. You bounce off players, so go around.', sky: day,
     ball: { x: 0, z: -4 }, press: 1, speed: 5.4, windup: 0.52,
     rows: [['chase', -24, [-5, 6]], ['hold', -34, [-13, 0, 13]], ['hold', -44, [-6, 6]]],
+  },
+  {
+    name: 'Village green', tip: 'Look for the widest gap, not the nearest.', sky: day, added: 5,
+    ball: { x: 3, z: -3 }, press: 1, speed: 5.35, windup: 0.53, keeper: 2.1,
+    rows: [['chase', -22, [-6, 7]], ['hold', -33, [-12, 0, 12]]],
+  },
+  {
+    name: 'Muddy knees', tip: 'One of them slides. Hop over the legs.', sky: dusk, added: 5,
+    ball: { x: -3, z: -3 }, press: 1, speed: 5.3, windup: 0.54, keeper: 2.1,
+    rows: [['chase', -22, [6]], ['hold', -32, [-13, 0, 13], [1]], ['hold', -42, [-6, 6]]],
+  },
+  {
+    name: 'Bouncy mat', tip: 'Roll onto the trampoline and sail over them.', sky: day, added: 5,
+    ball: { x: 0, z: -2 }, press: 1, speed: 5.35, windup: 0.53, keeper: 2.1,
+    pads: [[0, -14]],
+    rows: [['chase', -20, [-9, 9]], ['hold', -31, [-13, 0, 13]]],
+  },
+  {
+    name: 'Trainee referee', tip: 'Do not hang about in the orange circle.', sky: gold, added: 5,
+    ball: { x: 4, z: -2 }, press: 1, speed: 5.35, windup: 0.53, keeper: 2.2,
+    refs: [['heavy', -9, -19]],
+    rows: [['chase', -21, [-7]], ['hold', -32, [-14, 0, 14]], ['hold', -43, [-6, 6]]],
+  },
+  {
+    name: 'First fast one', tip: 'Green boots are quick. Burst when he comes from behind.', sky: day, added: 5,
+    ball: { x: -4, z: -2 }, press: 1, sprint: 1, speed: 5.4, windup: 0.52, keeper: 2.2,
+    rows: [['chase', -21, [6]], ['hold', -32, [-13, 0, 13]], ['hold', -42, [-6, 6]]],
+  },
+  {
+    name: 'Sunday mowing', tip: 'The mower goes back and forth. Cross behind it.', sky: day, added: 5,
+    ball: { x: 0, z: -1 }, press: 1, speed: 5.4, windup: 0.52, keeper: 2.2,
+    mowers: [[-14, -25, 14, -25, 4]],
+    rows: [['chase', -20, [-7]], ['hold', -33, [-13, 0, 13]], ['hold', -43, [-6, 6]]],
+  },
+  {
+    name: 'Works league', tip: 'Get past the first one and keep going.', sky: gold, added: 5,
+    ball: { x: 4, z: -1 }, press: 1, speed: 5.45, windup: 0.53, keeper: 2.2,
+    rows: [['chase', -20, [6]], ['hold', -31, [-14, 0, 14]], ['hold', -42, [-7, 7]]],
+  },
+  {
+    name: 'Testimonial', tip: 'A proper crowd. Give them a goal.', sky: night, added: 5, last: true,
+    ball: { x: 0, z: 0 }, press: 1, sprint: 1, speed: 5.5, windup: 0.52, keeper: 2.4,
+    rows: [['chase', -20, [-6, 6]], ['hold', -31, [-14, 0, 14]], ['hold', -42, [-6, 6]]],
   },
   {
     name: 'Sunday league', tip: 'Green boots can outrun your roll. When they come from behind, burst or hop.', sky: gold,
@@ -55,9 +146,19 @@ export const PLANS = [
     rows: [['chase', -20, [-8, 6]], ['hold', -31, [-16, -6, 4, 14]], ['hold', -42, [-10, 0, 10]]],
   },
   {
+    name: 'Evening kick-off', tip: 'The middle is crowded. Try the wing.', sky: dusk, added: 5,
+    ball: { x: 5, z: 1 }, press: 1, sprint: 1, speed: 5.74, windup: 0.48, keeper: 2.6,
+    rows: [['chase', -19, [-7, 5]], ['hold', -30, [-16, -5, 5, 16]], ['hold', -42, [-9, 0, 9]]],
+  },
+  {
     name: 'Under the lights', tip: 'One of them slides. Hop over the legs.', sky: night, added: 1,
     ball: { x: 3, z: 2 }, press: 1, sprint: 1, speed: 5.78, windup: 0.475, keeper: 2.65,
     rows: [['chase', -18, [-7, 6]], ['hold', -28, [-17, -6, 6, 17]], ['hold', -41, [-12, -4, 4, 12], [1]]],
+  },
+  {
+    name: 'Friendly abroad', tip: 'Slow down to let one run past you.', sky: day, added: 5,
+    ball: { x: -3, z: 2 }, press: 1, sprint: 1, speed: 5.8, windup: 0.47, keeper: 2.7,
+    rows: [['chase', -18, [-6, 7]], ['hold', -28, [-16, -5, 6, 17], [2]], ['hold', -41, [-11, 0, 11]]],
   },
   {
     name: 'Cup replay', tip: 'When two close in, cut back the other way.', sky: dusk, added: 1,
@@ -65,43 +166,88 @@ export const PLANS = [
     rows: [['chase', -16, [-7, 6], [1]], ['hold', -27, [-17, -6, 6, 17]], ['hold', -41, [-15, -5, 5, 15], [2]]],
   },
   {
+    name: 'Bank holiday', tip: 'Two slide now. Watch who crouches.', sky: gold, added: 5,
+    ball: { x: 4, z: 3 }, press: 1, sprint: 2, speed: 5.86, windup: 0.465, keeper: 2.75,
+    rows: [['chase', -16, [-6, 7]], ['hold', -27, [-17, -6, 6, 17], [1]], ['hold', -41, [-12, -4, 4, 12], [2]]],
+  },
+  {
     name: 'Local derby', tip: 'Some of them slide. Hop over the legs.', sky: gold,
     ball: { x: -6, z: 4 }, press: 2, sprint: 2, speed: 5.9, windup: 0.46, keeper: 2.8,
     rows: [['chase', -14, [-8, 5], [0]], ['hold', -26, [-17, -6, 6, 17]], ['hold', -40, [-15, -5, 5, 15], [1]]],
   },
   {
-    name: 'Promotion push', tip: 'Roll straight between their feet to win back some burst.', sky: dusk,
-    ball: { x: 6, z: 8 }, press: 2, sprint: 2, speed: 5.95, windup: 0.46, keeper: 2.9,
+    name: 'Relegation battle', tip: 'Two come at once now. Split them, then go through.', sky: day, added: 5,
+    ball: { x: 0, z: 4 }, press: 2, sprint: 2, speed: 5.9, windup: 0.46, keeper: 2.8,
+    rows: [['chase', -14, [-7, 7]], ['hold', -26, [-17, -6, 6, 17], [2]], ['hold', -40, [-13, -4, 4, 13]]],
+  },
+  {
+    name: 'Promotion push', gk: 'rush', tip: 'Roll straight between their feet to win back some burst.', sky: dusk,
+    ball: { x: 6, z: 8 }, press: 2, sprint: 2, speed: 5.95, windup: 0.48, keeper: 2.9,
     rows: [['chase', -10, [-7, 8], [0]], ['hold', -20, [-18, -6, 6, 18]], ['hold', -32, [-9, 9]], ['hold', -42, [-14, -5, 5, 14], [1]]],
   },
   {
-    name: 'Cup final', tip: 'Everyone is back. Save your burst for the box.', sky: night,
+    name: 'Transfer window', tip: 'New faces, same red rings.', sky: gold, added: 5,
+    ball: { x: -6, z: 8 }, press: 2, sprint: 2, speed: 5.98, windup: 0.455, keeper: 2.9,
+    rows: [['chase', -9, [-8, 7], [1]], ['hold', -20, [-18, -6, 6, 18]], ['hold', -32, [-10, 10], [0]], ['hold', -42, [-13, -4, 4, 13]]],
+  },
+  {
+    name: 'Semi-final', tip: 'Save some burst for the last line.', sky: dusk, added: 5,
+    ball: { x: 4, z: 10 }, press: 2, sprint: 2, speed: 6.05, windup: 0.45, keeper: 3,
+    rows: [['chase', -7, [-8, 8], [0]], ['hold', -18, [-19, -6, 6, 19]], ['hold', -30, [-12, 0, 12], [1]], ['hold', -42, [-13, -4, 4, 13]]],
+  },
+  {
+    name: 'Extra time', tip: 'They are tired. So are you.', sky: night, added: 5,
+    ball: { x: -4, z: 11 }, press: 2, sprint: 2, speed: 6.12, windup: 0.44, keeper: 3.1,
+    rows: [['chase', -6, [-9, 8], [1]], ['hold', -17, [-19, -6, 6, 19], [0]], ['hold', -29, [-13, 0, 13]], ['hold', -41, [-15, -5, 5, 15], [2]]],
+  },
+  {
+    name: 'Cup final', gk: 'line', tip: 'Everyone is back. Save your burst for the box.', sky: night,
     ball: { x: 0, z: 12 }, press: 2, sprint: 3, speed: 6.2, windup: 0.43, keeper: 3.2,
     rows: [['chase', -4, [-9, 0, 9], [0, 2]], ['hold', -15, [-20, -7, 7, 20]], ['hold', -28, [-14, 0, 14], [1]], ['hold', -41, [-16, -8, 0, 8, 16], [2]]],
   },
   {
-    name: 'Away day', tip: 'Three of them hunt you from the whistle. Keep changing direction.', sky: day,
-    ball: { x: -8, z: 16 }, press: 2, sprint: 3, speed: 6.3, windup: 0.42, keeper: 3.3,
-    rows: [['chase', -2, [-12, 0, 12], [1]], ['hold', -14, [-21, -7, 7, 21], [2]], ['hold', -28, [-16, -5, 5, 16], [0]], ['hold', -41, [-17, -8, 0, 8, 17], [1]]],
+    name: 'Pre-season tour', tip: 'A bit of a rest. Enjoy the sun.', sky: day, added: 5,
+    ball: { x: 6, z: 12 }, press: 2, sprint: 2, speed: 6.05, windup: 0.45, keeper: 3,
+    rows: [['chase', -5, [-9, 9]], ['hold', -17, [-19, -6, 6, 19], [1]], ['hold', -30, [-13, 0, 13]], ['hold', -42, [-12, -4, 4, 12]]],
   },
   {
-    name: 'Title decider', tip: 'They press in threes. Go wide and stretch the line.', sky: gold,
-    ball: { x: 8, z: 20 }, press: 3, sprint: 3, speed: 6.4, windup: 0.41, keeper: 3.4,
-    rows: [['chase', 0, [-10, 0, 10], [0, 2]], ['hold', -12, [-22, -11, 0, 11, 22], [2]], ['hold', -27, [-18, -6, 6, 18], [1]], ['hold', -41, [-18, -9, 0, 9, 18], [1, 3]]],
+    name: 'Away day', gk: '', tip: 'Two of them hunt you from the whistle. Keep changing direction.', sky: day,
+    ball: { x: -8, z: 16 }, press: 2, sprint: 3, speed: 6.18, windup: 0.435, keeper: 3.3,
+    rows: [['chase', -2, [-11, 11], [1]], ['hold', -14, [-21, -7, 7, 21], [2]], ['hold', -28, [-16, -5, 5, 16], [0]], ['hold', -41, [-17, -8, 0, 8, 17], [1]]],
   },
   {
-    name: 'European night', football: { sprint: 1, windup: 0.1 }, tip: 'Sliders in every line. Watch their feet.', sky: dusk,
-    ball: { x: 0, z: 25 }, press: 3, sprint: 3, speed: 6.5, windup: 0.4, keeper: 3.5,
+    name: 'Top of the table', gk: '', tip: 'Draw them to one side, then switch.', sky: dusk, added: 5,
+    ball: { x: -6, z: 18 }, press: 2, sprint: 3, speed: 6.22, windup: 0.43, keeper: 3.3,
+    rows: [['chase', -1, [-10, 10], [1]], ['hold', -13, [-21, -7, 7, 21], [1]], ['hold', -28, [-17, -6, 6, 17], [2]], ['hold', -41, [-16, -8, 0, 8, 16], [3]]],
+  },
+  {
+    name: 'Title decider', gk: 'line', tip: 'Two hunt you while the rest hold. Go wide and stretch the line.', sky: gold,
+    ball: { x: 8, z: 20 }, press: 2, sprint: 3, speed: 6.26, windup: 0.43, keeper: 3.4,
+    rows: [['chase', 0, [-10, 10], [0]], ['hold', -12, [-22, -11, 0, 11, 22], [2]], ['hold', -27, [-18, -6, 6, 18], [1]], ['hold', -41, [-18, -9, 0, 9, 18], [1, 3]]],
+  },
+  {
+    name: 'Group stage', gk: '', tip: 'Two full lines behind them. Never run straight at them.', sky: night, added: 5,
+    ball: { x: 5, z: 20 }, press: 2, sprint: 3, speed: 6.3, windup: 0.425, keeper: 3.4,
+    rows: [['chase', 1, [-9, 11], [1]], ['hold', -11, [-21, -7, 7, 21], [0]], ['hold', -26, [-18, -6, 6, 18], [2]], ['hold', -41, [-18, -9, 0, 9, 18], [1, 3]]],
+  },
+  {
+    name: 'European night', gk: 'rush', football: { sprint: 1, windup: 0.1 }, tip: 'Sliders in every line. Watch their feet.', sky: dusk,
+    ball: { x: 0, z: 25 }, press: 3, sprint: 3, speed: 6.35, windup: 0.42, keeper: 3.5,
     rows: [['chase', 4, [-10, 0, 10], [0, 2]], ['hold', -8, [-22, -11, 0, 11, 22], [1, 3]], ['hold', -24, [-21, -10, 0, 10, 21], [2]], ['hold', -40, [-20, -12, -4, 4, 12, 20], [1, 4]]],
   },
   {
+    name: 'Quarter-final', gk: 'rush', tip: 'Every line has a slider. Keep your hops short.', sky: gold, added: 5,
+    ball: { x: -4, z: 25 }, press: 2, sprint: 3, speed: 6.4, windup: 0.415, keeper: 3.5,
+    rows: [['chase', 5, [-10, 10], [1]], ['hold', -8, [-22, -11, 0, 11, 22], [2]], ['hold', -24, [-19, -7, 7, 19], [1]], ['hold', -40, [-19, -11, -4, 4, 11, 19], [1, 4]]],
+  },
+  {
     name: 'World final', gk: 'line', tip: 'Two full teams would be fairer.', sky: night,
-    ball: { x: -5, z: 30 }, press: 3, sprint: 4, speed: 6.6, windup: 0.39, keeper: 3.6,
+    ball: { x: -5, z: 30 }, press: 2, sprint: 4, speed: 6.45, windup: 0.41, keeper: 3.6,
     rows: [['chase', 10, [-14, -5, 5, 14], [0, 3]], ['hold', -4, [-22, -11, 0, 11, 22], [1, 3]], ['hold', -20, [-24, -14, -5, 5, 14, 24], [2, 3]], ['hold', -39, [-20, -12, -4, 4, 12, 20], [1, 4]]],
   },
   {
     name: 'Pitch invasion', football: { sprint: 1, speed: 0.82, windup: 0.13 }, tip: 'The whole club is on. Good luck.', sky: night,
-    ball: { x: 0, z: 36 }, press: 3, sprint: 2, speed: 6.6, windup: 0.4, keeper: 3.7,
+    ball: { x: 0, z: 36 }, press: 3, sprint: 2, speed: 6.45, windup: 0.415, keeper: 3.7,
     rows: [['chase', 13, [-16, -6, 6, 16], [0, 3]], ['hold', 3, [-24, -12, 0, 12, 24], [1, 3]], ['hold', -11, [-24, -14, -5, 5, 14, 24], [0, 5]], ['hold', -26, [-22, -11, 0, 11, 22], [2]], ['hold', -40, [-21, -14, -7, 0, 7, 14, 21], [1, 3, 5]]],
   },
   {

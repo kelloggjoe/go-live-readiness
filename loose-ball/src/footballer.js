@@ -15,7 +15,7 @@ const UP_BONES = ['hips', 'spine', 'chest', 'neck', 'head'], clamp = (v, a, b) =
 const KICK = [-0.15, -0.085, 0, 0.13, 0.5]; // seconds from the ball: leg back, knee through, strike, follow through, down
 const REST = { lean: 0, py: 0, cy: 0, roll: 0, sway: 0, tilt: 0, lh: 0, ls: 0, lk: 0, lf: 0, lr: 0, rh: 0, rs: 0, rk: 0, rf: 0, rr: 0, la: 0, ra: 0, lo: 0.12, ro: 0.12, le: -0.6, re: -0.6, nod: 0, low: 0, air: 0, lift: 0, x: 0, z: 0 };
 // Worked out afresh for one player after another, so everyone shares these: the run, a strike, and any other pose.
-const MOODS = { slide: 1.15, fist: 1.3, beaten: 1.05, blame: 1.2 }; // how long each lasts
+const MOODS = { beaten: 1.05, blame: 1.2 }; // how long each lasts
 const RUN = { ...REST }, STRIKE = { ...REST }, OTHER = { ...REST };
 // out = from a towards b by k. Written out field by field, as a loop over names makes garbage for every number.
 function blend(out, a, b, k) {
@@ -112,13 +112,10 @@ export function createFootballer(def, index, game = 'soccer') {
     let ease = 20;
     const set = (o) => { p = OTHER; blend(p, running, running, 0); p.lift = p.py = p.cy = p.sway = p.roll = p.tilt = p.low = p.air = p.x = p.z = p.lf = p.rf = 0; p.ls = p.rr = 0.02; p.rs = p.lr = -0.02; for (const k in o) p[k] = o[k]; };
     // How they feel about it, shown over an ordinary run. It waits for a kick to be over, and any new tackle ends it.
-    if (mood && d.state === 'run') { moodAt += dt; if (moodAt > MOODS[mood]) { if (mood === 'slide') before = ''; mood = ''; } } else if (mood && d.state !== 'swing') mood = '';
+    if (mood && d.state === 'run') { moodAt += dt; if (moodAt > MOODS[mood]) mood = ''; } else if (mood && d.state !== 'swing') mood = '';
     if (mood && d.state === 'run' && moodAt > 0) {
       const t = moodAt, e = smooth(0, 0.16, t) * (1 - smooth(MOODS[mood] - 0.3, MOODS[mood], t));
-      if (mood === 'slide' && t > 0.2) { ease = 13; const w = smooth(0.25, 0.6, t); set({ tilt: -0.3 * w, lean: -0.12, lh: 0.02, rh: 0.02, lk: 1.6 + 0.3 * w, rk: 1.6 + 0.3 * w, lf: 1, rf: 1, ls: 0.12, rs: -0.12, la: -0.5 - 1.3 * w, ra: -0.5 - 1.3 * w, lo: 1.05, ro: 1.05, le: -0.35, re: -0.35, nod: -0.25, lift: 0.045 }); }
-      else if (mood === 'slide') { p.la = mix(p.la, -0.5, e); p.ra = mix(p.ra, -0.5, e); p.lo = mix(p.lo, 1.05, e); p.ro = mix(p.ro, 1.05, e); p.le = mix(p.le, -0.35, e); p.re = mix(p.re, -0.35, e); }
-      else if (mood === 'fist') { const j = Math.sin(t * 15) * 0.28; p.ra = mix(p.ra, -2.65 + j, e); p.ro = mix(p.ro, 0.32, e); p.re = mix(p.re, -0.75 - j, e); p.nod -= 0.12 * e; }
-      else if (mood === 'beaten') { const up = 1 - smooth(0.42, 0.62, t); p.la = mix(p.la, mix(0.15, -2.5, up), e); p.ra = mix(p.ra, mix(0.15, -2.5, up), e); p.lo = mix(p.lo, mix(0.35, 0.55, up), e); p.ro = mix(p.ro, mix(0.35, 0.55, up), e); p.le = mix(p.le, mix(-0.3, -0.7, up), e); p.re = mix(p.re, mix(-0.3, -0.7, up), e); p.lean += (0.32 - 0.4 * up) * e; p.nod += (0.42 - 0.6 * up) * e; }
+      if (mood === 'beaten') { const up = 1 - smooth(0.42, 0.62, t); p.la = mix(p.la, mix(0.15, -2.5, up), e); p.ra = mix(p.ra, mix(0.15, -2.5, up), e); p.lo = mix(p.lo, mix(0.35, 0.55, up), e); p.ro = mix(p.ro, mix(0.35, 0.55, up), e); p.le = mix(p.le, mix(-0.3, -0.7, up), e); p.re = mix(p.re, mix(-0.3, -0.7, up), e); p.lean += (0.32 - 0.4 * up) * e; p.nod += (0.42 - 0.6 * up) * e; }
       else { const shake = Math.sin(t * 13) * 0.05; p.la = mix(p.la, -0.85 + shake, e); p.ra = mix(p.ra, -0.85 - shake, e); p.lo = mix(p.lo, 0.8, e); p.ro = mix(p.ro, 0.8, e); p.le = mix(p.le, -0.75, e); p.re = mix(p.re, -0.75, e); p.lean -= 0.1 * e; p.nod -= 0.1 * e; }
     } else if (d.role === 'keeper' && (d.state === 'windup' || d.state === 'swing')) {
       const out = d.state === 'swing' && d.t < 0.45;
@@ -195,7 +192,7 @@ export function createFootballer(def, index, game = 'soccer') {
   }
   return {
     group, update, reset, cycle: () => { const v = Math.hypot(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
-    act(m, wait = 0) { mood = m; moodAt = -wait; }, kneeling: () => mood === 'slide' && moodAt > 0.35,
+    act(m, wait = 0) { mood = m; moodAt = -wait; },
     // See-through when standing between the camera and the ball.
     setFrost(k) { U.uFrost.value = k; }, setFire(k) { U.uFire.value = k; }, size, setGhost(on) { U.uGhost.value = on ? 0.8 : 0; },
     dispose() { mat.dispose(); S.skeleton.dispose(); },

@@ -3,7 +3,7 @@ import { file } from './assets.js';
 // A fat five-pointed star, used for the pick-ups on the pitch and the icons on the screens.
 export const STAR = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2, r = i % 2 ? 0.53 : 1; return [Math.sin(a) * r, Math.cos(a) * r]; });
 
-// The balls you can roll as in the soccer game. stars: how many season stars unlock it (there are 321), and was: how
+// The balls you can roll as in the soccer game. stars: how many season stars unlock it (there are 405), and was: how
 // many it took when there were 99. How they look is in ball.js, which the menus do not need.
 export const SHELF = [
   { id: 'classic', name: 'Classic', stars: 0, was: 0 },
