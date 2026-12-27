@@ -261,7 +261,7 @@ function beaten(d) {
   viewOf(d)?.act('beaten'); let mate = null, near = 11; for (const o of sim.defenders) { const l = Math.hypot(o.x - d.x, o.z - d.z); if (o !== d && o.role === 'hold' && o.state === 'run' && l < near) { near = l; mate = o; } } if (mate) viewOf(mate)?.act('blame', 0.35);
 }
 let gasped = 0; const HANDLERS = {
-  kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); if (e.by !== 'mower') { const d = sim.defenders.find((d) => (d.state === 'swing' && d.t < 0.03) || (d.state === 'slide' && Math.hypot(d.x - e.x, d.z - e.z) < 1)); viewOf(d)?.act(d.role !== 'keeper' && d.state === 'swing' && Math.random() < 0.55 ? 'slide' : 'fist'); } banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', S.lesson ? '' : livesLeft(sim.kicksLeft)); },
+  kicked(e) { shake = 1; if (!calm) hold = 0.07; turf(e.x, e.z, 26, 1.3); banner(e.by === 'keeper' ? 'Saved!' : e.by === 'mower' ? 'Mown down!' : e.drag ? 'Dragged back!' : game === 'football' ? 'Punted!' : 'Kicked away!', S.lesson ? '' : livesLeft(sim.kicksLeft)); },
   nutmeg(e) { pow(e.who); beaten(e.who); charge = 1; shownBoost = Math.min(shownBoost, sim.boost); feed(e.who); },
   swing() { // beaten without a nutmeg: the crowd gasps, and turf flies where the kick should have landed
     if (sim.phase !== 'play' || clock - gasped < 0.8) return; const d = sim.defenders.find((d) => d.state === 'swing' && d.t < 0.03 && Math.hypot(d.x - sim.ball.x, d.z - sim.ball.z) < 1.7);
@@ -503,7 +503,7 @@ function picture(dt) {
       ring.children[1].visible = casting; ring.children[1].scale.setScalar(Math.min(1, d.t / 1.1) || 0.01);
     }
     if (d.dash > 0 && Math.random() < 15 * dt) turf(d.x, d.z, 1, 0.6);
-    if ((d.state === 'slide' || view.kneeling()) && Math.random() < 30 * dt) turf(d.x, d.z, 1, 0.8);
+    if (d.state === 'slide' && Math.random() < 30 * dt) turf(d.x, d.z, 1, 0.8);
     // Does this player stand between the camera and the ball?
     const bx = sim.ball.x - eye.x, bz = sim.ball.z - eye.z, t = ((d.x - eye.x) * bx + (d.z - eye.z) * bz) / (bx * bx + bz * bz);
     view.setGhost(mode !== 'menu' && !again.on && intro <= 0 && t > -0.25 && t < 0.93 && Math.hypot(eye.x + bx * t - d.x, eye.z + bz * t - d.z) < 0.55 * view.size);

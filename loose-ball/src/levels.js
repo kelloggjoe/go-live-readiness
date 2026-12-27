@@ -11,13 +11,14 @@ function pickSprinters(team, count, speed = SPRINT.speed) {
 }
 
 const KEEPERS = ['', 'line', 'rush', 'dive']; // the season and arcade take them in turn. '' is an ordinary one
+const EARLY = PLANS.findIndex((l) => l.name === 'Local derby'); // before this one they are all ordinary
 const SOCCER = PLANS.map(({ rows, speed, windup, keeper, sprint = 0, refs = [], boss, gk, ...level }, i) => ({
   ...level,
   defenders: [
     ...pickSprinters(rows.flatMap(([role, z, xs, slide = []]) => xs.map((x, i) => ({ role, x, z, speed: speed - (i % 3) * 0.1, windup, slide: slide.includes(i) }))), sprint),
     ...refs.map(([spell, x, z]) => ({ role: 'ref', spell, x, z, speed: 2.2, windup: 1 })),
     ...(boss ? [{ role: BOSSES[boss[0]].role, boss: boss[0], x: boss[1], z: boss[2], speed: boss[3], windup: boss[4], ...(boss[5] ? { spell: boss[5] } : {}) }] : []),
-    ...(keeper ? [{ role: 'keeper', x: 0, z: -51.6, speed: keeper, windup: windup - 0.08, gk: gk ?? (i < 3 || boss || level.hunter ? '' : KEEPERS[i % 4]) }] : []),
+    ...(keeper ? [{ role: 'keeper', x: 0, z: -51.6, speed: keeper, windup: windup - 0.08, gk: gk ?? (i < EARLY || boss || level.hunter ? '' : KEEPERS[i % 4]) }] : []),
   ],
 }));
 
@@ -29,8 +30,8 @@ const FOOTBALL_TEXT = {
   2: ['Homecoming', 'Some of them dive. Hop over them.'],
   3: ['Rivalry week', 'Roll straight between their feet to win back some burst.'],
   4: ['Bowl game', 'Hold burst in the air and you tighten into a spiral.'],
-  5: ['Road trip', 'Three of them hunt you from the whistle. Keep changing direction.'],
-  6: ['Division decider', 'They rush in threes. Go wide and stretch the line.'],
+  5: ['Road trip', 'Two of them hunt you from the whistle. Keep changing direction.'],
+  6: ['Division decider', 'They rush in pairs. Go wide and stretch the line.'],
   7: ['Wild card', 'Divers in every line. Watch their feet.'],
   8: ['Championship', 'Two full teams would be fairer.'],
   9: ['Field storm', 'The whole roster is on. Good luck.'],
@@ -60,7 +61,7 @@ function placeStars(level, i, last) {
   return { ...level, stars: out };
 }
 // i only varies the pattern. The eased matches take numbers after everyone else's, so adding them moved no other star.
-const JOINED = [3, 4]; // 1 and 2 count as one group, in the order they are played
+const JOINED = [3, 4, 5]; // 1 and 2 count as one group, in the order they are played
 const regular = SOCCER.filter((l) => !l.added), spare = SOCCER.filter((l) => l.added).sort((p, q) => JOINED.indexOf(p.added) - JOINED.indexOf(q.added)); // each group takes its places after the one before
 export { LESSON };
 export const keeperTip = (l) => ({ line: 'The keeper stays on his line', rush: 'The keeper rushes out', dive: 'The keeper dives early' })[l.defenders.find((d) => d.role === 'keeper')?.gk];

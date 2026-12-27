@@ -22,7 +22,7 @@ const boss = (l) => l.added === 3;
 // Writes out one of the screens. Season is the road through the matches.
 export function draw(screen) {
   const { levels, level, best, stars, far } = S; document.body.dataset.mode = 'menu'; document.body.dataset.screen = screen;
-  const l = levels[level], facts = [...(boss(l) ? ['Boss match'] : []), `${l.defenders.length} players`, ...(keeperTip(l) ? [keeperTip(l)] : []), ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])], won = Object.keys(best).length;
+  const l = levels[level], facts = [...(boss(l) ? ['Boss match'] : []), `${l.defenders.length} ${l.defenders.length === 1 ? 'player' : 'players'}`, ...(keeperTip(l) ? [keeperTip(l)] : []), ...(best[level] ? [`your best ${best[level].toFixed(1)} s`] : [])], won = Object.keys(best).length;
   $('fixture').innerHTML = `<b>${level + 1}. ${l.name}</b> <span>${facts.join(', ')}. ${l.tip}</span>`;
   $('seasonLine').textContent = won ? `${won} of ${levels.length} matches won` : `${levels.length} matches, three stars in each`;
   const total = starTotal(), next = SHELF.find((b) => !unlocked(b, total)); $('shopLine').textContent = next ? `Next ball in ${next.stars - total} star${next.stars - total === 1 ? '' : 's'}` : 'Every ball unlocked';

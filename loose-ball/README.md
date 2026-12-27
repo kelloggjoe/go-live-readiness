@@ -48,7 +48,7 @@ The first time you play, a short warm-up comes first: roll, burst, hop a gap, go
 
 ## The season
 
-The season is a road you roll along, 107 matches long, and you can start at any of them: 13 plain ones, then 13 to 20 for each kind of trouble below, gentle to nasty, and a boss at the end of each group. Each has three stars to roll through: one near your way, two out wide. Your best count shows under each match. The arrow keys move along the road, and so do dragging and the wheel (`src/season.js`). `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
+The season is a road you roll along, 135 matches long, and you can start at any of them: 18 easy ones, 24 plain ones, then 13 to 20 for each kind of trouble below, gentle to nasty, and a boss at the end of each group. Each has three stars to roll through: one near your way, two out wide. Your best count shows under each match. The arrow keys move along the road, and so do dragging and the wheel (`src/season.js`). `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
@@ -90,7 +90,7 @@ Twenty things to find, in `src/trophies.js`. Until you have one you only see its
 
 ## Ball shop
 
-Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 321). They only change how the ball looks. Each one is a line in `SHELF` in `src/balls.js` (name and star count) and one in `LOOKS` in `src/ball.js` (a function that paints it). The one in use stands beside them: drag to spin it (`src/stand.js`).
+Season stars unlock new balls to roll as, from Old leather (6 stars) to Solid gold (235 of 405). They only change how the ball looks. Each one is a line in `SHELF` in `src/balls.js` (name and star count) and one in `LOOKS` in `src/ball.js` (a function that paints it). The one in use stands beside them: drag to spin it (`src/stand.js`).
 
 ## Football physics
 
@@ -121,7 +121,7 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `src/tally.js` counts up the figures on the result card.
 - `src/replay.js` keeps the last three seconds of a match and lays them back over it for the goal replay. The rules never notice. `FROM`, `TO` and `pace` set how much is shown and how slowly, and `CAMS` in `src/game.js` where from: it picks the camera with the fewest players in the way. Goal replays can be turned off in Options.
 - The first visit to a match opens with a sweep down from the stand (`sweep`). Which ones you have seen is saved, so a retry starts at once. Any key or tap skips it, and the replay too. Neither is shown to people who ask their device for less motion.
-- `act` in `src/footballer.js` gives a player a mood on top of their run: `beaten`, `blame`, `fist` or a knee `slide`. It is only for show, and any new tackle ends it.
+- `act` in `src/footballer.js` gives a player a mood on top of their run: `beaten` or `blame`. It is only for show, and any new tackle ends it.
 - The ball gets muddy as it rolls, quicker on a wet pitch (`soil` in `src/ball.js`), and is clean again for the next match.
 - `closeHands` in `src/people.js` bends the model's flat fingers into loose fists once, at load. Gloves stay open.
 - `src/audio.js` draws the crowd's voices and the stadium echo in the background after the first tap. `sound(name, event, from, close)` places a sound left or right and near or far.
