@@ -28,6 +28,13 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const row = (r, v) => { let i = 0; while (i < 3 && v > SPEED[i + 1]) i++; return r[i] + (r[i + 1] - r[i]) * clamp((v - SPEED[i]) / (SPEED[i + 1] - SPEED[i]), 0, 1); };
 export const strideLength = (v) => row(ROW.length, v);
+// Nobody runs quite like anybody else: how long this one's strides are, and where in one he starts.
+export const ownStride = (i) => 1 + (((i * 7919 + 104729) % 97) / 48.5 - 1) * 0.05, firstStep = (i) => i * 0.37;
+// Closing in on the ball he spreads his feet, ready to go either way. wide: 0 running free, 1 right on it.
+const STANCE = 0.19;
+export const footWidth = (v, wide) => { const w = row(ROW.width, v); return w + (Math.max(w, STANCE) - w) * wide; };
+export const stillWidth = (wide) => 0.17 + 0.03 * wide;
+
 
 // A smooth curve through points at uneven times, with known slopes at both ends.
 function curve(T, V, u, s0, s1) {
@@ -79,4 +86,24 @@ export function leg(x, y, z, thigh, shin, out = {}) {
   const k = Math.PI - Math.acos(clamp((thigh * thigh + shin * shin - r * r) / (2 * thigh * shin), -1, 1)), a = thigh + shin * Math.cos(k), s = Math.asin(clamp(x / a, -1, 1));
   let h = Math.atan2(z, y) - Math.atan2(-shin * Math.sin(k), -a * Math.cos(s)); h = Math.atan2(Math.sin(h), Math.cos(h));
   out.h = h; out.s = s; out.k = k; return out;
+}
+
+// Where both feet of a player in the match are right now, for the ball to run into: the same feet the
+// picture shows. x and z are metres from him on the pitch, up is the height of the ankle, (fx, fz) the way
+// the toes point, and still means that foot is standing on the grass.
+const AT = {};
+export function feetOf(d, left, right) {
+  const c = Math.cos(d.heading), n = Math.sin(d.heading), k = d.size, v = length2(d.vx, d.vz) / k, vs = (d.vx * c - d.vz * n) / k, vf = (d.vx * n + d.vz * c) / k, go = smooth(0.1, 1.1, v);
+  const way = v > 0.05 ? Math.atan2(vs, vf) : 0, yaw = (Math.abs(way) > 1.9 ? clamp(way - Math.sign(way) * Math.PI, -0.45, 0.45) : clamp(way * 0.9, -0.85, 0.85)) * smooth(0.5, 2, v), forward = Math.cos(way - yaw);
+  const ux = v > 0.05 ? vs / v : 0, uz = v > 0.05 ? vf / v : 1, fx = Math.sin(yaw), fz = Math.cos(yaw), strike = (d.state === 'windup' && !d.hook && d.t > d.windup * 0.46) || (d.state === 'swing' && !d.hook && d.t >= 0 && d.t < 0.4);
+  for (const side of [1, -1]) {
+    const o = side > 0 ? left : right; let x, z, up = 0.078; o.still = true;
+    if (d.dummy) { x = side * 0.27; z = 0; }
+    else if (strike && d.role !== 'keeper') { x = side * 0.13; z = side > 0 ? 0.1 : -0.35; if (side < 0) { up = 0.5; o.still = false; } } // standing on one leg, the other drawn back
+    else {
+      footAt(d.stride + (side > 0 ? 0 : 0.5), v, forward, AT); const wide = (footWidth(v, d.wide) + (1 - Math.abs(forward)) * 0.05) * side, still = side * stillWidth(d.wide), q = AT.f * Math.min(1, v / 0.6);
+      x = still + (ux * q + fx * AT.foot + fz * wide - still) * go; z = side * 0.07 + (uz * q + fz * AT.foot - fx * wide - side * 0.07) * go; up += (AT.up - up) * go; o.still = AT.down || go < 0.5;
+    }
+    o.x = (x * c + z * n) * k; o.z = (z * c - x * n) * k; o.up = up * k; o.fx = fx * c + fz * n; o.fz = fz * c - fx * n;
+  }
 }

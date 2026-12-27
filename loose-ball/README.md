@@ -29,7 +29,7 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 - Hop over slide tackles.
 - You outrun most defenders, but not **sprinters** (green boots). Once you are past one, they can beat your roll for about two seconds. Burst, hop, or cut sharply as they close in. A green arrow shows one coming from behind, and a red one means a defender out of view is about to reach you.
 - A tackle from behind drags you back rather than kicking you. It still costs a life.
-- Rolling between a defender's legs is a nutmeg, which wins back most of your burst: green sparks fly from the player's legs into the burst bar, and the ball glows. Whether you fit is judged on the line you are rolling along, so aim for the middle of him, from in front or behind. His feet part, he is stuck for half a second and any kick he had started is off. Clip a leg and you bounce or slide off it. A small comic-book burst marks the player you went through.
+- Rolling between a defender's legs is a nutmeg, which wins back most of your burst: green sparks fly from the player's legs into the burst bar, and the ball glows. The ball meets his two real legs, wherever they are in his run, so it goes through if four fifths of it fits between them. He spreads his feet as he closes in on you, so aim for the middle of him, from in front or behind; a sprinter flat out leaves less room. He never stops for it: he runs on for a moment before it sinks in, and a kick he had already started hits nothing. Clip a leg and you bounce or slide off it. A small comic-book burst marks the player you went through.
 
 ## Goalkeepers
 
