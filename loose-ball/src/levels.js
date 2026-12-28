@@ -14,34 +14,35 @@ const KEEPERS = ['', 'line', 'rush', 'dive']; // the season and arcade take them
 const ORDER = SEASON.flat(), when = (name) => ORDER.indexOf(name), EARLY = when('Local derby'); // before this one they are all ordinary
 // How hard a match may be, by its place in the season: the plans say what they would like, and get no more than this.
 // at: how many matches came before. In between, speed, windup and players run in a straight line from row to row.
+// lift: how much quicker than their plans the later ones are.
 const EASE = [
-  { at: 0, speed: 4.5, windup: 0.7, players: 4, press: 1, slides: 0, sprints: 0 },
-  { at: 10, speed: 5, windup: 0.57, players: 6, press: 1, slides: 0, sprints: 0 },
-  { at: when('Muddy knees'), speed: 5.1, windup: 0.56, players: 6, press: 1, slides: 1, sprints: 0 },
-  { at: when('First fast one'), speed: 5.25, windup: 0.54, players: 7, press: 1, slides: 1, sprints: 1 },
-  { at: when('Relegation battle'), speed: 5.4, windup: 0.51, players: 8, press: 2, slides: 2, sprints: 1 },
-  { at: when('Soft ground'), speed: 5.6, windup: 0.49, players: 9, press: 2, slides: 2, sprints: 1 },
-  { at: when('Gentle lean'), speed: 5.8, windup: 0.465, players: 12, press: 2, slides: 3, sprints: 1 },
-  { at: when('Sunday mowing'), speed: 5.9, windup: 0.455, players: 14, press: 2, slides: 4, sprints: 1 },
-  { at: when('Top of the table'), speed: 6.1, windup: 0.44, players: 16, press: 2, slides: 5, sprints: 3 },
-  { at: when('Pitch invasion'), speed: 6.25, windup: 0.42, players: 25, press: 2, slides: 5, sprints: 3 },
-  { at: when('Bouncy mat'), speed: 5.95, windup: 0.45, players: 14, press: 2, slides: 3, sprints: 1 }, // fewer of them, as getting about is harder
-  { at: when('Lights out'), speed: 6.3, windup: 0.42, players: 27, press: 3, slides: 10, sprints: 4 },
-  { at: ORDER.length - 1, speed: 6.6, windup: 0.41, players: 27, press: 3, slides: 10, sprints: 4 },
+  { at: 0, speed: 4.5, windup: 0.7, players: 4, press: 1, slides: 0, sprints: 0, lift: 0 },
+  { at: 10, speed: 5.1, windup: 0.55, players: 7, press: 1, slides: 0, sprints: 0, lift: 0 },
+  { at: when('Muddy knees'), speed: 5.25, windup: 0.535, players: 7, press: 1, slides: 1, sprints: 0, lift: 0 },
+  { at: when('First fast one'), speed: 5.4, windup: 0.515, players: 8, press: 1, slides: 2, sprints: 1, lift: 0 },
+  { at: when('Relegation battle'), speed: 5.6, windup: 0.485, players: 9, press: 2, slides: 3, sprints: 1, lift: 0 },
+  { at: when('Soft ground'), speed: 5.65, windup: 0.48, players: 9, press: 2, slides: 2, sprints: 1, lift: 0 },
+  { at: when('Gentle lean'), speed: 5.9, windup: 0.452, players: 13, press: 2, slides: 4, sprints: 1, lift: 0.05 },
+  { at: when('Sunday mowing'), speed: 6.0, windup: 0.44, players: 15, press: 2, slides: 5, sprints: 2, lift: 0.12 },
+  { at: when('Top of the table'), speed: 6.27, windup: 0.42, players: 18, press: 2, slides: 6, sprints: 3, lift: 0.27 },
+  { at: when('Pitch invasion'), speed: 6.5, windup: 0.4, players: 27, press: 2, slides: 6, sprints: 4, lift: 0.35 },
+  { at: when('Bouncy mat'), speed: 6.1, windup: 0.435, players: 16, press: 2, slides: 4, sprints: 2, lift: 0.05 }, // fewer of them, as getting about is harder
+  { at: when('Lights out'), speed: 6.4, windup: 0.41, players: 27, press: 3, slides: 10, sprints: 4, lift: 0.05 },
+  { at: ORDER.length - 1, speed: 6.8, windup: 0.39, players: 27, press: 3, slides: 10, sprints: 5, lift: 0.08 },
 ];
 // Something new is enough to be getting on with, so the first matches of each chapter after the first ease off again.
-const NEW = 5, OFF = { speed: 0.2, windup: 0.03 };
+const NEW = 5, OFF = { speed: 0.17, windup: 0.025 };
 function ease(name) {
   const i = when(name), k = Math.max(0, EASE.findLastIndex((e) => e.at <= i)), a = EASE[k], b = EASE[k + 1] ?? a, f = b === a ? 0 : (i - a.at) / (b.at - a.at), mix = (q) => a[q] + (b[q] - a[q]) * f;
   const c = SEASON.findIndex((names) => names.includes(name)), fresh = c > 0 ? Math.max(0, 1 - SEASON[c].indexOf(name) / NEW) : 0;
-  return { ...a, press: fresh > 0.5 ? 1 : a.press, speed: mix('speed') - OFF.speed * fresh, windup: mix('windup') + OFF.windup * fresh, players: Math.round(mix('players')) };
+  return { ...a, press: fresh > 0.5 ? 1 : a.press, lift: mix('lift') * (1 - fresh), speed: mix('speed') - OFF.speed * fresh, windup: mix('windup') + OFF.windup * fresh, players: Math.round(mix('players')) };
 }
 // Sends some of them home, evenly from every line but never one who hunts you, and asks some of the sliders to stay on their feet.
 function thin(team, { players, slides }) {
   const rest = team.filter((d) => d.role !== 'chase'), n = Math.max(0, Math.min(rest.length, players - (team.length - rest.length))), stay = new Set(Array.from({ length: n }, (_, k) => rest[Math.floor(((k + 0.5) * rest.length) / n)])), out = team.filter((d) => d.role === 'chase' || stay.has(d)); let left = slides;
   return out.map((d) => (d.slide && left-- <= 0 ? { ...d, slide: false } : d));
 }
-const made = PLANS.map(({ rows, speed: fast, windup: warn, keeper, sprint = 0, refs = [], boss, gk, ...level }) => { const i = when(level.name), most = ease(level.name), speed = Math.min(fast, most.speed), windup = Math.max(warn, most.windup); return {
+const made = PLANS.map(({ rows, speed: fast, windup: warn, keeper, sprint = 0, refs = [], boss, gk, ...level }) => { const i = when(level.name), most = ease(level.name), speed = Math.min(fast + most.lift, most.speed), windup = Math.max(warn - most.lift * 0.1, most.windup); return {
   ...level, press: Math.min(level.press, most.press),
   defenders: [
     ...pickSprinters(thin(rows.flatMap(([role, z, xs, slide = []]) => xs.map((x, i) => ({ role, x, z, speed: speed - (i % 3) * 0.1, windup, slide: slide.includes(i) }))), most), Math.min(sprint, most.sprints)),
