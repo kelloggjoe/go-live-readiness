@@ -5,12 +5,13 @@ import { Table, pokes } from './life.js';
 
 export const film = new Film(document.getElementById('film'));
 export const small = () => innerWidth <= 760;
-// On a phone the lower part of the screen is a sheet of controls, so the picture sits above it.
-export const sheetH = () => small() ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet')) || 0 : 0;
+// The painting fills the screen. On a phone the action keeps to the upper part, and the
+// ground runs on beneath it, so that the controls have somewhere quiet to stand.
+export const sheetH = sc => small() ? Math.min(sc.foot || 280, innerHeight * .52) : 0;
 export const pointer = { x: .5, y: .5 };
 addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { pointer.x = e.clientX / innerWidth; pointer.y = e.clientY / innerHeight; } }, { passive: true });
 
-// The named cast: whoever makes up the spine, the spirit's bones, the train or the clock.
+// The named cast: whoever makes up the spine, the pyramids or the clock.
 // When the scene changes they look round, scramble over, and take up their new places.
 class Cast {
   constructor() { this.last = []; this.slots = []; this.seen = []; this.key = ''; this.t0 = -9; this.now = 0; this.on = true; }
@@ -30,7 +31,7 @@ class Cast {
       const p = this.p(i), a0 = F.length ? F[i % F.length] : null, edge = w > 760 && show.tab !== 'week' && a0 && a0.x < w * .33, a = edge ? { ...a0, x: mix(a0.x, w * .32 + a0.x * .12, ease(clamp((t - this.t0) / .22))) } : a0, b = this.slots[i]; if (p >= 1) { if (b) this.seen[i] = b; continue; } if (!a) continue; const seed = b?.o.seed ?? a.o.seed;
       if (!b) { const g = this.now - this.t0 - .08 - hash(i) * .36, dir = a.x > w / 2 ? 1 : -1; if (g < 0) bone(x, a.x, a.y, a.r, a.o); else if (g < 2) bone(x, a.x + dir * g * 260, a.y - Math.abs(Math.sin(g * 9)) * 40 + g * g * 420, a.r, { seed, t, yaw: dir * .8, l: 70, r: 70, fl: Math.sin(g * 24) * 34, fr: -Math.sin(g * 24) * 34, mouth: 'gape' }); continue; }
       const e = mix(ease(p), 1 - (1 - p) ** 2.4, .6), d = Math.hypot(b.x - a.x, b.y - a.y), X = mix(a.x, b.x, e), Y = mix(a.y, b.y, e) - Math.sin(p * Math.PI) * (50 + d * .28) * (.6 + hash(i + 9) * .7), dir = Math.sign(b.x - a.x) || 1, spin = hash(i + 4) < .38 ? dir * TAU * e : 0, wild = Math.sin(clamp(p * 1.1) * Math.PI), r = mix(a.r, b.r, e);
-      if (i >= F.length && p <= 0) continue; const o = p <= 0 ? { ...a.o, yaw: dir * .8, mouth: 'o' } : { seed, t, rot: mix(a.o.rot || 0, b.o.rot || 0, e) + spin + wild * dir * .25, sq: mix(a.o.sq || 1, b.o.sq || 1, e) + wild * .22, l: 40 + Math.sin(t * 22 + i) * 40, r: 40 - Math.sin(t * 22 + i) * 40, fl: Math.sin(t * 20 + i) * 30, fr: -Math.sin(t * 20 + i) * 30, yaw: dir * .5, mouth: ['gape', 'o', 'dee', 'line'][i % 4] };
+      if (i >= F.length && p <= 0) continue; const o = p <= 0 ? { ...a.o, yaw: dir * .8, mouth: 'o' } : { seed, t, rot: mix(a.o.rot || 0, b.o.rot || 0, e) + spin + wild * dir * .25, sq: mix(a.o.sq || 1, b.o.sq || 1, e) + wild * .22, l: 40 + Math.sin(t * 22 + i) * 40, r: 40 - Math.sin(t * 22 + i) * 40, fl: Math.sin(t * 20 + i) * 30, fr: -Math.sin(t * 20 + i) * 30, yaw: dir * .5, mouth: ['gape', 'o', 'dee', 'line'][i % 4], wear: p > .5 ? b.o.wear : a.o.wear };
       this.seen[i] = { x: X, y: Y, r, o }; bone(x, X, Y, r, o);
     }
     this.seen = this.seen.filter(Boolean);
@@ -43,23 +44,27 @@ export const show = { tab: '', prev: null, m: 1, dir: 1, t: 0, onsize: new Set()
 export function go(name) { if (!scenes[name] || show.tab === name) return; const order = Object.keys(scenes); show.dir = order.indexOf(name) >= order.indexOf(show.tab) ? -1 : 1; show.prev = show.tab && !isStill() ? show.tab : null; show.m = show.prev ? 0 : 1; show.tab = name; for (const l of scenes[name].layers) film.load(l.img); scenes[name].enter?.(); }
 
 // Fit the painting so its foot rests on the bottom of the picture area
-export function view(sc, w, h) { const H = h - sheetH(), k = Math.max(w / 2400, H / 1350) * 1.03, fx = sc.fx?.(small()) ?? .5; return { k, x: (w - 2400 * k) * fx, y: H - 1350 * k * .985 }; }
+export function view(sc, w, h) { const H = h - sheetH(sc), k = Math.max(w / 2400, H / 1350) * 1.03, fx = sc.fx?.(small()) ?? .5; return { k, x: (w - 2400 * k) * fx, y: H - 1350 * k * .985 }; }
 export const plate = sc => (w, h) => { const V = view(sc, w, h); return { x: V.x, y: V.y, w: 2400 * V.k, h: 1350 * V.k }; };
 
 function shoot(name, cel, dt, live) {
   const sc = scenes[name], x = film.cel(cel), w = film.w, h = film.h, V = view(sc, w, h); Object.assign(LOOK, { lx: -.6, ly: -.8, ink: '#3a3532', mouth: '#b5606a', shade: '#cfc6b6', long: null }, sc.look);
   V.x -= film.cam[0]; V.y -= film.cam[1] * .5; const c = new Table(x, V, w, h, show.t, name); cast.on = live; sc.draw(c, dt, live); if (live) { cast.end(); show.table = c; } return c;
 }
+// Shade falls where the controls are: down the left side or along the foot of the frame
+const side0 = v => v.side !== 0;
+function veilOf(sc) { const w = film.w, h = film.h, v = sc.veil || {}, col = small() || !side0(v) ? v.col || [.36, .42, .4] : v.col.map(n => .5 + n * .5); if (small()) { const y = h - sheetH(sc); return { box: [-2, -1, (y - 50) / h, Math.min(1.02, (y + 90) / h)], col, top: [.2, .8] }; } const side = v.side === undefined ? 400 : v.side, gut = Math.min(52, Math.max(16, w * .034)); return { box: [side ? (gut + 60) / w : -2, side ? (gut + side + (h < 520 ? 60 : 230)) / w : -1, v.foot ? 1 - (v.foot + 110) / h : 2, v.foot ? 1 - v.foot * .6 / h : 3], col, top: [Math.min(.22, 130 / h), .8] }; }
 let last = 0, acc = 0, sizeKey = '';
 function tick(now) {
   requestAnimationFrame(tick); const raf = Math.min(.2, (now - last) / 1000 || 0); last = now; film.pace(raf); acc += raf; if (acc < 1 / 24 - .004) return; const dt = Math.min(.1, acc); acc = acc > .1 ? 0 : acc % (1 / 24); render(dt);
 }
 export function render(dt) {
-  film.size(); const k = `${film.w} ${film.h} ${sheetH()}`; if (k !== sizeKey) { sizeKey = k; show.onsize.forEach(f => f()); }
+  film.size(); const k = `${film.w} ${film.h} ${small()}`; if (k !== sizeKey) { sizeKey = k; show.onsize.forEach(f => f()); }
   if (!show.tab) return; show.t += dt; const e = isStill() ? 1 : 1 - Math.exp(-dt * 2.4); film.cam[0] += ((pointer.x - .5) * 26 - film.cam[0]) * e; film.cam[1] += ((pointer.y - .5) * 14 - film.cam[1]) * e; if (isStill()) film.cam = [0, 0];
   if (show.m < 1) { show.m = Math.min(1, show.m + dt / 1.05); if (show.m >= 1) show.prev = null; }
+  const V = veilOf(scenes[show.tab]), Z = show.prev && veilOf(scenes[show.prev]), e2 = ease(show.m), veil = Z ? { box: V.box.map((v, i) => mix(Z.box[i], v, e2)), col: V.col.map((v, i) => mix(Z.col[i], v, e2)), top: V.top.map((v, i) => mix(Z.top[i], v, e2)) } : V;
   if (show.prev) shoot(show.prev, 1, dt, false); shoot(show.tab, 0, dt, true); let fly = false; if (cast.flight()) { Object.assign(LOOK, scenes[show.tab].look); cast.fly(film.cel(2), film.w, film.h); fly = true; }
-  film.frame(dt, scenes[show.tab], show.prev && scenes[show.prev], ease(show.m), show.dir, fly, show.dim);
+  film.frame(dt, scenes[show.tab], show.prev && scenes[show.prev], ease(show.m), show.dir, fly, show.dim, veil);
 }
 export const start = () => requestAnimationFrame(tick);
 // Give the nearest one a prod. Returns how many noticed.

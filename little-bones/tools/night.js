@@ -2,7 +2,7 @@
 import { W, H, TAU, clamp, mix, smooth, rng, noise, fbm, hex, ramp, css, sheet, wash, billow, cloud, foliage, grain } from './brush.js';
 export const DESK = 1000;
 
-function wood(x, x0, y0, w, h, tone, r, n, horiz = true) {
+export function wood(x, x0, y0, w, h, tone, r, n, horiz = true) {
   x.save(); x.beginPath(); x.rect(x0, y0, w, h); x.clip(); x.fillStyle = css(tone(.5, x0, y0)); x.fillRect(x0, y0, w, h);
   for (let i = 0; i < n; i++) { const px = r.range(x0 - 200, x0 + w), y = r.range(y0, y0 + h), l = r.range(120, 520), v = fbm(px * (horiz ? .0016 : .02), y * (horiz ? .03 : .0016), 3); x.strokeStyle = css(tone(v, px, y), .5); x.lineWidth = r.range(2, 9); x.beginPath(); if (horiz) { x.moveTo(px, y); x.quadraticCurveTo(px + l / 2, y + r.range(-6, 6), px + l, y + r.range(-3, 3)); } else { x.moveTo(px, y - l / 2); x.lineTo(px + r.range(-3, 3), y + l / 2); } x.stroke(); }
   x.restore();
@@ -44,7 +44,9 @@ export function night() {
   const lg = x.createRadialGradient(lx - 60, 610, 10, lx - 60, 640, 620); lg.addColorStop(0, 'rgba(255,232,160,.75)'); lg.addColorStop(.25, 'rgba(255,212,130,.32)'); lg.addColorStop(1, 'rgba(255,190,110,0)'); x.globalCompositeOperation = 'screen'; x.fillStyle = lg; x.beginPath(); x.moveTo(lx - 190, 560); x.lineTo(lx + 100, 590); x.lineTo(lx + 420, DESK + 220); x.lineTo(lx - 900, DESK + 220); x.fill(); x.fillStyle = lg; x.fillRect(900, 200, 1500, 1100); x.globalCompositeOperation = 'source-over';
   x.fillStyle = '#fff3c4'; x.beginPath(); x.ellipse(lx - 48, 578, 132, 26, .1, 0, TAU); x.fill();
   const sh = x.createLinearGradient(lx - 190, 0, lx + 110, 0); sh.addColorStop(0, '#2c5552'); sh.addColorStop(.35, '#6fa292'); sh.addColorStop(.7, '#3c6a64'); sh.addColorStop(1, '#1f3f42'); x.fillStyle = sh; x.beginPath(); x.moveTo(lx - 186, 562); x.bezierCurveTo(lx - 160, 470, lx - 80, 418, lx + 4, 420); x.bezierCurveTo(lx + 70, 430, lx + 104, 510, lx + 92, 592); x.bezierCurveTo(lx, 556, lx - 100, 546, lx - 186, 562); x.fill();
-  // teacup
+  // teacup, out of the laptop's way
+  x.save(); x.translate(-350, 0);
   shade(1290, DESK + 150, 110, 18); x.fillStyle = '#d9cdb4'; x.beginPath(); x.ellipse(1310, DESK + 142, 112, 20, 0, 0, TAU); x.fill(); x.fillStyle = '#f6ecd2'; x.beginPath(); x.moveTo(1246, DESK + 58); x.bezierCurveTo(1250, DESK + 150, 1376, DESK + 150, 1380, DESK + 58); x.fill(); x.strokeStyle = '#f6ecd2'; x.lineWidth = 11; x.beginPath(); x.arc(1386, DESK + 90, 22, -1.4, 1.7); x.stroke(); x.fillStyle = 'rgba(94,80,110,.35)'; x.beginPath(); x.moveTo(1246, DESK + 58); x.bezierCurveTo(1250, DESK + 150, 1310, DESK + 134, 1300, DESK + 128); x.bezierCurveTo(1270, DESK + 110, 1270, DESK + 70, 1270, DESK + 58); x.fill(); x.fillStyle = '#c9b48c'; x.beginPath(); x.ellipse(1313, DESK + 58, 67, 13, 0, 0, TAU); x.fill(); x.fillStyle = '#7d9a3f'; x.beginPath(); x.ellipse(1313, DESK + 61, 58, 9, 0, 0, TAU); x.fill(); x.strokeStyle = '#3f7aa0'; x.lineWidth = 4; x.beginPath(); x.moveTo(1251, DESK + 84); x.quadraticCurveTo(1313, DESK + 100, 1375, DESK + 84); x.stroke();
+  x.restore();
   grain(x, 6); return x;
 }
