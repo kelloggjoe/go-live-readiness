@@ -1,6 +1,6 @@
-# Little Bones
+# Posture Trainer
 
-A posture trainer drawn like a hand-painted film. One troupe of small round vertebrae follows you down the page. On each screen they fly into a new shape: a spine, a person, a sun, a train, a clock.
+Workouts and posture tips, drawn like a hand-painted film. One troupe of small round vertebrae follows you down the page. On each screen they fly into a new shape: a spine, a person, a sun, a train, a clock.
 
 - **Posture** compares slumped and tall for sitting, standing, phone use and picking things up.
 - **Workouts** holds five timed routines built from 17 moves, each demonstrated by the figure. A full-screen player runs the timer.

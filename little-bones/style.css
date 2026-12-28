@@ -42,7 +42,7 @@ section{scroll-margin-top:0}
 .fringe{position:absolute;z-index:2;left:50%;bottom:-1px;width:max(100%,1500px);height:auto;transform:translate(-50%,34%);pointer-events:none}
 #heroC{touch-action:pan-y}
 .hello{position:relative;z-index:3;padding:clamp(96px,17vh,170px) var(--gut) 0;max-width:calc(1240px + 10vw);margin:auto;color:#fff;pointer-events:none}.hello>*{pointer-events:auto}
-.hello h1{font-size:clamp(58px,9.4vw,132px);line-height:.92;letter-spacing:-.01em;text-shadow:0 4px 0 #123f73}
+.hello h1{width:min-content;font-size:clamp(58px,9.4vw,132px);line-height:.92;letter-spacing:-.01em;text-shadow:0 4px 0 #123f73}
 .hello p{max-width:20.5em;margin:18px 0 26px;font-size:clamp(18px,1.7vw,22px);line-height:1.45;font-weight:700;text-shadow:0 1px 0 #123f73,0 0 14px rgba(14,60,115,.7)}
 .row{display:flex;flex-wrap:wrap;gap:14px}
 
