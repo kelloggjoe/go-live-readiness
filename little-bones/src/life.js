@@ -2,11 +2,12 @@
 // Each vignette is a pure function of time, so nothing drifts and nothing needs
 // tidying up. Positions are in plate units (the paintings are 2400 x 1350).
 // Timing is in frames at 24, because that is how these were worked out.
-import { bone, contact, clamp, mix, ease, hash, key, isStill, TAU, LOOK } from './sprite.js';
+import { bone, contact, clamp, mix, ease, hash, key, isStill, TAU, LOOK, bal } from './sprite.js';
+import * as G from './wear.js';
 const F = n => n / 24, D = Math.PI / 180;
 
 const pics = {}; const pic = n => { const o = pics[n] ||= new Image(); if (!o.src) o.src = `art/${n}.webp`; return o; };
-['log', 'rock', 'mushrooms', 'berry', 'tuft-a', 'tuft-b', 'tuft-c'].forEach(pic);
+['log', 'rock', 'mushrooms', 'berry', 'train', 'laptop', 'tuft-a', 'tuft-b', 'tuft-c'].forEach(pic);
 export const pokes = [];
 
 // The drawing table: maps plate units to the screen and remembers who was drawn where.
@@ -108,3 +109,43 @@ export function tumble(c, path, r, T = 16, off = 0) {
 
 // Nose to the lens, half out of frame.
 export function nosy(c, a, b, r, o = {}) { const t = loop(c.t, 12, o.off || 0), turn = key(t, [4, 0], [4 + F(5), 1], [8, 1], [8 + F(6), 0]); c.b(a, b, r, { yaw: mix(o.yaw ?? .6, (o.yaw ?? .6) * -.25, turn), pitch: mix(-.5, 0, turn), back: o.back && turn < .3, rot: (o.rot || 0) + Math.sin(c.t * .9) * .012, l: turn > .5 && o.wave ? 58 + Math.sin(c.t * 11) * 18 : -14, r: -20, mouth: turn > .4 ? 'dee' : 'line', seed: o.seed || 1, t: c.t, dark: .3 }); }
+
+/* ---- the supporters ---- */
+const KIT = Array.from({ length: 40 }, (_, i) => { const h = hash(i * 1.7 + .3), c = G.FLAGS[i % 5]; return h < .36 ? G.pom(c) : h < .54 ? G.flag(c, i % 2 ? 1 : -1) : h < .72 ? G.band(c) : h < .78 ? G.horn : undefined; });
+// e: how loud they are, 0 (dismay) to 1. A wave runs along the row whatever happens.
+export function fan(c, a, b, r, i, e, o = {}) {
+  const t = c.t, still = isStill(), w = still ? .4 : Math.max(0, Math.sin(t * 4.2 - a * .0075 - (o.row || 0) * .7)), sad = e < .12, up = still ? 0 : sad ? 0 : (w * w * (.3 + e * 1.1) + (e > .8 ? Math.abs(Math.sin(t * 9 + i * 2)) * .25 : 0)) * r;
+  const arm = k => sad ? -46 : clamp(6 + 62 * (e * .62 + w * .5), -40, 84) + (still ? 0 : Math.sin(t * 11 + i * 2 + k * 1.4) * 13 * e);
+  c.b(a, b, r, { seed: 600 + i, l: arm(-1), r: arm(1), up, rot: still ? 0 : Math.sin(t * 2.1 + i) * .06 + (sad ? .08 * (i % 2 ? 1 : -1) : 0), mouth: sad ? ['flat', 'wave', 'o'][i % 3] : e > .55 || w > .7 ? ['big', 'gape', 'dee', 'dee'][i % 4] : undefined, eyes: sad && i % 4 === 0 ? 'shut' : null, wear: KIT[i % 40], ...o });
+}
+// Rows of them. gap keeps a clear space behind whoever is demonstrating.
+export function rows(c, list, e, mid, gap) { let n = 0; list.forEach(([y, r, a0, a1, step, grass], row) => { for (let a = a0 + (row % 2) * step * .5; a < a1; a += step) { n++; if (Math.abs(a - mid) < gap || a < c.at(0) - 60 || a > c.at(1) + 60) continue; fan(c, a + (hash(n * 3.3) - .5) * step * .3, y + (grass ? (hash(n) - .5) * 14 : 0), r * (.9 + hash(n + 7) * .22), n, e, { row, grass, yaw: clamp((mid - a) / 700, -.7, .7), air: !grass && r < 12 }); } }); }
+// A human pyramid, only not human. Nobody is entirely sure about it.
+export function pyramid(put, a, b, r, n, t, seed, e) {
+  for (let k = 0; k < n; k++) for (let i = 0; i < n - k; i++) { const { w, slip } = bal(t - k * .09, seed), m = n - k, top = k === n - 1, edge = i === 0 ? -1 : i === m - 1 ? 1 : 0, flap = isStill() ? 0 : Math.sin(t * (slip > .1 ? 19 : 6) + i + k) * (slip > .1 ? 26 : 10);
+    put(a + (i - (m - 1) / 2) * r * 2.02 + w * r * .34 * k ** 1.55, b - r * 1.18 - k * r * 2.02 + (isStill() ? 0 : Math.sin(t * 2.6 + i * 2 + k) * r * .03), r, { seed: 700 + seed * 40 + k * 7 + i, even: true, sq: .86, rot: w * .075 * k + (edge * w > 0 ? w * .05 : 0), noFeet: k > 0, nub: top ? undefined : null, l: top || edge < 0 ? 38 + flap + e * 20 : -14, r: top || edge > 0 ? 38 - flap + e * 20 : -14, mouth: slip > .15 ? (top ? 'gape' : k ? 'o' : 'wave') : top ? 'big' : k === 0 ? ['wave', 'flat', 'line', 'wave'][i % 4] : e > .5 ? 'dee' : undefined, eyes: slip > .15 ? (k === 0 && i % 2 ? 'shut' : 'wide') : null, wear: top ? G.many(G.band('#c0574a'), G.flag('#e2b75a', 1)) : k === 0 ? undefined : G.band(G.FLAGS[(k + seed) % 5]) }); }
+}
+
+/* ---- the gym ---- */
+// Two of them and a barbell. It goes up. It does not stay up.
+export function barbell(c, a, b, r, off = 0) {
+  const T = 9, t = loop(c.t, T, off), h = key(t, [.4, 0], [1.3, .52], [1.9, .46], [2.8, 1], [5.2, 1], [5.2 + F(7), 0], [T, 0]), tip = t > 2.8 && t < 5.2 ? Math.sin((t - 2.8) * 5) * .05 * (t - 2.4) : Math.sin(t * 30) * .012 * h, flat = t > 5.2 + F(6) && t < 7.6, x = c.x, k = c.V.k, by = b - mix(r * .5, r * 3.25, h);
+  for (const s of [-1, 1]) c.b(a + s * r * 1.25, b, r, { seed: 240 + s, sq: flat ? .62 : 1 - .1 * h, wide: flat ? 1.2 : 1, l: flat ? 0 : mix(-30, 84, h), r: flat ? 0 : mix(-30, 84, h), reach: 1.35, mouth: flat ? 'line' : h > .9 ? 'gape' : h > .1 ? 'wave' : 'line', eyes: flat ? 'shut' : h > .3 ? (s > 0 ? 'shut' : 'wide') : null, rot: tip * 1.4, wear: G.band(s > 0 ? '#c0574a' : '#5d8f8a') });
+  x.save(); x.translate(c.X(a), c.Y(by)); x.rotate(tip); x.lineCap = 'butt'; x.strokeStyle = LOOK.ink; x.lineWidth = r * k * .24; x.beginPath(); x.moveTo(-r * k * 4, 0); x.lineTo(r * k * 4, 0); x.stroke(); x.strokeStyle = '#a7aba4'; x.lineWidth = r * k * .13; x.stroke(); for (const s of [-1, 1]) for (const [d, z, col] of [[3.1, .95, '#8f4b42'], [3.55, .7, '#3f5f66']]) { x.beginPath(); x.roundRect(s * d * r * k - r * k * .18, -z * r * k, r * k * .36, z * 2 * r * k, r * k * .12); x.fillStyle = col; x.fill(); x.strokeStyle = LOOK.ink; x.lineWidth = Math.max(1, r * k * .06); x.stroke(); x.fillStyle = 'rgba(255,240,210,.3)'; x.fillRect(s * d * r * k - r * k * .1, -z * r * k * .8, r * k * .08, z * r * k); } x.restore();
+}
+// Out for a roll on the exercise ball, arms going like a windmill
+export function ball(c, a0, a1, b, r, off = 0, col = '#5d8f8a') {
+  const u = Math.sin(c.t * .55 + off), a = mix(a0, a1, .5 + .5 * u), v = Math.cos(c.t * .55 + off), R = r * 1.65, x = c.x, k = c.V.k, px = c.X(a), py = c.Y(b - R), q = R * k, { w, slip } = bal(c.t, off + 1), sp = a / R; c.shade(a, b, R * .8, .4);
+  x.save(); x.translate(px, py); x.beginPath(); x.arc(0, 0, q, 0, TAU); x.fillStyle = col; x.fill(); x.save(); x.clip(); x.fillStyle = 'rgba(24,30,44,.26)'; x.beginPath(); x.arc(LOOK.lx * q * .4, LOOK.ly * q * .4, q * 1.02, 0, TAU); x.rect(q * 1.5, -q * 1.5, -q * 3, q * 3); x.fill('evenodd'); x.rotate(sp); x.strokeStyle = 'rgba(255,250,226,.55)'; x.lineWidth = q * .09; for (const e of [.35, .8]) { x.beginPath(); x.ellipse(0, 0, q * e, q, 0, 0, TAU); x.stroke(); } x.restore(); x.beginPath(); x.arc(0, 0, q, 0, TAU); x.strokeStyle = LOOK.ink; x.lineWidth = Math.max(1, r * k * .06); x.stroke(); x.restore();
+  const f = Math.sin(c.t * 9 * Math.sign(v || 1)) * 30 * Math.min(1, Math.abs(v) * 2); c.b(a + w * r * .22, b, r, { seed: 250 + off | 0, air: true, up: R * 2 - r * .06, rot: w * .3 - v * .1, l: 46 + Math.sin(c.t * (slip ? 22 : 7)) * 34, r: 46 - Math.sin(c.t * (slip ? 22 : 7)) * 34, fl: f, fr: -f, mouth: slip > .1 ? 'gape' : 'line', eyes: slip > .1 ? 'wide' : null, yaw: Math.sign(v) * .5 });
+}
+// Two turn the rope, one jumps, one of the two is not concentrating
+export function skip(c, a, b, r, off = 0) {
+  const t = c.t * 5.6 + off, y = Math.cos(t), x = c.x, k = c.V.k, L = r * 4.2, rope = f => { x.strokeStyle = f ? '#c0574a' : '#94443a'; x.lineWidth = Math.max(1.2, r * k * .11); x.lineCap = 'round'; x.beginPath(); x.moveTo(c.X(a - L + r), c.Y(b - r * 1.7)); x.quadraticCurveTo(c.X(a), c.Y(b - r * 1.7 - y * r * 4.6), c.X(a + L - r), c.Y(b - r * 1.7)); x.stroke(); }; const front = Math.sin(t) > 0; if (!front) rope(0);
+  c.b(a, b, r, { seed: 262, up: Math.max(0, -Math.cos(t + .3)) * r * 1.3, l: 40, r: 40, mouth: 'dee', wear: G.band('#e2b75a') }); for (const s of [-1, 1]) c.b(a + s * L, b, r, { seed: 262 + s, yaw: -s * .7, l: s > 0 ? 40 + y * 26 : -20, r: s < 0 ? 40 + y * 26 : -20, mouth: s > 0 ? 'o' : 'smirk', eyes: s > 0 && loop(c.t, 6) > 4 ? 'shut' : null }); if (front) rope(1);
+}
+// Up the rope a hand at a time, down it all at once
+export function climber(c, a, b0, b1, r, off = 0) {
+  const T = 12, t = loop(c.t, T, off), u = key(t, [0, 0], [7, 1], [8.6, 1], [9.5, 0], [T, 0]), inch = t < 7 ? Math.sin(t * 6) * .02 : 0, sw = Math.sin(c.t * 1.1 + off) * .025, y = mix(b1, b0, u + inch), x = c.x; line(c, [[a, 40], [a + sw * (b1 + 90), b1 + 90]], '#6a4e38', 11); line(c, [[a, 40], [a + sw * (b1 + 90), b1 + 90]], '#cbb083', 7);
+  c.b(a + sw * y, y, r, { seed: 270 + off | 0, air: true, l: 84, r: 84, reach: 1.1, fl: 20 + Math.sin(t * 6) * 20, fr: -20 + Math.sin(t * 6) * 20, rot: sw * 2 + Math.sin(t * 6) * .08 * (t < 7 ? 1 : 0), mouth: t > 8.6 && t < 9.6 ? 'gape' : t < 7 ? 'wave' : 'dee', eyes: t > 8.6 && t < 9.6 ? 'wide' : null });
+}

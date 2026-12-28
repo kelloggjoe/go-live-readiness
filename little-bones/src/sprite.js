@@ -41,6 +41,9 @@ export function bone(x, px, py, r, o = {}) {
   if (r > 4) { x.save(); x.scale(W, H); const G = x.createRadialGradient(lx * .5, ly * .42, .4, lx * .5, ly * .42, 1.5); G.addColorStop(0, tint); G.addColorStop(.64, tint); G.addColorStop(.72, LOOK.shade); G.addColorStop(1, LOOK.shade); x.restore(); x.beginPath(); body(); x.save(); x.scale(W, H); x.fillStyle = G; x.fill(); x.restore(); } else { x.beginPath(); body(); x.fill(); }
   if (!o.back) face(x, r, W, H, q, yaw, s, o);
   if (o.over) { const sd = o.over === 'r' ? 1 : -1, p = arm(sd, o.over === 'r' ? R : L, true); if (p) { x.beginPath(); p(); x.fillStyle = tint; x.fill(); x.strokeStyle = LOOK.ink; x.lineWidth = lw; x.stroke(); } }
+  if (o.wear) { // where each hand ends up, so it can hold something
+    const hand = sd => { let a = (sd > 0 ? R : L) ?? 0; a = a > 0 ? a * .82 : a; const an = sd > 0 ? -a * D : Math.PI + a * D, b = q(sd * (.8 - clamp(a / 90) * .15), .06 - clamp(a / 90, -1, 0) * .1 - clamp(a / 90) * .44), l = r * (.66 + clamp(a / 90) * .16) * (o.reach || 1); return [b[0] + Math.cos(an) * l, b[1] + Math.sin(an) * l]; };
+    o.wear(x, r, { q, body, hand, yaw, s, t: still ? 1 : o.t || 0 }); }
   x.restore();
 }
 
@@ -77,3 +80,6 @@ export function candy(x, px, py, r, colour, rot = 0) {
   x.save(); x.translate(px, py); x.rotate(rot); x.beginPath(); for (let i = 0; i <= 18; i++) { const an = i / 18 * TAU, k = (i % 2 ? .78 : 1.06) * r, X = Math.cos(an) * k, Y = Math.sin(an) * k, am = (i - .5) / 18 * TAU; i ? x.quadraticCurveTo(Math.cos(am) * r, Math.sin(am) * r, X, Y) : x.moveTo(X, Y); } x.closePath();
   const g = x.createRadialGradient(-r * .4, -r * .5, r * .2, 0, 0, r * 1.2); g.addColorStop(0, colour); g.addColorStop(.62, colour); g.addColorStop(1, 'rgba(70,40,60,.9)'); x.fillStyle = colour; x.fill(); x.globalAlpha = .35; x.fillStyle = g; x.fill(); x.globalAlpha = 1; x.strokeStyle = 'rgba(58,45,50,.7)'; x.lineWidth = Math.max(.6, r * .06); x.stroke(); x.restore();
 }
+
+// How anything stacked behaves: a slow sway, and now and then a slip it has to save.
+export const bal = (t, s = 0) => { if (still) return { w: 0, slip: 0 }; const T = 7.5, u = t + s * 2.9, n = Math.floor(u / T), e = u - n * T - 4.2, slip = e > 0 && e < 2.4 ? Math.min(1, e / .3) * (1 - ease(clamp((e - .9) / 1.5))) : 0; return { w: Math.sin(t * 1.25 + s) * .3 + Math.sin(t * 2.1 + s * 2) * .16 + slip * (hash(n + s * 7) < .5 ? -1 : 1) * Math.cos(e * 5.2), slip }; };

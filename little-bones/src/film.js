@@ -42,13 +42,17 @@ void main(){ vec3 b=texture(bg,uv).rgb; vec2 px=1./res;
 const OVER = LIB + `uniform sampler2D a, b; uniform float m, dir; void main(){ vec4 A=texture(a,uv), B=texture(b,uv); float x=dir>0.?uv.x:1.-uv.x; float e=m*1.5-.25+(fb(uv*vec2(5.,4.))-.5)*.34+(vn(uv*vec2(19.,13.))-.5)*.06+(vn(uv*vec2(90.,70.))-.5)*.012; float k=smoothstep(e+.05,e-.05,x); float wet=smoothstep(.09,0.,abs(x-e)); o=vec4(mix(A.rgb,B.rgb,k)*(1.-wet*.12)+vec3(1.,.97,.88)*wet*.16,1.); }`;
 const GLOW = LIB + `uniform sampler2D s; uniform vec2 src; uniform float rays, thr; void main(){ vec3 c=textureLod(s,uv,2.).rgb, g=c*smoothstep(thr,1.02,lum(c)); vec3 r=vec3(0.); if(rays>0.){ vec2 d=(src-uv)/26., q=uv+d*vn(uv*res*.5); float w=1.; for(int i=0;i<26;i++){ vec2 z=clamp(q,vec2(.002),vec2(.998)); vec3 v=textureLod(s,z,3.).rgb; r+=v*smoothstep(.62,.95,lum(v))*w; q+=d; w*=.955; } r*=rays/15.; } o=vec4(g,1.)+vec4(r*.8,0.); }`;
 const BLUR = LIB + `uniform sampler2D s; uniform vec2 d; void main(){ vec3 c=texture(s,uv).rgb*.2; float w[4]=float[4](.17,.12,.07,.04); for(int i=0;i<4;i++){ vec2 q=d*(float(i)*1.7+1.); c+=(texture(s,uv+q).rgb+texture(s,uv-q).rgb)*w[i]; } o=vec4(c,1.); }`;
-const GRADE = LIB + `uniform sampler2D s, g; uniform vec3 warm, cool; uniform vec2 src; uniform float bloom, rays, dim; void main(){ vec3 c=texture(s,uv).rgb, b=texture(g,uv).rgb; c=1.-(1.-c)*(1.-b*bloom);
+const GRADE = LIB + `uniform sampler2D s, g; uniform vec3 warm, cool; uniform vec2 src; uniform float bloom, rays, dim; uniform vec4 veil; uniform vec3 vcol; uniform vec2 top; void main(){ vec3 c=texture(s,uv).rgb, b=texture(g,uv).rgb; c=1.-(1.-c)*(1.-b*bloom);
   vec2 p=(uv-src)*vec2(res.x/res.y,1.); float f=exp(-dot(p,p)*1.15); c=1.-(1.-c)*(1.-warm*f*.34); c*=mix(vec3(1.),cool,smoothstep(.55,1.75,length(p))*.5);
+  // the shade the controls sit in: leaf-edged, and part of the picture
+  vec2 a=uv*vec2(res.x/res.y,1.); float n=(fb(a*3.2+vec2(t*.02,0.))-.5)*.3+(fb(a*11.+vec2(0.,t*.05))-.5)*.09; float vs=max(smoothstep(veil.y,veil.x,uv.x+n*(veil.y-veil.x)*1.4),smoothstep(veil.z,veil.w,uv.y+n*(veil.w-veil.z)*1.4)); vs=max(vs,smoothstep(top.x,0.,uv.y+n*top.x)*top.y);
+  c=mix(c,c*vcol+vcol*vcol*.025,vs);
   float l=lum(c); c=mix(c,c*c*(3.-2.*c),.16); c=mix(vec3(lum(c)),c,1.05); c+=(h1(uv*res+fract(t)*91.)-.5)*.016; o=vec4(c*(1.-dim),1.); }`;
 
 export const cover = (w, h, fx = .5, fy = 1, W = 2400, H = 1350) => { const k = Math.max(w / W, h / H); return { k, x: (w - W * k) * fx, y: (h - H * k) * fy, w: W * k, h: H * k }; };
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
+const NOVEIL = { box: [-2, -1, 2, 3], col: [1, 1, 1], top: [.1, 0] };
 export class Film {
   constructor(canvas) {
     this.c = canvas; this.t = 7; this.img = {}; this.cap = 1.5; this.slow = 0; this.cam = [0, 0]; this.fine = true;
@@ -85,7 +89,7 @@ export class Film {
   mips(f) { const g = this.g; g.bindTexture(g.TEXTURE_2D, f.tex); g.generateMipmap(g.TEXTURE_2D); }
   layers(sc, to, front) {
     const g = this.g; g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-    for (const l of sc.layers) { if (!!l.front !== front) continue; const o = this.load(l.img); if (!o.ok) continue; if (!o.tex) { o.tex = this.tex(); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, o.el); g.generateMipmap(g.TEXTURE_2D); }
+    for (const l of sc.layers) { if (!!l.front !== front || (l.when && !l.when())) continue; const o = this.load(l.img); if (!o.ok) continue; if (!o.tex) { o.tex = this.tex(); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, o.el); g.generateMipmap(g.TEXTURE_2D); }
       const b = l.box(this.w, this.h, this.t), dep = l.depth || 0, x = b.x - this.cam[0] * dep, y = b.y - this.cam[1] * dep * .5; this.use('LAYER', to, { box: [x, y, b.w, b.h].map(v => v * this.d), kind: l.kind || 0, a: l.a ?? 1, blur: l.blur || 0, edge: l.edge || 0, sat: l.sat ?? .84, tint: l.tint || [1, 1, 1] }, { tex: o.tex }); }
     g.disable(g.BLEND);
   }
@@ -93,16 +97,17 @@ export class Film {
   light(sc, bg, cel, to) { const L = sc.light, s = L.sun, m = Math.hypot(...s); this.use('CEL', to, { sun: [s[0] / m, s[1] / m], key: rgb(L.key), fill: rgb(L.fill), rim: rgb(L.rim), dapple: L.dapple || 0, water: L.water ? L.water(this.w, this.h) / this.h : 0, lamp: L.lamp ? L.lamp(this.w, this.h) : [0, 0, 0, 0], k: this.d }, { bg: bg.tex, cel }); }
   shot(sc, i, to) { const F = this.fb; this.layers(sc, F.bg, false); this.mips(F.bg); this.light(sc, F.bg, this.upload(i), to); }
   // now/was: scenes; m: 0..1 progress of the change; the third cel is whoever is flying between them
-  frame(dt, now, was, m, dir, flying, dim = 0) { // a new scene wipes in from dir
-    if (!isStill()) this.t += dt; if (this.lost) return; if (!this.g) return this.plain(now, flying);
+  frame(dt, now, was, m, dir, flying, dim = 0, veil = NOVEIL) { // a new scene wipes in from dir
+    if (!isStill()) this.t += dt; if (this.lost) return; if (!this.g) return this.plain(now, flying, veil);
     const F = this.fb, g = this.g; this.shot(now, 0, F.a); this.layers(now, F.a, true); let out = F.a;
     if (was) { this.shot(was, 1, F.b); this.layers(was, F.b, true); this.mips(F.a); this.mips(F.b); this.use('OVER', F.c, { m, dir }, { a: F.b.tex, b: F.a.tex }); out = F.c; }
     if (flying) { this.mips(out); const to = out === F.a ? F.b : F.a; this.light(now, out, this.upload(2), to); out = to; }
     this.mips(out); const L = now.light, src = L.src(this.w, this.h), s = [src[0] / this.w, src[1] / this.h];
     this.use('GLOW', F.g1, { src: s, rays: this.fine ? L.rays || 0 : 0, thr: L.thr ?? .78 }, { s: out.tex }); this.use('BLUR', F.g2, { d: [1.5 / F.g1.w, 0] }, { s: F.g1.tex }); this.use('BLUR', F.g1, { d: [0, 1.5 / F.g1.h] }, { s: F.g2.tex });
-    this.use('GRADE', null, { warm: rgb(L.warm), cool: rgb(L.cool), src: s, bloom: L.bloom ?? .3, dim }, { s: out.tex, g: F.g1.tex }); 
+    this.use('GRADE', null, { warm: rgb(L.warm), cool: rgb(L.cool), src: s, bloom: L.bloom ?? .3, dim, veil: veil.box, vcol: veil.col, top: veil.top }, { s: out.tex, g: F.g1.tex }); 
   }
   // Drop resolution, then rays, if this machine cannot keep up.
   pace(raf) { if (document.hidden || raf <= 0) return; this.slow = this.slow * .97 + (raf > .045 ? 1 : 0) * .03; if (this.slow > .7 && this.t > 12 && this.d > .75) { this.slow = 0; if (this.d > 1) this.cap = 1; else if (this.fine) this.fine = false; else this.cap = .75; this.size(); } }
-  plain(sc, flying) { const x = this.x; x.setTransform(this.d, 0, 0, this.d, 0, 0); for (const front of [false, true]) { for (const l of sc.layers) if (!!l.front === front) { const o = this.load(l.img), b = l.box(this.w, this.h, this.t); if (o.ok) x.drawImage(o.el, b.x, b.y, b.w, b.h); } if (!front) for (const i of flying ? [0, 2] : [0]) x.drawImage(this.cels[i].e, 0, 0, this.w, this.h); } }
+  plain(sc, flying, veil) { const x = this.x; x.setTransform(this.d, 0, 0, this.d, 0, 0); for (const front of [false, true]) { for (const l of sc.layers) if (!!l.front === front && !(l.when && !l.when())) { const o = this.load(l.img), b = l.box(this.w, this.h, this.t); if (o.ok) x.drawImage(o.el, b.x, b.y, b.w, b.h); } if (!front) for (const i of flying ? [0, 2] : [0]) x.drawImage(this.cels[i].e, 0, 0, this.w, this.h); }
+    const v = veil.box, c = veil.col.map(n => n * 90 | 0), w = this.w, h = this.h, shade = (g) => { g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},.68)`); x.fillStyle = g; x.fillRect(0, 0, w, h); }; if (v[0] > -1) shade(x.createLinearGradient(v[1] * w, 0, v[0] * w, 0)); if (v[2] < 1) shade(x.createLinearGradient(0, v[2] * h, 0, v[3] * h)); }
 }

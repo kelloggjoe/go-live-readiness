@@ -3,7 +3,7 @@ import { MOVES, WORKOUTS, HABITS, RAMP, minutes } from './moves.js';
 import { state, save, on, PLANS, daysOf, doneOn } from './store.js';
 import * as snd from './sound.js';
 import { show, go, start, small, view, scenes, poke, film } from './show.js';
-import { S, RAIL } from './scenes.js';
+import { S, DECK } from './scenes.js';
 import { openPlayer, playing } from './player.js';
 
 const $ = id => document.getElementById(id), TABS = ['home', 'posture', 'workouts', 'week', 'desk'];
@@ -11,11 +11,13 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)'); setStill(calm.matche
 const work = () => RAMP[state.level], press = (box, f) => [...box.children].forEach(b => b.setAttribute('aria-pressed', f(b)));
 
 /* tabs */
-const LABEL = { home: 'A tall spine of small ivory vertebra creatures in a summer meadow, while others carry a strawberry, topple over and nap', posture: 'A see-through forest spirit, held up by small vertebra creatures, moving between slumped and tall', workouts: 'A forest spirit demonstrating the chosen exercise while small creatures copy it badly', week: 'A train made of small creatures crossing a shallow sea, stopping at one platform for each day', desk: 'A tower of small creatures on a desk at night inside a ring of others' };
+const LABEL = { home: 'A tall spine of small ivory vertebra creatures in a summer meadow, while others carry a strawberry, topple over and nap', posture: 'Someone moving between a slump and sitting or standing tall, while small creatures cheer from a woodland clearing', workouts: 'Someone demonstrating the chosen exercise in an old gym, with benches full of small creatures cheering', week: 'Small creatures in business dress waiting on a platform across a shallow sea, and a train that stops at the chosen day', desk: 'A desk at night: a tower of small creatures under a lamp, and others jumping on a laptop’s keys and playing with pencils' };
 export function tab(id, focus) {
-  if (!TABS.includes(id)) id = 'home'; for (const t of TABS) { $(t).hidden = t !== id; const b = $('t-' + t); b.setAttribute('aria-selected', t === id); b.tabIndex = t === id ? 0 : -1; } document.body.dataset.tab = id; $('film').setAttribute('aria-label', LABEL[id]); if (focus) $('t-' + id).focus({ preventScroll: true });
+  if (!TABS.includes(id)) id = 'home'; for (const t of TABS) { $(t).hidden = t !== id; const b = $('t-' + t); b.setAttribute('aria-selected', t === id); b.tabIndex = t === id ? 0 : -1; } document.body.dataset.tab = id; tone(id); $('film').setAttribute('aria-label', LABEL[id]); if (focus) $('t-' + id).focus({ preventScroll: true });
   go(id); if (location.hash.slice(1) !== id) history.replaceState(null, '', id === 'home' ? location.pathname + location.search : '#' + id);
 }
+// the browser's own bars pick up the colour of the scene
+const TONE = { home: '#2a5f4c', posture: '#2f4a3c', workouts: '#5b4030', week: '#2a3266', desk: '#33231f' }; function tone(id) { document.documentElement.style.backgroundColor = document.body.style.backgroundColor = TONE[id]; document.querySelector('meta[name=theme-color]').content = TONE[id]; }
 $('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.tab !== show.tab) { tab(b.dataset.tab); snd.squeak(.3 + TABS.indexOf(b.dataset.tab) * .12); } });
 $('nav').addEventListener('keydown', e => { const n = TABS.indexOf(show.tab), i = { ArrowRight: n + 1, ArrowLeft: n - 1, Home: 0, End: 4 }[e.key]; if (i == null) return; e.preventDefault(); tab(TABS[(i + 5) % 5], true); });
 for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => tab(b.dataset.go, true));
@@ -64,7 +66,7 @@ const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
   $('plans').addEventListener('change', e => { save({ plan: e.target.value, days: daysOf(e.target.value) }); S.week.hop = 1.4; snd.chatter(4); }); $('ramp').addEventListener('change', e => { save({ level: +e.target.value }); snd.squeak(.5); });
   $('stops').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = +b.dataset.d; paint(); snd.squeak(.5); } });
   $('tkW').addEventListener('change', e => edit({ w: e.target.value })); $('tkT').addEventListener('change', e => { if (e.target.value) edit({ t: e.target.value }); }); $('tkGo').addEventListener('click', () => openPlayer(state.days[sel].w)); on(paint); paint(); calendar();
-  show.onsize.add(() => { const V = view(scenes.week, innerWidth, innerHeight); $('week').style.setProperty('--rail', `${V.y + (RAIL + 34) * V.k}px`); });
+  show.onsize.add(() => { const V = view(scenes.week, innerWidth, innerHeight); $('week').style.setProperty('--rail', `${V.y + (DECK + 44) * V.k}px`); });
 }
 function calendar() { // four weeks of reminders as an .ics file
   const btn = $('ics'), msg = $('icsMsg'); let dl = null; if (window.claude?.use) { btn.hidden = true; claude.use('downloads').then(d => { dl = d; if (d) btn.hidden = false; }).catch(() => {}); }

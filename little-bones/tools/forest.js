@@ -39,12 +39,3 @@ export function clearing() {
   for (let i = 0; i < 260; i++) { const px = r.range(0, W), y = r.range(floor + 30, H); if (noise(px * .006, y * .02) < .55) continue; const s = r.range(3, 6); x.fillStyle = r() < .7 ? '#fffdf0' : '#ffe26b'; for (let j = 0; j < 5; j++) { const a = j / 5 * TAU; x.beginPath(); x.arc(px + Math.cos(a) * s, y + Math.sin(a) * s * .7, s * .6, 0, TAU); x.fill(); } x.fillStyle = '#eba72f'; x.beginPath(); x.arc(px, y, s * .5, 0, TAU); x.fill(); }
   grain(x, 6); return x;
 }
-
-// The same clearing with the sun almost gone and fireflies out.
-export function evening() {
-  const x = clearing(), r = rng(9);
-  x.globalCompositeOperation = 'multiply'; const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#6d5a9c'); g.addColorStop(.45, '#e39a86'); g.addColorStop(.72, '#c98a92'); g.addColorStop(1, '#5a5a98'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.globalCompositeOperation = 'screen'; const s = x.createRadialGradient(1240, 640, 20, 1240, 640, 900); s.addColorStop(0, 'rgba(255,190,110,.62)'); s.addColorStop(.5, 'rgba(255,140,100,.2)'); s.addColorStop(1, 'rgba(255,140,100,0)'); x.fillStyle = s; x.fillRect(0, 0, W, H);
-  for (let i = 0; i < 90; i++) { const a = r.range(0, W), b = r.range(420, 1300), k = r.range(8, 26), q = x.createRadialGradient(a, b, 0, a, b, k); q.addColorStop(0, 'rgba(255,250,190,1)'); q.addColorStop(.25, 'rgba(255,232,120,.6)'); q.addColorStop(1, 'rgba(255,220,100,0)'); x.fillStyle = q; x.fillRect(a - k, b - k, k * 2, k * 2); }
-  x.globalCompositeOperation = 'source-over'; return x;
-}
