@@ -11,7 +11,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)'); setStill(calm.matche
 const work = () => RAMP[state.level], press = (box, f) => [...box.children].forEach(b => b.setAttribute('aria-pressed', f(b)));
 
 /* tabs */
-const LABEL = { home: 'A tall spine of small ivory vertebra creatures in a summer meadow, while others carry a strawberry, topple over and nap', posture: 'Someone moving between a slump and sitting or standing tall, while small creatures cheer from a woodland clearing', workouts: 'Someone demonstrating the chosen exercise in an old gym, with benches full of small creatures cheering', week: 'Small creatures in business dress waiting on a platform across a shallow sea, and a train that stops at the chosen day', desk: 'A desk at night: a tower of small creatures under a lamp, and others jumping on a laptop’s keys and playing with pencils' };
+const LABEL = { home: 'A tall spine of small ivory vertebra creatures in a summer meadow, while others carry a strawberry, fly a kite and nap, and a mossy giant looks over the mountains', posture: 'Someone moving between a slump and sitting or standing tall, while small creatures cheer from a woodland clearing and a giant sleeps among the trees', workouts: 'Someone demonstrating the chosen exercise in an old gym, with benches full of small creatures cheering', week: 'Small creatures in business dress waiting on a platform across a shallow sea, a train that stops at the chosen day, and a giant watching the sunset', desk: 'A desk at night: a tower of small creatures under a lamp, and others jumping on a laptop’s keys and playing with pencils' };
 export function tab(id, focus) {
   if (!TABS.includes(id)) id = 'home'; for (const t of TABS) { $(t).hidden = t !== id; const b = $('t-' + t); b.setAttribute('aria-selected', t === id); b.tabIndex = t === id ? 0 : -1; } document.body.dataset.tab = id; tone(id); $('film').setAttribute('aria-label', LABEL[id]); if (focus) $('t-' + id).focus({ preventScroll: true });
   go(id); if (location.hash.slice(1) !== id) history.replaceState(null, '', id === 'home' ? location.pathname + location.search : '#' + id);
@@ -93,5 +93,5 @@ export const debug = {};
 
 const note = () => { const id = todays() || 'desk'; $('todayNote').textContent = `${WORKOUTS[id].name}, ${minutes(id, work())} min`; for (const b of [$('sound'), $('pSound')]) b.setAttribute('aria-pressed', state.sound); }; note(); on(note);
 $('startToday').addEventListener('click', () => openPlayer(todays() || 'desk')); $('pWeek').addEventListener('click', () => tab('week'));
-tab(location.hash.slice(1) || 'home'); start(); addEventListener('load', () => { for (const s of Object.values(scenes)) for (const l of s.layers) film.load(l.img); });
+tab(location.hash.slice(1) || 'home'); start(); addEventListener('load', () => setTimeout(() => { const near = Object.values(scenes).flatMap(s => s.layers.filter(l => !l.when || l.when()).map(l => l.img)); if (!navigator.connection?.saveData) film.warm(new Set(near)); }, 1200));
 Object.assign(debug, { S, show });

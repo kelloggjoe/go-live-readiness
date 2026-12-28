@@ -2,7 +2,9 @@
 // so both white paper and black soot read against it.
 import { W, H, TAU, clamp, mix, smooth, rng, noise, fbm, hex, ramp, css, sheet, foliage, bough, blade, grain } from './brush.js';
 
-export function clearing() {
+// The canopy alone, for whoever walks behind it
+export function boughs() { const a = clearing(), m = clearing(true); a.globalCompositeOperation = 'destination-in'; a.drawImage(m.canvas, 0, 0); const x = sheet(1300, 620); x.drawImage(a.canvas, -620, 0); return x; }
+export function clearing(near) {
   const x = sheet(), r = rng(61), floor = 985;
   const air = ramp([[0, '#cfe0a6'], [.3, '#a9ca8c'], [.6, '#77a97c'], [1, '#3b725f']]);
   for (let i = 0; i < 9000; i++) { const px = r.range(-60, W + 60), y = r.range(-60, floor + 60), d = Math.hypot((px - 1240) / 1150, (y - 470) / 760); x.fillStyle = css(air(d + r.gauss() * .07), .5); const s = r.range(24, 90); x.beginPath(); x.ellipse(px, y, s, s * .6, r.range(-.6, .6), 0, TAU); x.fill(); }
@@ -27,11 +29,13 @@ export function clearing() {
     for (let i = 0; i < w * 9; i++) { const y = base + 20 - Math.abs(q.gauss()) * 330, s = q.range(-1.4, 1.4); if (noise(s * 3 + seed, y * .012) < .48) continue; x.fillStyle = css(moss(.32 + inner * s * .3 + q.gauss() * .15), .8); x.beginPath(); x.ellipse(c(y, s), y, 9, 5, q.range(-1, 1), 0, TAU); x.fill(); } x.restore();
     const tuft = Array.from({ length: w * 5 | 0 }, () => [px + q.gauss() * w * 1.35, base + 22 + q.gauss() * 26]).sort((a, b) => a[1] - b[1]); for (const [a, b2] of tuft) blade(x, a, b2, q.range(18, 58), q.range(-12, 14), q.range(5, 9), css(moss(q.range(.1, .62)))); // then the lawn again in front, so no blade shows its cut end
     for (let y = base + 10; y < base + 118; y += 7) for (let a = px - w * 4.6; a < px + w * 4.6; a += 8) { const e = Math.abs(a - px) / (w * 4.6); if (q() < e * e || (y < base + 34 && Math.abs(a - px) < w * .9)) continue; const d = Math.abs(a - 1240) / 1200, t = clamp((y - floor) / 365), s = mix(5, 15, t), sun = smooth(.5, .74, fbm(a * .0042 + 11, y * .016, 3) + .17 * (1 - d)); blade(x, a + q.range(-6, 6), y + q.range(-4, 4), s * q.range(1.2, 2.4), s * q.range(-.7, .9), s * .45, css(moss(.36 + sun * .5 - d * d * .34 + q.gauss() * .1 - t * .05), .92)); } };
+  if (near) x.clearRect(0, 0, W, H);
   const tips = []; [[250, 360, -.5, 260, 60], [2170, 330, -2.6, 270, 64], [300, 120, -.15, 300, 46], [2100, 90, 3.3, 300, 46]].forEach(([a, b, c, l, w]) => bough(x, a, b, c, l, w, 2, r, k => k ? '#8a7450' : '#4a3e30', tips));
   tree(270, 250, 60, 4, bark[0]); tree(2190, 300, -90, 9, bark[1]); tree(1890, 74, 40, 12, bark[0]); tree(640, 62, -40, 15, bark[1]);
   // canopy
   const can = tips.map(([a, b]) => ({ x: a, y: b, r: r.range(70, 120) })); for (let i = 0; i < 60; i++) { const px = r.range(-40, W + 40), d = Math.abs(px - 1240) / 1200; can.push({ x: px, y: r.range(-70, 20) + d * d * r.range(40, 330), r: r.range(70, 135) }); }
   foliage(x, can.sort((a, b) => a.y - b.y), ['#1f4a3b', '#2f6345', '#4f854a', '#8aae55', '#d2dc85'], { size: 17, seed: 31, light: [.15, -1], density: .95, mass: 1 });
+  if (near) return x;
   // shafts of light
   x.globalCompositeOperation = 'screen'; for (let i = 0; i < 9; i++) { const px = 700 + i * 130 + r.range(-40, 40), w = r.range(30, 110), g = x.createLinearGradient(0, 0, 0, 1100); g.addColorStop(0, 'rgba(255,248,190,.22)'); g.addColorStop(1, 'rgba(255,248,190,0)'); x.fillStyle = g; x.beginPath(); x.moveTo(px, -10); x.lineTo(px + w, -10); x.lineTo(px + w * 2.1 - 260, 1120); x.lineTo(px - 300, 1120); x.fill(); } x.globalCompositeOperation = 'source-over';
   // ferns and blades at the edges
