@@ -8,9 +8,11 @@ const LIB = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform vec2 res; uniform float t;
 float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 uniform sampler2D nz; float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(nz,(i+f+.5)/256.,0.).r; } vec2 vn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return textureLod(nz,(i+f+.5)/256.,0.).rg; } // one look-up in a tile of noise
-float fb(vec2 p){ return vn(p)*.55+vn(p*2.03+7.1)*.3+vn(p*4.1+3.7)*.15; }
+uniform sampler2D fz; float fb(vec2 p){ return textureLod(fz,p/32.,0.).r; } // cloudy noise, three layers deep, worked out once by BAKE
 float lum(vec3 c){ return dot(c,vec3(.3,.59,.11)); }
 `;
+const BAKE = LIB + `float w(vec2 p, float n){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec2 a=mod(i,n), b=mod(i+1.,n); vec4 k=vec4(texelFetch(nz,ivec2(a),0).r,texelFetch(nz,ivec2(b.x,a.y),0).r,texelFetch(nz,ivec2(a.x,b.y),0).r,texelFetch(nz,ivec2(b),0).r); return mix(mix(k.x,k.y,f.x),mix(k.z,k.w,f.x),f.y); }
+void main(){ vec2 p=gl_FragCoord.xy/16.; o=vec4(w(p,32.)*.55+w(p*2.+vec2(7.,3.),64.)*.3+w(p*4.+vec2(3.,11.),128.)*.15); }`;
 // One painting. kind: 0 still, 1 grass field, 2 rooted blades, 3 leaves, 4 water, 5 cloud
 const LAYER = LIB + `uniform sampler2D tex; uniform vec4 box; uniform int kind; uniform float a, blur, edge, sat, rot; uniform vec3 tint; uniform vec4 clip, haze;
 void main(){ vec2 P=uv*res, q=(P-box.xy)/box.zw; if(P.x<clip.x||P.x>clip.y) discard; if(rot!=0.){ vec2 d=(q-.5)*box.zw; float C=cos(rot), S=sin(rot); q=vec2(d.x*C+d.y*S,d.y*C-d.x*S)/box.zw+.5; } if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) discard; vec2 s=q; float ar=box.z/abs(box.w); if(kind==6) s.x+=(vn(vec2(uv.x*50.,uv.y*330.-t*1.3))-.5)*.09*(1.2-q.y);
@@ -43,7 +45,7 @@ const GLOW = LIB + `uniform sampler2D s; uniform vec2 src; uniform float rays, t
 const BLUR = LIB + `uniform sampler2D s; uniform vec2 d, top; uniform vec4 veil; void main(){ vec3 c=texture(s,uv).rgb*.2; float w[4]=float[4](.17,.12,.07,.04); for(int i=0;i<4;i++){ vec2 q=d*(float(i)*1.7+1.); c+=(texture(s,uv+q).rgb+texture(s,uv-q).rgb)*w[i]; } float vs=1.; if(d.y>0.){ // the shade the controls sit in: leaf-edged, and part of the picture. Soft, so worked out small and kept in the alpha
   vec2 a=uv*vec2(res.x/res.y,1.); float n=(fb(a*3.2+vec2(t*.02,0.))-.5)*.3+(fb(a*11.+vec2(0.,t*.05))-.5)*.09; vs=max(smoothstep(veil.y,veil.x,uv.x+n*(veil.y-veil.x)*1.4),smoothstep(veil.z,veil.w,uv.y+n*(veil.w-veil.z)*1.4)); vs=max(vs,smoothstep(top.x,0.,uv.y+n*top.x)*top.y); }
   o=vec4(c,vs); }`;
-const GRADE = LIB + `uniform sampler2D s, g; uniform vec3 warm, cool; uniform vec2 src; uniform float bloom, dim, zoom; uniform vec3 vcol; void main(){ vec2 z=(uv-.5)*zoom+.5; vec3 c=texture(s,z).rgb, b=texture(g,z).rgb; float vs=texture(g,uv).a; c=1.-(1.-c)*(1.-b*bloom);
+const GRADE = LIB + `uniform sampler2D s, g; uniform vec3 warm, cool; uniform vec2 src; uniform float bloom, dim, zoom; uniform vec2 slide; uniform vec3 vcol; void main(){ vec2 z=(uv-.5)*zoom+.5+slide; vec3 c=texture(s,z).rgb; vec4 gl=texture(g,uv); vec3 b=gl.rgb; float vs=gl.a; c=1.-(1.-c)*(1.-b*bloom);
   vec2 p=(uv-src)*vec2(res.x/res.y,1.); float f=exp(-dot(p,p)*1.15); c=1.-(1.-c)*(1.-warm*f*.34); c*=mix(vec3(1.),cool,smoothstep(.55,1.75,length(p))*.5);
   c=mix(c,c*vcol+vcol*vcol*.025,vs);
   float l=lum(c); c=mix(c,c*c*(3.-2.*c),.16); c=mix(vec3(lum(c)),c,1.05); c+=(h1(uv*res+fract(t)*91.)-.5)*.016; o=vec4(c*(1.-dim),1.); }`;
@@ -81,7 +83,7 @@ const SEEN = {}, tint3 = c => SEEN[c] ||= rgb(c), HUGE = /^(sky|hills|meadow|cle
 const NOVEIL = { box: [-2, -1, 2, 3], col: [1, 1, 1], top: [.1, 0] };
 export class Film {
   constructor(canvas) {
-    this.c = canvas; this.t = 7; this.img = {}; this.cap = +sessionStorage.getItem('lb-cap') || 1.5; this.slow = 0; this.cam = [0, 0]; this.zoom = 1; this.fine = true;
+    this.c = canvas; this.t = 7; this.img = {}; this.cap = +sessionStorage.getItem('lb-cap') || 1.5; this.slow = 0; this.cam = [0, 0]; this.zoom = 1; this.fine = true; this.eager = true; // before the first frame, each painting goes to the graphics chip as it lands
     const g = this.g = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
     this.cels = [0, 1, 2].map(() => { const e = document.createElement('canvas'); return { e, x: e.getContext('2d'), tex: null }; });
     if (!g) { this.x = canvas.getContext('2d'); return; }
@@ -91,7 +93,7 @@ export class Film {
   setup() {
     const g = this.g, sh = (type, src) => { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); return s; };
     const prog = (fs, vs = VS) => { const p = g.createProgram(); g.attachShader(p, sh(g.VERTEX_SHADER, vs)); g.attachShader(p, sh(g.FRAGMENT_SHADER, fs)); g.bindAttribLocation(p, 0, 'p'); g.linkProgram(p); return { p, u: {} }; };
-    this.p = Object.fromEntries(Object.entries({ LAYER: [LAYER], CEL: [CEL], OVER: [OVER], GLOW: [GLOW], BLUR: [BLUR], GRADE: [GRADE], AIR: [AIR, AIRV], LAMP: [LAMP, LAMPV] }).map(([k, v]) => [k, prog(...v)])); this.primed = false; this.par = g.getExtension('KHR_parallel_shader_compile');
+    this.p = Object.fromEntries(Object.entries({ BAKE: [BAKE], LAYER: [LAYER], CEL: [CEL], OVER: [OVER], GLOW: [GLOW], BLUR: [BLUR], GRADE: [GRADE], AIR: [AIR, AIRV], LAMP: [LAMP, LAMPV] }).map(([k, v]) => [k, prog(...v)])); this.primed = false; this.par = g.getExtension('KHR_parallel_shader_compile');
     const N = new Uint8Array(131072); let n = 9; for (let i = 0; i < 131072; i++) { n = Math.imul(n ^ n >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0; N[i] = (n ^ n >>> 13) >>> 24; }
     this.nz = g.createTexture(); g.activeTexture(g.TEXTURE7); g.bindTexture(g.TEXTURE_2D, this.nz); g.texImage2D(g.TEXTURE_2D, 0, g.RG8, 256, 256, 0, g.RG, g.UNSIGNED_BYTE, N); for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR); g.activeTexture(g.TEXTURE0);
     const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3, 0, 0, 0, 0, 0, 0]), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
@@ -100,26 +102,32 @@ export class Film {
   // The shaders are built off to one side. now: do not ask, just finish
   prime(now) {
     if (this.primed || !this.g) return true; const g = this.g, all = Object.values(this.p); if (!now && this.par && !all.every(({ p }) => g.getProgramParameter(p, this.par.COMPLETION_STATUS_KHR))) return false;
-    for (const { p, u } of all) { if (!g.getProgramParameter(p, g.LINK_STATUS)) { if (g.isContextLost()) return false; throw new Error(g.getProgramInfoLog(p) || g.getAttachedShaders(p).map(s => g.getShaderInfoLog(s)).join()); } for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i++) { const a = g.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = [g.getUniformLocation(p, a.name), a.type]; } if (u.nz) { g.useProgram(p); g.uniform1i(u.nz[0], 7); } }
+    for (const { p, u } of all) { if (!g.getProgramParameter(p, g.LINK_STATUS)) { if (g.isContextLost()) return false; throw new Error(g.getProgramInfoLog(p) || g.getAttachedShaders(p).map(s => g.getShaderInfoLog(s)).join()); } for (let i = 0; i < g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i++) { const a = g.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = [g.getUniformLocation(p, a.name), a.type]; } g.useProgram(p); if (u.nz) g.uniform1i(u.nz[0], 7); if (u.fz) g.uniform1i(u.fz[0], 6); }
+    const n = g.createTexture(), f = g.createFramebuffer(); g.activeTexture(g.TEXTURE6); g.bindTexture(g.TEXTURE_2D, n); g.texStorage2D(g.TEXTURE_2D, 1, g.R8, 512, 512); for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR);
+    g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, n, 0); g.useProgram(this.p.BAKE.p); g.viewport(0, 0, 512, 512); g.drawArrays(g.TRIANGLES, 0, 3); g.deleteFramebuffer(f); g.activeTexture(g.TEXTURE0);
     return this.primed = true;
   }
   tex(mip = true) { const g = this.g, t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_MIN_FILTER, mip ? g.LINEAR_MIPMAP_LINEAR : g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, v); return t; }
   // Paintings are unpacked off the main thread, then handed to the graphics chip and let go
   load(name) {
     if (!this.g || !self.createImageBitmap) return this.plainLoad(name); const o = this.img[name] ||= {}; if (o.p) return o;
-    o.p = fetch(this.url(name)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'premultiply', ...(innerWidth <= 760 && HUGE.test(name) ? { resizeWidth: 1700, resizeQuality: 'high' } : {}) }).catch(() => createImageBitmap(b))).then(e => { o.el = e; o.ok = true; }).catch(() => { this.img[name] = {}; return this.plainLoad(name).p; }); return o;
+    o.p = fetch(this.url(name)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'premultiply', ...(innerWidth <= 760 && HUGE.test(name) ? { resizeWidth: 1700, resizeQuality: 'high' } : {}) }).catch(() => createImageBitmap(b))).then(e => { o.el = e; o.ok = true; if (this.eager && !this.lost) { this.g.activeTexture(this.g.TEXTURE0); this.paint(o); } }).catch(() => { this.img[name] = {}; return this.plainLoad(name).p; }); return o;
   }
   paint(o) { if (o.tex || !o.ok) return; const g = this.g; o.tex = this.tex(); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, o.el); g.generateMipmap(g.TEXTURE_2D); o.el.close?.(); }
   ready(sc) { return sc.layers.every(l => (l.when && !l.when()) || this.load(l.img).ok) && this.prime(); }
   // One painting at a time, in the gaps between frames, so that a change of scene never waits
-  async warm(list) { for (const n of list) this.load(n); for (const n of list) { const o = this.load(n); await o.p; await new Promise(r => (self.requestIdleCallback || setTimeout)(r, { timeout: 900 })); if (this.g && !this.lost && this.img[n]?.ok) { this.g.activeTexture(this.g.TEXTURE0); this.paint(this.img[n]); } } }
+  async warm(list) {
+    if (this.g && this.primed && !this.lost && !this.band) { // the first change of scene should not have to build anything
+      const F = this.fb; this.band = [0, 1]; this.use('OVER', F.c, { m: .5, dir: 1 }, { a: F.b.tex, b: F.a.tex }); this.use('AIR', F.c, { sort: 0 }, {}, 1); this.band = null; for (const i of [1, 2]) if (!this.cels[i].tex) { this.cels[i].cam ||= [0, 0]; this.upload(i); }
+    }
+    for (const n of list) this.load(n); for (const n of list) { const o = this.load(n); await o.p; await new Promise(r => (self.requestIdleCallback || setTimeout)(r, { timeout: 900 })); if (this.g && !this.lost && this.img[n]?.ok) { this.g.activeTexture(this.g.TEXTURE0); this.paint(this.img[n]); } } }
   plainLoad(name) { const o = this.img[name] ||= {}; if (!o.el) { o.el = new Image(); o.el.decoding = 'async'; o.p = new Promise(r => { o.el.onload = () => { o.ok = true; r(); }; o.el.onerror = r; }); o.el.src = this.url(name); } return o; }
   url(n) { return `art/${n}.webp`; }
   target(w, h, deep = 1) { const g = this.g, tex = this.tex(deep > 1); g.texStorage2D(g.TEXTURE_2D, deep, g.RGBA8, w, h); const f = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, tex, 0); return { tex, f, w, h }; }
   size() {
     const w = innerWidth, h = innerHeight, d = Math.min(this.cap, devicePixelRatio || 1, 2300 / Math.max(w, h)); if (this.w === w && this.h === h && this.d === d) return; Object.assign(this, { w, h, d }); const W = this.W = Math.round(w * d), H = this.H = Math.round(h * d);
     this.c.width = W; this.c.height = H; for (const c of this.cels) { c.e.width = W; c.e.height = H; c.fresh = true; if (c.tex) { this.g.deleteTexture(c.tex); c.tex = null; } } const g = this.g; if (!g) return;
-    for (const f of Object.values(this.fb || {})) { g.deleteTexture(f.tex); g.deleteFramebuffer(f.f); } const q = 4; this.beat = false; this.kept = null; this.fb = { a: this.target(W, H, 4), b: this.target(W, H, 4), c: this.target(W, H, 4), s: this.target(W / q | 0, H / q | 0, 4), g1: this.target(W / q | 0, H / q | 0), g2: this.target(W / q | 0, H / q | 0) };
+    for (const f of Object.values(this.fb || {})) { g.deleteTexture(f.tex); g.deleteFramebuffer(f.f); } const q = 4; this.stale = true; this.have = {}; this.at = [...this.cam]; this.fb = { a: this.target(W, H, 4), b: this.target(W, H, 4), c: this.target(W, H, 4), s: this.target(W / q | 0, H / q | 0, 4), g1: this.target(W / q | 0, H / q | 0), g2: this.target(W / q | 0, H / q | 0) };
   }
   // A cleared drawing surface in CSS pixels.
   cel(i) { const { e, x } = this.cels[i]; this.cels[i].fresh = true; this.cels[i].cam = [...this.cam]; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, e.width, e.height); x.setTransform(this.d, 0, 0, this.d, 0, 0); x.dpr = this.d; return x; }
@@ -145,25 +153,28 @@ export class Film {
     if (m < 1 && sc.sweep && !isStill()) this.use('AIR', to, { wind: [-dir * .75, .1], k, boost: Math.sin(m * Math.PI), area: [-.05, 1.05, 11, 1], c1: tint3(sc.sweep[0]), c2: tint3(sc.sweep[1]), sort: sc.sweep[2] }, {}, 110);
     g.disable(g.BLEND);
   }
-  upload(i) { const g = this.g, c = this.cels[i]; if (!c.fresh && c.tex) return c; c.fresh = false; g.activeTexture(g.TEXTURE0); if (!c.tex) { c.tex = this.tex(); g.texStorage2D(g.TEXTURE_2D, 6, g.RGBA8, this.W, this.H); } g.bindTexture(g.TEXTURE_2D, c.tex); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, c.e); g.generateMipmap(g.TEXTURE_2D); return c; }
+  upload(i) { const g = this.g, c = this.cels[i]; if (!c.fresh && c.tex) return c; c.fresh = false; g.activeTexture(g.TEXTURE0); if (!c.tex) { c.tex = this.tex(); g.texStorage2D(g.TEXTURE_2D, 5, g.RGBA8, this.W, this.H); } g.bindTexture(g.TEXTURE_2D, c.tex); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, g.RGBA, g.UNSIGNED_BYTE, c.e); g.generateMipmap(g.TEXTURE_2D); return c; }
   copy(a, b) { const g = this.g; g.bindFramebuffer(g.READ_FRAMEBUFFER, a.f); g.bindFramebuffer(g.DRAW_FRAMEBUFFER, b.f); g.blitFramebuffer(0, 0, a.w, a.h, 0, 0, b.w, b.h, g.COLOR_BUFFER_BIT, a.w === b.w ? g.NEAREST : g.LINEAR); }
   // A small copy of the picture, for the colour that spills on to whoever stands in it
   spill(from) { const g = this.g, s = this.fb.s; this.copy(from, s); g.activeTexture(g.TEXTURE0); this.mips(s); }
   light(sc, c, to) { const g = this.g, L = sc.light, s = L.sun, m = Math.hypot(...s); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); this.use('CEL', to, { sun: [s[0] / m, s[1] / m], key: tint3(L.key), fill: tint3(L.fill), rim: tint3(L.rim), dapple: L.dapple || 0, water: L.water ? L.water(this.w, this.h) / this.h : 0, lamp: L.lamp ? L.lamp(this.w, this.h) : [0, 0, 0, 0], k: this.d, off: [(this.cam[0] - c.cam[0]) / this.w, (this.cam[1] - c.cam[1]) * .5 / this.h] }, { bg: this.fb.s.tex, cel: c.tex }); g.disable(g.BLEND); }
   shot(sc, i, to) { this.layers(sc, to, false); this.air(sc, to, 1, 1, true); this.spill(to); this.light(sc, this.upload(i), to); }
   // now/was: scenes; m: 0..1 progress of the change; the third cel is whoever is flying between them
-  frame(dt, now, was, m, dir, flying, dim = 0, veil = NOVEIL, hold = false) { // a new scene wipes in from dir
+  frame(dt, now, was, m, dir, flying, dim = 0, veil = NOVEIL, paint = [true, true]) { // a new scene wipes in from dir
     if (this.lost) return; if (!this.g) return this.plain(now, flying, veil); if (!this.primed && !this.prime(true)) return;
-    const F = this.fb, g = this.g; let out = F.a; // half way through a wipe, each scene is only painted on its own side of the edge
-    const edge = m * 1.5 - .25, side = (a, b) => { const [p, q] = dir > 0 ? [a, b] : [1 - b, 1 - a]; this.band = [Math.max(0, Math.floor(p * this.W)), Math.min(this.W, Math.ceil(q * this.W))]; }; if (was) side(-1, edge + .3);
-    // The whole painting is held for two frames, like the drawings on it. A copy waits in b while the air moves over a.
-    const held = hold && !was && !flying && this.kept === now;
-    if (held) this.copy(F.b, F.a); else { this.shot(now, 0, F.a); this.layers(now, F.a, true); if (was || flying) this.kept = null; else { this.copy(F.a, F.b); this.kept = now; } } this.band = null;
-    if (was) { side(edge - .3, 2); if (this.band[1] > this.band[0]) { this.shot(was, 1, F.b); this.layers(was, F.b, true); } this.band = null; this.use('OVER', F.c, { m, dir }, { a: F.b.tex, b: F.a.tex }); out = F.c; }
-    if (flying) this.light(now, this.upload(2), out);
-    this.air(now, out, m, dir); const L = now.light, src = L.src(this.w, this.h), s = [src[0] / this.w, src[1] / this.h];
-    if (this.beat = held || !this.beat) { this.mips(out); this.use('GLOW', F.g1, { src: s, rays: this.fine ? L.rays || 0 : 0, thr: L.thr ?? .78 }, { s: out.tex }); this.use('BLUR', F.g2, { d: [1.5 / F.g1.w, 0] }, { s: F.g1.tex }); this.use('BLUR', F.g1, { d: [0, 1.5 / F.g1.h], veil: veil.box, top: veil.top }, { s: F.g2.tex }); } // bloom is soft and slow: the frames in between will do
-    this.use('GRADE', null, { warm: tint3(L.warm), cool: tint3(L.cool), src: s, bloom: L.bloom ?? .3, dim, zoom: this.zoom, vcol: veil.col }, { s: out.tex, g: F.g1.tex }); 
+    // A painting is kept clean and used again until it is due to be repainted; the wipe, the fliers, the air and a drifting camera go over a copy.
+    // In a wipe the new scene is in a and the old one in b, each painted only on its own side of the edge (and a little beyond). Otherwise the scene is in b.
+    const F = this.fb, H = this.have, cam = this.cam, edge = m * 1.5 - .25, ahead = edge + .3, put = (sc, i, to, key) => { this.shot(sc, i, to); this.layers(sc, to, true); H[key] = sc; if (sc === now) this.at = [...cam]; }; let out, drew = false;
+    const side = (a, b) => { const [p, q] = dir > 0 ? [a, b] : [1 - b, 1 - a]; this.band = [Math.max(0, Math.floor(p * this.W)), Math.min(this.W, Math.ceil(q * this.W))]; };
+    if (was) {
+      if (paint[0] || H.a !== now || (this.cov < 1 && ahead > this.cov)) { this.cov = ahead + .3; side(-1, this.cov); put(now, 0, F.a, 'a'); drew = true; }
+      if (paint[1] || H.b !== was) { side(edge - .3, 2); if (this.band[1] > this.band[0]) put(was, 1, F.b, 'b'); }
+      this.band = null; this.use('OVER', out = F.c, { m, dir }, { a: F.b.tex, b: F.a.tex });
+    } else { if (paint[0] || H.b !== now) { put(now, 0, F.b, 'b'); drew = true; } H.a = null; this.copy(F.b, out = F.a); }
+    this.cam = this.at; if (flying) this.light(now, this.upload(2), out); this.air(now, out, m, dir); this.cam = cam;
+    const L = now.light, src = L.src(this.w, this.h), s = [src[0] / this.w, src[1] / this.h];
+    if (this.stale) { this.stale = false; this.mips(out); this.use('GLOW', F.g1, { src: s, rays: this.fine ? L.rays || 0 : 0, thr: L.thr ?? .78 }, { s: out.tex }); this.use('BLUR', F.g2, { d: [1.5 / F.g1.w, 0] }, { s: F.g1.tex }); this.use('BLUR', F.g1, { d: [0, 1.5 / F.g1.h], veil: veil.box, top: veil.top }, { s: F.g2.tex }); } else this.stale = drew; // bloom is soft and slow: the frames in between will do
+    this.use('GRADE', null, { warm: tint3(L.warm), cool: tint3(L.cool), src: s, bloom: L.bloom ?? .3, dim, zoom: this.zoom, slide: [(cam[0] - this.at[0]) * .6 / this.w, (cam[1] - this.at[1]) * .3 / this.h], vcol: veil.col }, { s: out.tex, g: F.g1.tex }); 
   }
   // Drop resolution, then rays, if this machine cannot keep up.
   pace(raf) { if (document.hidden || raf <= 0) return; this.slow = this.slow * .97 + (raf > .045 ? 1 : 0) * .03; if (this.slow > .6 && this.t > 3 && this.d > .75) { this.slow = 0; if (this.d > 1) this.cap = 1; else if (this.fine) this.fine = false; else this.cap = .75; try { sessionStorage.setItem('lb-cap', this.cap); } catch {} this.size(); } }

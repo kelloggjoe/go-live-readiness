@@ -8,6 +8,9 @@
 <meta name="description" content="Short posture workouts, a weekly plan and a desk timer, with a crowd of small creatures cheering you on.">
 <meta name="theme-color" content="#2f4a3c">
 <link rel="icon" href="art/icon.png">
+<link rel="apple-touch-icon" href="art/app-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Posture">
 <link rel="preload" href="fonts/darumadrop.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="src/main.js">
@@ -23,6 +26,7 @@
 <link rel="modulepreload" href="src/store.js">
 <link rel="modulepreload" href="src/sound.js">
 <link rel="modulepreload" href="src/player.js">
+<link rel="modulepreload" href="src/remind.js">
 </head>
 <body>
 <!-- The title as three brush drawings of the same words. Flipping between them gives the wobble of a hand-drawn line -->
@@ -61,7 +65,7 @@
 </section>
 <section id="week" role="tabpanel" aria-labelledby="t-week" hidden>
   <div class="weekhead"><h2>Your week, seven stops</h2>
-    <div class="two"><label for="plans">Plan<select id="plans"></select></label><label for="ramp">Training week<select id="ramp"></select></label></div></div>
+    <div class="two"><label for="plans">Plan<select id="plans"></select></label><label for="ramp">Training week<select id="ramp"></select></label><button id="remind" class="btn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.2a5.2 5.2 0 0 0-5.2 5.2v3.4L5 16.2h14l-1.8-3.4V9.4A5.2 5.2 0 0 0 12 4.2zM10 18.5a2.1 2.1 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="remindT">Remind me</span></button></div></div>
   <div id="stops" role="group" aria-label="Days"></div>
   <div class="card ticket">
     <div class="tday"><h3 id="tkDay"></h3><p id="tkState"></p></div>
@@ -93,6 +97,7 @@
     <div class="pend"><button id="pDone" class="btn main"><b>Done</b></button><button id="pWeek" class="btn">See the week</button></div>
   </div>
 </div>
+<aside id="nudge" role="status" hidden><canvas id="nudgeC" width="130" height="140" aria-hidden="true"></canvas><div><h3 id="nudgeT"></h3><p id="nudgeB"></p><button id="nudgeGo" class="btn main"><b>Start</b></button><button id="nudgeLater" class="btn">In 10 minutes</button></div><button id="nudgeX" class="round" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></aside>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

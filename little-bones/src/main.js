@@ -3,6 +3,7 @@ import { MOVES, WORKOUTS, HABITS, RAMP, minutes } from './moves.js';
 import { state, save, on, PLANS, daysOf, doneOn } from './store.js';
 import * as snd from './sound.js';
 import { show, go, start, small, view, scenes, poke, film } from './show.js';
+import { reminders, fell } from './remind.js';
 import { PICS, fetchPics } from './life.js';
 import { S, DECK } from './scenes.js';
 import { openPlayer, playing } from './player.js';
@@ -85,7 +86,7 @@ export const debug = {};
 {
   const A = S.desk, title = document.title, total = () => state.desk * 60000, text = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; }; let began = 0;
   $('sitLen').innerHTML = [20, 30, 45].map(n => `<button data-n="${n}">${n} min</button>`).join('');
-  const tick = () => { const left = A.mode === 'run' ? began + total() - Date.now() : A.mode === 'down' ? 0 : total(); $('sitTime').textContent = text(left); A.frac = A.mode === 'run' ? clamp(1 - left / total()) : 0; if (A.mode === 'run' && left <= 0) { A.mode = 'down'; A.since = show.t; document.title = `Time to stand · ${title}`; for (let k = 0; k < 9; k++) snd.squeak(1 - k / 9, .09, .15 + k * .07); snd.rest(); paint(); } else if (A.mode === 'run') document.title = `${text(left)} · ${title}`; };
+  const tick = () => { const left = A.mode === 'run' ? began + total() - Date.now() : A.mode === 'down' ? 0 : total(); $('sitTime').textContent = text(left); A.frac = A.mode === 'run' ? clamp(1 - left / total()) : 0; if (A.mode === 'run' && left <= 0) { A.mode = 'down'; A.since = show.t; document.title = `Time to stand · ${title}`; for (let k = 0; k < 9; k++) snd.squeak(1 - k / 9, .09, .15 + k * .07); snd.rest(); fell(); paint(); } else if (A.mode === 'run') document.title = `${text(left)} · ${title}`; };
   const paint = () => { A.stars = state.stars; press($('sitLen'), b => +b.dataset.n === state.desk); $('jarNote').textContent = state.stars ? `${state.stars} sugar ${state.stars === 1 ? 'star' : 'stars'} in the jar, one for each move you finished.` : 'The jar fills with one sugar star for each move you finish.'; $('sitGo').firstChild.textContent = A.mode === 'idle' ? 'Start sitting' : A.mode === 'run' ? 'I stood up, reset' : 'I moved, stack up'; $('sitStop').hidden = A.mode === 'idle'; tick(); };
   $('sitGo').addEventListener('click', () => { const fell = A.mode === 'down'; A.mode = 'run'; began = Date.now(); A.since = fell ? show.t : 0; snd.go(); setTimeout(() => snd.chatter(8), 900); paint(); }); $('sitStop').addEventListener('click', () => { A.since = A.mode === 'down' ? show.t : 0; A.mode = 'idle'; document.title = title; paint(); });
   $('sitLen').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { save({ desk: +b.dataset.n }); snd.squeak(.4); } }); on(paint); paint(); setInterval(tick, 500);
@@ -94,5 +95,6 @@ export const debug = {};
 
 const note = () => { const id = todays() || 'desk'; $('todayNote').textContent = `${WORKOUTS[id].name}, ${minutes(id, work())} min`; for (const b of [$('sound'), $('pSound')]) b.setAttribute('aria-pressed', state.sound); }; note(); on(note);
 $('startToday').addEventListener('click', () => openPlayer(todays() || 'desk')); $('pWeek').addEventListener('click', () => tab('week'));
-tab(location.hash.slice(1) || 'home'); show.onopen = () => setTimeout(async () => { const near = Object.values(scenes).flatMap(s => s.layers.filter(l => !l.when || l.when()).map(l => l.img)); if (navigator.connection?.saveData) return; await film.warm(new Set(near)); await fetchPics(Object.values(PICS).flat()); }, 500); start();
+reminders(openPlayer); const asked = /^#go-(\w+)$/.exec(location.hash)?.[1]; if (asked) history.replaceState(null, '', location.pathname + location.search); // opened from a reminder
+tab(location.hash.slice(1) || 'home'); if (asked && Object.hasOwn(WORKOUTS, asked)) openPlayer(asked); show.onopen = () => setTimeout(async () => { const near = Object.values(scenes).flatMap(s => s.layers.filter(l => !l.when || l.when()).map(l => l.img)); if (navigator.connection?.saveData) return; await film.warm(new Set(near)); await fetchPics(Object.values(PICS).flat()); }, 500); start();
 Object.assign(debug, { S, show });

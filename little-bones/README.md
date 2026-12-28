@@ -34,3 +34,7 @@ No build step. Browsers block JavaScript modules opened straight from disk, so s
 To add an exercise, give it two or more key poses in `MOVES` and list its id in a workout.
 
 Progress stays in the browser's local storage. Fonts are Darumadrop One and Zen Maru Gothic, both under the SIL Open Font License.
+
+## Reminders
+
+`src/remind.js` and `sw.js`. With the sender in `_posture-push/` of the portfolio repo deployed, reminders arrive with the page closed. Without it, they fire while the page is open in a tab.
