@@ -48,9 +48,9 @@ for (const [id, m] of Object.entries(MOVES)) { m.id = id; m.cycle = m.keys.reduc
 
 // Pose at time t. Also says which key we are heading to and how far along we are.
 export function at(m, t) {
-  t %= m.cycle; const n = m.keys.length;
-  for (let i = 0; i < n; i++) { const [p, go, hold] = m.keys[i], prev = m.keys[(i + n - 1) % n][0]; if (t < go) return { pose: lerpPose(prev, p, ease(t / go)), key: i, hold: 0 }; t -= go; if (t < hold) return { pose: p, key: i, hold: t / hold }; t -= hold; }
-  return { pose: m.keys[0][0], key: 0, hold: 0 };
+  t = (t % m.cycle + m.cycle) % m.cycle; const n = m.keys.length;
+  for (let i = 0; i < n; i++) { const [p, go, hold] = m.keys[i], prev = m.keys[(i + n - 1) % n][0]; if (t < go) return { pose: lerpPose(prev, p, ease(t / go)), key: i, hold: 0, v: i % 2 ? ease(t / go) : 1 - ease(t / go) }; t -= go; if (t < hold) return { pose: p, key: i, hold: t / hold, v: i % 2 }; t -= hold; }
+  return { pose: m.keys[0][0], key: 0, hold: 0, v: 0 };
 }
 
 export const WORKOUTS = {

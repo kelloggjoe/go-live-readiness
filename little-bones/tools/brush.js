@@ -83,7 +83,7 @@ export function cloud(x, spheres, colour, { light = [-.52, -.7, .5], base = 1e9,
 }
 
 // Leaves: dabs laid dark to light, the light ones only where a clump faces the sun.
-export function foliage(x, clumps, pal, { size = 9, density = 1, seed = 5, light = [-.6, -.8], long = 1.7 } = {}) {
+export function foliage(x, clumps, pal, { size = 9, density = 1, seed = 5, light = [-.6, -.8], long = 1.7, mass = 0 } = {}) { // mass: 0..1, how far leaves gather into big quiet shapes, with detail only on lit edges
   const r = rng(seed), m = Math.hypot(...light), lx = light[0] / m, ly = light[1] / m;
   pal.forEach((colour, layer) => {
     const f = layer / (pal.length - 1);
@@ -91,7 +91,7 @@ export function foliage(x, clumps, pal, { size = 9, density = 1, seed = 5, light
       const n = c.r * c.r * .055 * density * (9 / size) ** 2 * mix(1.5, .75, f);
       for (let i = 0; i < n; i++) {
         const a = r() * TAU, d = Math.sqrt(r()) * c.r * (1 + (r() < .12 ? r() * .16 : 0)), ex = Math.cos(a) * d, ey = Math.sin(a) * d * (c.sq || .82);
-        const lit = (ex * lx + ey * ly) / c.r * .75 + .42 + (noise((c.x + ex) * .022, (c.y + ey) * .022) - .5) * 1.05;
+        const lit = (ex * lx + ey * ly) / c.r * .75 + .42 + (noise((c.x + ex) * .022, (c.y + ey) * .022) - .5) * mix(1.05, .42, mass) + mass * ((fbm((c.x + ex) * .0062 + seed, (c.y + ey) * .0085, 2) - .5) * 1.5 - .1);
         if (lit < f * .95 - .04) continue;
         const col = hex(colour), j = r.range(-11, 11);
         x.fillStyle = css([col[0] + j, col[1] + j, col[2] + j * .6], layer ? .9 : 1);
@@ -106,17 +106,14 @@ export function blade(x, bx, by, h, lean, w, colour) {
   x.fillStyle = colour; x.beginPath(); x.moveTo(bx - w / 2, by); x.quadraticCurveTo(bx + lean * .25 - w * .3, by - h * .6, bx + lean, by - h); x.quadraticCurveTo(bx + lean * .3 + w * .5, by - h * .5, bx + w / 2, by); x.fill();
 }
 
-// Fractal bough for trunks and branches
+// Fractal bough: one tapering limb at a time, then long broken strokes of bark along it
 export function bough(x, px, py, a, len, w, depth, r, colour, tips) {
-  const steps = 7; let ax = px, ay = py;
-  for (let i = 0; i < steps; i++) {
-    const nx = ax + Math.cos(a) * len / steps, ny = ay + Math.sin(a) * len / steps, ww = mix(w, w * .62, i / steps);
-    x.strokeStyle = colour(0); x.lineWidth = ww; x.beginPath(); x.moveTo(ax, ay); x.lineTo(nx, ny); x.stroke();
-    x.strokeStyle = colour(1); x.lineCap = 'butt'; x.lineWidth = ww * .3; x.beginPath(); x.moveTo(ax - ww * .24, ay - ww * .12); x.lineTo(nx - ww * .24, ny - ww * .12); x.stroke(); x.lineCap = 'round';
-    ax = nx; ay = ny; a += r.gauss() * .16;
-  }
+  const n = 14, pts = [[px, py]]; let ax = px, ay = py; for (let i = 0; i < n; i++) { ax += Math.cos(a) * len / n; ay += Math.sin(a) * len / n; pts.push([ax, ay]); a += r.gauss() * .085; }
+  const at = (t, s) => { const i = Math.min(n - 1, t * n | 0), f = t * n - i, [x0, y0] = pts[i], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0) || 1, h = mix(w, w * .55, t) * .5 * s; return [mix(x0, x1, f) - (y1 - y0) / l * h, mix(y0, y1, f) + (x1 - x0) / l * h]; };
+  x.fillStyle = colour(0); x.beginPath(); for (let i = 0; i <= n * 2; i++) x.lineTo(...at(i / n / 2 * .999, -1)); for (let i = n * 2; i >= 0; i--) x.lineTo(...at(i / n / 2 * .999, 1)); x.closePath(); x.fill(); x.beginPath(); x.arc(ax, ay, w * .28, 0, TAU); x.fill();
+  const up = Math.cos(a) > 0 ? -1 : 1, lo = hex(colour(0)), hi = hex(colour(1)); for (let i = 0; i < len * .55; i++) { const s = r.range(-.85, .85), t = r.range(0, .8), l = r.range(.08, .24), k = clamp(.42 + s * up * .5 + r.gauss() * .16); x.strokeStyle = css([0, 1, 2].map(j => mix(lo[j] * .8, hi[j], k)), .5); x.lineWidth = w * r.range(.03, .1); x.beginPath(); x.moveTo(...at(t, s)); x.quadraticCurveTo(...at(t + l / 2, s + r.range(-.06, .06)), ...at(Math.min(.99, t + l), s)); x.stroke(); }
   if (depth <= 0) { tips.push([ax, ay]); return; }
-  for (const s of [-1, 1]) bough(x, ax, ay, a + s * r.range(.25, .7), len * r.range(.62, .82), w * .6, depth - 1, r, colour, tips);
+  for (const s of [-1, 1]) bough(x, ax, ay, a + s * r.range(.25, .7), len * r.range(.62, .82), w * .55, depth - 1, r, colour, tips);
 }
 export function grain(x, amt = 7, seed = 3) {
   const { width: w, height: h } = x.canvas, id = x.getImageData(0, 0, w, h), d = id.data;

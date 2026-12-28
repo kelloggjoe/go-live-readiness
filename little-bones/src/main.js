@@ -1,126 +1,95 @@
-import { draw, setStill, clamp, mix, ease, TAU } from './sprite.js';
-import { solve, figure, props, shadow, lerpPose } from './rig.js';
-import { MOVES, WORKOUTS, HABITS, RAMP, at, minutes } from './moves.js';
-import { stage, start, lookFrom, pointer } from './stage.js';
-import { Troupe, glyph, meadow, pyramids } from './troupe.js';
-import { state, save, on } from './store.js';
+import { bone, setStill, clamp, LOOK } from './sprite.js';
+import { MOVES, WORKOUTS, HABITS, RAMP, minutes } from './moves.js';
+import { state, save, on, PLANS, daysOf, doneOn } from './store.js';
 import * as snd from './sound.js';
-import { openPlayer } from './player.js';
-import { initWeek, todays } from './week.js';
-import { initDesk } from './desk.js';
+import { show, go, start, small, view, scenes, poke, film } from './show.js';
+import { S, RAIL } from './scenes.js';
+import { openPlayer, playing } from './player.js';
 
-export const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id), TABS = ['home', 'posture', 'workouts', 'week', 'desk'];
 const calm = matchMedia('(prefers-reduced-motion:reduce)'); setStill(calm.matches); calm.addEventListener('change', () => setStill(calm.matches));
-const work = () => RAMP[state.level], D = Math.PI / 180;
+const work = () => RAMP[state.level], press = (box, f) => [...box.children].forEach(b => b.setAttribute('aria-pressed', f(b)));
 
-/* sound button and top bar */
-const syncSound = () => $('sound').setAttribute('aria-pressed', state.sound);
-$('pSound').innerHTML = $('sound').innerHTML;
+/* tabs */
+const LABEL = { home: 'A tall spine of small ivory vertebra creatures in a summer meadow, while others carry a strawberry, topple over and nap', posture: 'A see-through forest spirit, held up by small vertebra creatures, moving between slumped and tall', workouts: 'A forest spirit demonstrating the chosen exercise while small creatures copy it badly', week: 'A train made of small creatures crossing a shallow sea, stopping at one platform for each day', desk: 'A tower of small creatures on a desk at night inside a ring of others' };
+export function tab(id, focus) {
+  if (!TABS.includes(id)) id = 'home'; for (const t of TABS) { $(t).hidden = t !== id; const b = $('t-' + t); b.setAttribute('aria-selected', t === id); b.tabIndex = t === id ? 0 : -1; } document.body.dataset.tab = id; $('film').setAttribute('aria-label', LABEL[id]); if (focus) $('t-' + id).focus({ preventScroll: true });
+  go(id); if (location.hash.slice(1) !== id) history.replaceState(null, '', id === 'home' ? location.pathname + location.search : '#' + id);
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.tab !== show.tab) { tab(b.dataset.tab); snd.squeak(.3 + TABS.indexOf(b.dataset.tab) * .12); } });
+$('nav').addEventListener('keydown', e => { const n = TABS.indexOf(show.tab), i = { ArrowRight: n + 1, ArrowLeft: n - 1, Home: 0, End: 4 }[e.key]; if (i == null) return; e.preventDefault(); tab(TABS[(i + 5) % 5], true); });
+for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => tab(b.dataset.go, true));
+for (const b of document.querySelectorAll('[data-safe]')) b.addEventListener('click', () => $('safe').showModal());
+addEventListener('hashchange', () => { if (!playing()) tab(location.hash.slice(1)); });
 for (const b of [$('sound'), $('pSound')]) b.addEventListener('click', () => { save({ sound: !state.sound }); snd.toggle(state.sound); });
-const bar = () => $('bar').classList.toggle('down', scrollY > innerHeight * .55); addEventListener('scroll', bar, { passive: true }); bar();
+$('film').addEventListener('pointerdown', e => { const n = poke(e.clientX, e.clientY); for (let i = 0; i < Math.min(n, 4); i++) snd.squeak(Math.random(), .07, i * .07); if (show.tab === 'week') S.week.hop = 1.6; });
 
-/* the slider's handle is one of them */
-const badge = (o, w = 148, h = 112, r = 30) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw(x, w / 2, h / 2 - 4, r, { kind: 'chest', t: 1, seed: 4, tint: 'sun', legs: 0, arms: 'down', ...o }); return c; };
-const thumbs = ['droop', 'calm', 'happy'].map(m => `url(${badge({ mood: m }).toDataURL()})`);
-
-/* one troupe, shared by every screen */
-const troupe = new Troupe(innerWidth < 760 ? 44 : 64, 5);
-const poke = e => { if (e.target.closest('#player')) return; const n = troupe.poke(e.clientX, e.clientY); for (let i = 0; i < Math.min(n, 5); i++) snd.squeak(Math.random(), .07, i * .06); };
-addEventListener('pointerdown', poke, { passive: true });
-
-/* ---------- 1. the tower in the meadow ---------- */
+/* posture */
 {
-  const bones = [...Array(5).fill(['low', 1.24]), ...Array(12).fill(['chest', .97]), ...Array(7).fill(['neck', .8])].map(([kind, g], i) => ({ kind, g, i, pop: 0, pv: 0, joy: 0 }));
-  let u = 0, v = 0, goal = 0, clock = 0, sway = 0, lastY = scrollY, prev = 0, pts = [];
-  const act = troupe.act();
-  const c = $('heroC'), ripple = n => bones.forEach(b => setTimeout(() => { b.pv = 9; b.joy = 1.5; }, Math.abs(b.i - n) * 32));
-  const s = stage(c, (x, w, h, t, dt, st) => {
-    const k = Math.max(w / 2400, h / 1350), small = w < 760; act.begin(st, 'spine', h * .5, dt); clock = act.pres > .8 ? clock + dt : Math.min(clock, .5);
-    if (clock > .9 && clock < 13) goal = 1; if (clock > 13) { goal = .8; if (clock > 14.6) { goal = 1; clock = 1; act.wave(); } }
-    if (calm.matches) { u = 1; v = 0; } else { v += ((goal - u) * 26 - v * 5.2) * dt; u += v * dt; }
-    if (prev < .93 && u >= .93 && goal === 1 && clock < 5) { act.wave(); ripple(0); } prev = u;
-    const dy = scrollY - lastY; lastY = scrollY; sway += (clamp(dy * .25, -7, 7) - sway) * Math.min(1, dt * 7);
-    const look = (a, b) => lookFrom(st, a, b);
-    const gy = h - (small ? 158 : 262 * k), bx = w * (small ? .74 : .7), H = small ? Math.min(h * .43, gy - 390) : gy - Math.max(96, h * .13), gap = Math.max(9, H / 25.6);
-    const spots = meadow(w, z => h - mix(335, 175, z) * k * (small ? .72 : 1), small ? 13 : 18, small ? [.6, .8] : [.61, .77]), mood = { energy: clamp(u) > .9 ? .34 : .05, look }; act.onlookers(x, w, false, spots, mood); x.globalAlpha = act.pres;
-    x.fillStyle = 'rgba(16,52,30,.34)'; x.beginPath(); x.ellipse(bx + gap, gy + gap * .1, gap * 4.6, gap * .75, 0, 0, TAU); x.fill();
-    let px = bx - gap * .3, py = gy - gap * 2.1, phi = 14; pts = [];
-    const el = i => ease(clamp(u * 1.55 - i / 24 * .55)) + (u - clamp(u)) * .5;
-    bones.forEach((b, i) => {
-      const a = el(i), part = i < 5 ? 0 : i < 17 ? 1 : 2; phi += [mix(-1, -5.2, a), mix(6.6, 2.85, a), mix(1.5, -3.1, a)][part];
-      const an = (phi + mix(-16, -5, a) + (part === 2 ? mix(16, 0, a) : 0) + Math.sin(t * .85 + i * .13) * (calm.matches ? 0 : 1.1) + sway * i * .11 + (small ? 0 : clamp((pointer.x - bx) / w, -.6, .6) * i * .12)) * D, g = b.g * gap * mix(.86, 1, a);
-      b.pv += (-b.pop * 190 - b.pv * 11) * dt; b.pop += b.pv * dt; b.joy = Math.max(0, b.joy - dt);
-      const nx = px + Math.sin(an) * g, ny = py - Math.cos(an) * g; pts.push({ x: (px + nx) / 2, y: (py + ny) / 2, an, b, g, a, jx: px, jy: py }); px = nx; py = ny;
-    });
-    pts.forEach(p => { x.save(); x.translate(p.jx, p.jy); x.rotate(p.an); x.fillStyle = '#ffc9a8'; x.strokeStyle = '#8c4a3a'; x.lineWidth = Math.max(1, gap * .07); x.beginPath(); x.ellipse(p.g * .14, 0, p.g * .82, p.g * .2, 0, 0, TAU); x.fill(); x.stroke(); x.restore(); });
-    act.put(x, bx - gap * .5, gy - gap * 1.05, gap * 1.12, { view: 'side', kind: 'sacrum', seed: 40, t, rot: .16, look: look(bx, gy), mood: u > .93 ? 'calm' : 'strain' });
-    pts.forEach((p, i) => act.put(x, p.x + Math.sin(i * 9) * gap * .02, p.y, p.g * .79 * (1 + p.b.pop * .12), { view: 'side', kind: p.b.kind, seed: i * 3 + 2, t, rot: p.an, sq: .73 + Math.sin(t * 2.6 + i * .5) * (calm.matches ? 0 : .018), look: look(p.x, p.y), mood: p.b.joy > 0 ? 'happy' : p.a < .4 ? 'droop' : p.a < .85 ? 'strain' : 'calm' }));
-    { x.save(); x.translate(px, py - gap * .15); x.rotate(phi * D * .2 + Math.sin(t * 2) * .1); x.strokeStyle = '#3d5a2a'; x.lineWidth = gap * .13; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(gap * .15, -gap * .5, 0, -gap * .95); x.stroke(); for (const q of [-1, 1]) { x.save(); x.translate(0, -gap * .9); x.rotate(q * mix(1.5, .95, clamp(u))); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(gap * .6, -gap * .6, 0, -gap * 1.5); x.quadraticCurveTo(-gap * .6, -gap * .6, 0, 0); x.fillStyle = q > 0 ? '#9bd84f' : '#64b043'; x.fill(); x.lineWidth = gap * .08; x.stroke(); x.restore(); } x.restore(); }
-    x.globalAlpha = 1; act.onlookers(x, w, true, spots, mood); act.end();
-  });
-  c.addEventListener('pointerdown', e => { const b = c.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top; let n = -1, d = 70; pts.forEach((p, i) => { const q = Math.hypot(p.x - mx, p.y - my); if (q < d) { d = q; n = i; } }); if (n >= 0) { ripple(n); act.wave(); } });
-  if (calm.matches) clock = 1;
+  const P = S.posture, draw = m => { const c = document.createElement('canvas'); c.width = 156; c.height = 174; const x = c.getContext('2d'); bone(x, 78, 162, 49, { stand: true, seed: 4, t: 1, sq: [.78, .92, 1.04][m], mouth: ['flat', 'line', 'dee'][m], eyes: m ? null : 'shut', l: [-50, -10, 55][m], r: [-50, -10, 55][m], bend: [.5, .1, 0][m], nubLen: .34 }); return `url(${c.toDataURL()})`; }, thumbs = [0, 1, 2].map(draw), inp = $('tall'); let skin = -1, tip = 0;
+  $('habits').innerHTML = Object.entries(HABITS).map(([id, h]) => `<button data-id="${id}">${h.name}</button>`).join('');
+  const cues = () => { press($('habits'), b => b.dataset.id === P.habit); $('cues').innerHTML = HABITS[P.habit].cues.map(([, k, s], i) => `<li data-k="${k}"${i ? '' : ' class="show"'}>${s}</li>`).join(''); tip = 0; }; cues();
+  $('habits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Object.assign(P, { habit: b.dataset.id, val: 0, auto: 0, wait: calm.matches ? 0 : 1.9, hot: null }); cues(); snd.squeak(.4); });
+  $('cueNext').addEventListener('click', () => { const l = [...$('cues').children]; tip = (tip + 1) % l.length; l.forEach((e, i) => e.classList.toggle('show', i === tip)); P.hot = l[tip].dataset.k || null; snd.squeak(.6); });
+  $('cues').addEventListener('pointerover', e => { P.hot = e.target.closest('li')?.dataset.k || null; }); $('cues').addEventListener('pointerleave', () => { P.hot = null; });
+  inp.addEventListener('input', () => { const was = P.val; P.auto = null; P.val = inp.value / 100; if (was < .92 && P.val >= .92) { P.cheer = show.t; snd.chatter(6); } });
+  setInterval(() => { if (show.tab !== 'posture') return; const v = Math.round(P.val * 100); if (+inp.value !== v) inp.value = v; const k = P.val < .35 ? 0 : P.val < .88 ? 1 : 2; if (k !== skin) inp.style.setProperty('--thumb', thumbs[skin = k]); }, 60);
 }
 
-/* ---------- 2. slumped to tall ---------- */
+/* workouts */
+export const todays = () => state.days[new Date().getDay()].w;
 {
-  let habit = 'sit', val = 0, auto = null, hot = null, touched = false;
-  $('habits').innerHTML = Object.entries(HABITS).map(([id, h]) => `<button data-id="${id}" aria-pressed="${id === habit}">${h.name}</button>`).join('');
-  const cues = () => { $('cues').innerHTML = HABITS[habit].cues.map(([a, k, s]) => `<li data-k="${k}">${s}</li>`).join(''); }; cues();
-  const play = () => { auto = -.5; val = 0; };
-  $('habits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; habit = b.dataset.id; for (const q of $('habits').children) q.setAttribute('aria-pressed', q === b); hot = null; cues(); play(); snd.squeak(.4); });
-  $('tall').addEventListener('input', e => { auto = null; touched = true; const was = val; val = e.target.value / 100; if ((was < .92) !== (val < .92) && val > .5) { act.wave(); snd.chatter(6); } });
-  $('cues').addEventListener('pointerover', e => { hot = e.target.closest('li')?.dataset.k || null; }); $('cues').addEventListener('pointerleave', () => { hot = null; });
-  const act = troupe.act(); let first = true, skin = -1;
-  const c = $('tallC');
-  stage(c, (x, w, h, t, dt, s) => {
-    if (first && act.pres > .7) { first = false; if (!touched) play(); }
-    if (auto != null && act.pres > .7) { auto += dt * (calm.matches ? 9 : .5); val = ease(clamp(auto)); if (auto >= 1) { auto = null; val = 1; act.wave(); } }
-    const inp = $('tall'); if (auto != null || inp.value / 100 !== val) inp.value = Math.round(val * 100); const sk = val < .35 ? 0 : val < .88 ? 1 : 2; if (sk !== skin) { skin = sk; inp.style.setProperty('--thumb', thumbs[sk]); }
-    const H = HABITS[habit], wide = w > 1020, lis = [...$('cues').children], hb = document.querySelector('.head').getBoundingClientRect(), k = Math.max(w / 2400, h / 1350);
-    let oy, sc, ox = w * .5; if (wide) { oy = h - 215 * k; sc = Math.min((oy - 110) / 122, w / 200); if (habit === 'sit') ox -= sc * 14; if (habit === 'lift') ox += sc * 4; } else { oy = $('cues').getBoundingClientRect().top - s.box.top - 62; const top = hb.bottom - s.box.top; sc = Math.min((oy - top - 24) / 122, w / (habit === 'sit' ? 112 : 78)); if (habit === 'sit') ox -= sc * 18; if (habit === 'lift') ox -= sc * 4; }
-    act.begin(s, habit, wide ? h * .55 : oy - sc * 55, dt); const spots = pyramids(w, oy + (wide ? 26 : 22), wide ? 15 : 9.5, w * (wide ? .15 : .13), w * (wide ? .85 : .87)), mood = { energy: val > .9 ? .6 : .08, mood: val < .22 ? 'droop' : null };
-    mood.look = (a, b) => [clamp((ox - a) / 220, -1, 1), -.45]; act.onlookers(x, w, false, spots, mood);
-    const br = Math.sin(t * 1.5) * .5, p = lerpPose(H.bad, H.good, val), j = solve({ ...p, chest: p.chest + br }), o = { ox, oy, s: sc, t, put: act.put.bind(act), alpha: act.pres, glow: hot, tilt: mix(1.6, .1, val), moodOf: (kind, i) => val > .9 ? (kind === 'limb' ? 'calm' : (i + (t * .8 | 0)) % 5 ? 'calm' : 'happy') : val < .4 && kind !== 'limb' ? (kind === 'neck' || kind === 'head' ? 'strain' : 'droop') : 'calm' };
-    const P = q => [ox + q[0] * sc, oy - q[1] * sc];
-    if (wide && act.pres > .5) lis.forEach((li, i) => { const b = li.getBoundingClientRect(), [ax, ay] = P(j[H.cues[i][0]]), ex = b.left - s.box.left, ey = b.top + b.height / 2 - s.box.top; x.strokeStyle = hot && li.dataset.k === hot ? '#ffd75e' : '#fffaf0'; x.lineWidth = 3; x.setLineDash([1, 8]); x.lineCap = 'round'; x.beginPath(); x.moveTo(ax + 12, ay); x.bezierCurveTo(mix(ax, ex, .5), ay, mix(ax, ex, .5), ey, ex - 5, ey); x.stroke(); x.setLineDash([]); });
-    shadow(x, j, o); props(x, H.props, j, o, 'back'); figure(x, j, '', o); props(x, H.props, j, o, 'front');
-    act.end(); if (H.line.length && act.pres > .9) { const q = H.line.map(n => P(j[n])); x.lineCap = x.lineJoin = 'round'; for (const [cl, lw] of [['#4a1610', 6.5], ['#fffaf0', 3]]) { x.strokeStyle = cl; x.lineWidth = lw; x.beginPath(); q.forEach((a, i) => i ? x.lineTo(...a) : x.moveTo(...a)); x.stroke(); } q.forEach(a => { x.fillStyle = '#4a1610'; x.beginPath(); x.arc(...a, 8, 0, TAU); x.fill(); x.fillStyle = val > .9 ? '#ffd75e' : '#fffaf0'; x.beginPath(); x.arc(...a, 5, 0, TAU); x.fill(); }); }
-    act.onlookers(x, w, true, spots, mood);
+  const W = S.work; let pick = todays() || 'desk', idx = 0; const moves = () => WORKOUTS[pick].moves;
+  const paint = () => { $('list').innerHTML = Object.entries(WORKOUTS).map(([id, w]) => `<button data-id="${id}" aria-pressed="${id === pick}"><b>${w.name}</b><span>${w.when}</span><em>${minutes(id, work())} min</em></button>`).join(''); tell(); };
+  const tell = () => { const m = MOVES[moves()[idx]]; W.move = m.id; W.time = 0; $('mvName').textContent = m.name; $('mvCue').textContent = m.cue; $('mvFeel').textContent = m.feel[0].toLowerCase() + m.feel.slice(1); $('mvAt').textContent = `${idx + 1} of ${moves().length}`; $('pickNote').textContent = `${WORKOUTS[pick].name}, ${minutes(pick, work())} min`; };
+  const step = d => { idx = (idx + d + moves().length) % moves().length; tell(); }; W.next = () => step(1); const hand = d => { step(d); W.next = null; snd.squeak(.3); };
+  $('mvBack').addEventListener('click', () => hand(-1)); $('mvNext').addEventListener('click', () => hand(1));
+  $('list').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick = b.dataset.id; idx = 0; W.next = () => step(1); paint(); $('list').querySelector(`[data-id=${pick}]`).focus({ preventScroll: true }); snd.squeak(.7); });
+  $('startPick').addEventListener('click', () => openPlayer(pick)); paint(); let lv = state.level; on(() => { if (lv !== state.level) { lv = state.level; paint(); } });
+}
+
+/* week */
+const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], ORDER = [1, 2, 3, 4, 5, 6, 0];
+{
+  const dateOf = d => { const n = new Date(); n.setHours(12, 0, 0, 0); n.setDate(n.getDate() + ORDER.indexOf(d) - ORDER.indexOf(n.getDay())); return n; }, clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+  let sel = new Date().getDay(); const same = id => JSON.stringify(daysOf(id)) === JSON.stringify(state.days);
+  $('tkW').innerHTML = '<option value="">Rest day</option>' + Object.entries(WORKOUTS).map(([id, w]) => `<option value="${id}">${w.name}</option>`).join(''); $('stops').innerHTML = ORDER.map(d => `<button data-d="${d}"><b></b><span></span><small></small></button>`).join('');
+  $('plans').innerHTML = Object.entries(PLANS).map(([id, p]) => `<option value="${id}">${p.name}, ${p.note}</option>`).join('') + '<option value="own" disabled hidden>Your own plan</option>'; $('ramp').innerHTML = RAMP.map((s, i) => `<option value="${i}">Week ${i + 1}, ${s} sec a move</option>`).join('');
+  const paint = () => {
+    $('plans').value = same(state.plan) ? state.plan : 'own'; $('ramp').value = state.level; S.week.sel = ORDER.indexOf(sel); S.week.stops = ORDER.map(d => ({ lit: doneOn(dateOf(d)), rest: !state.days[d].w }));
+    for (const b of $('stops').children) { const d = +b.dataset.d, q = state.days[d], w = WORKOUTS[q.w]; b.children[0].textContent = NAMES[d].slice(0, 3); b.children[1].textContent = w ? w.name : 'Rest'; b.children[2].textContent = w ? clock(q.t) : 'Easy walk'; b.classList.toggle('today', d === new Date().getDay()); b.setAttribute('aria-pressed', d === sel); b.setAttribute('aria-label', `${NAMES[d]}: ${w ? `${w.name} at ${clock(q.t)}` : 'rest'}${doneOn(dateOf(d)) ? ', done' : ''}`); }
+    const q = state.days[sel], w = WORKOUTS[q.w]; $('tkDay').textContent = NAMES[sel]; $('tkState').textContent = doneOn(dateOf(sel)) ? 'Done. The lantern is lit.' : w ? `${w.moves.length} moves${sel === new Date().getDay() ? ', today' : ''}` : 'Rest day'; $('tkW').value = q.w; $('tkT').value = q.t; $('tkT').disabled = !w; $('tkGo').hidden = !w; $('tkLen').textContent = w ? `${minutes(q.w, work())} min` : '';
+  };
+  const edit = patch => save({ days: state.days.map((q, i) => i === sel ? { ...q, ...patch } : q) });
+  $('plans').addEventListener('change', e => { save({ plan: e.target.value, days: daysOf(e.target.value) }); S.week.hop = 1.4; snd.chatter(4); }); $('ramp').addEventListener('change', e => { save({ level: +e.target.value }); snd.squeak(.5); });
+  $('stops').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { sel = +b.dataset.d; paint(); snd.squeak(.5); } });
+  $('tkW').addEventListener('change', e => edit({ w: e.target.value })); $('tkT').addEventListener('change', e => { if (e.target.value) edit({ t: e.target.value }); }); $('tkGo').addEventListener('click', () => openPlayer(state.days[sel].w)); on(paint); paint(); calendar();
+  show.onsize.add(() => { const V = view(scenes.week, innerWidth, innerHeight); $('week').style.setProperty('--rail', `${V.y + (RAIL + 34) * V.k}px`); });
+}
+function calendar() { // four weeks of reminders as an .ics file
+  const btn = $('ics'), msg = $('icsMsg'); let dl = null; if (window.claude?.use) { btn.hidden = true; claude.use('downloads').then(d => { dl = d; if (d) btn.hidden = false; }).catch(() => {}); }
+  btn.addEventListener('click', async () => {
+    const p = n => String(n).padStart(2, '0'), stamp = d => `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`, now = new Date(), ev = [];
+    state.days.forEach((q, d) => { if (!q.w) return; const [h, m] = q.t.split(':').map(Number), s = new Date(); s.setHours(h, m, 0, 0); s.setDate(s.getDate() + (d - s.getDay() + 7) % 7); if (s < now) s.setDate(s.getDate() + 7); ev.push(['BEGIN:VEVENT', `UID:little-bones-${d}-${now.getTime()}@local`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${stamp(s)}`, `DURATION:PT${minutes(q.w, RAMP[3])}M`, 'RRULE:FREQ=WEEKLY;COUNT=4', `SUMMARY:Posture Trainer: ${WORKOUTS[q.w].name}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Posture Trainer', 'TRIGGER:-PT5M', 'END:VALARM', 'END:VEVENT'].join('\r\n')); });
+    if (!ev.length) { msg.textContent = 'Every day is a rest day. Choose a workout first.'; return; }
+    const data = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Posture Trainer//EN', ...ev, 'END:VCALENDAR', ''].join('\r\n'), filename = 'posture-trainer.ics';
+    try { if (dl) await dl.save({ filename, data }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/calendar' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } msg.textContent = `Saved ${filename}. Open it to add ${ev.length} weekly ${ev.length === 1 ? 'reminder' : 'reminders'} for four weeks.`; } catch { msg.textContent = 'The file was not saved. Try again when you are ready.'; }
   });
 }
 
-/* ---------- 3. workouts ---------- */
+/* desk: the tower sags for as long as you stay put */
+export const debug = {};
 {
-  let pick = todays() || 'desk', idx = 0, mt = 0, held = false; const box = $('previewBox');
-  const list = () => { $('list').innerHTML = Object.entries(WORKOUTS).map(([id, w]) => `<button data-id="${id}" aria-pressed="${id === pick}"><b>${w.name}</b><span>${w.when}</span><em>${minutes(id, work())}<small>min</small></em></button>`).join(''); };
-  const fit = (m, w, h) => { const flat = m.props?.includes('mat'); return flat ? Math.min(w / 128, h / 98) : Math.min(h / 128, w / 88); };
-  const still = (c, m) => { const d = Math.min(2, devicePixelRatio || 1), b = c.getBoundingClientRect(); if (!b.width) return; c.width = b.width * d; c.height = b.height * d; const x = c.getContext('2d'); x.dpr = d; x.scale(d, d); const j = solve(m.keys[Math.min(1, m.keys.length - 1)][0]), s = fit(m, b.width, b.height), o = { ox: b.width / 2 + (m.id === 'cobra' || m.id === 'plank' ? s * 6 : m.id === 'bridge' || m.id === 'bug' ? s * 4 : 0), oy: b.height - s * 9, s, t: 1 }; props(x, m.props, j, o, 'back'); figure(x, j, '', o); props(x, m.props, j, o, 'front'); };
-  const reel = () => { const n = work(); $('reel').innerHTML = WORKOUTS[pick].moves.map((id, i) => `<button data-i="${i}" aria-pressed="${i === idx}"><canvas aria-hidden="true"></canvas>${MOVES[id].name}<small>${MOVES[id].sides ? `${n} sec each side` : `${n} sec`}</small></button>`).join(''); [...$('reel').children].forEach((b, i) => still(b.firstChild, MOVES[WORKOUTS[pick].moves[i]])); };
-  const tell = () => { const m = MOVES[WORKOUTS[pick].moves[idx]]; $('mvName').textContent = m.name; $('mvCue').textContent = m.cue; $('mvFeel').textContent = m.feel[0].toLowerCase() + m.feel.slice(1); $('pickNote').textContent = `${WORKOUTS[pick].name}, ${minutes(pick, work())} min`; [...$('reel').children].forEach((b, i) => b.setAttribute('aria-pressed', i === idx)); };
-  const all = () => { list(); reel(); tell(); box.className = 'stagebox ' + ({ dusk: 'dusk', morning: 'morning' }[WORKOUTS[pick].time] || ''); };
-  all(); let lv = state.level; on(() => { if (lv !== state.level) { lv = state.level; all(); } }); let rw = 0; const ro = new ResizeObserver(() => { const w = $('reel').clientWidth; if (Math.abs(w - rw) > 4) { rw = w; reel(); tell(); } }); ro.observe($('reel'));
-  $('list').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick = b.dataset.id; idx = 0; mt = 0; held = false; intro = 2.6; all(); snd.squeak(.7); document.querySelector(`#list [data-id=${pick}]`).focus({ preventScroll: true }); });
-  $('reel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; mt = 0; held = true; intro = 0; tell(); snd.squeak(.3); });
-  $('startPick').addEventListener('click', () => openPlayer(pick));
-  // picking a workout shows its emblem first, then its first move
-  const act = troupe.act(), EMBLEM = { desk: 'chair', morning: 'sun', upper: 'butterfly', core: 'tree', evening: 'moon' }; let intro = 2.6;
-  const c = $('previewC'); stage(c, (x, w, h, t, dt, s) => {
-    const moves = WORKOUTS[pick].moves, m = MOVES[moves[idx]], small = w < 520; if (act.fresh) { act.fresh = false; if (!held) intro = 2.6; } if (calm.matches) intro = 0;
-    const on = intro > 0, size = h * .8, g = on ? glyph(EMBLEM[pick], size, troupe.n, small ? 16 : 21) : null; act.begin(s, on ? g.key : `${pick} ${idx}`, h * .5, dt); const spots = pyramids(w, h * .93, small ? 7.5 : 10.5, w * .12, w * .88, 4), look = (p, q) => [clamp((w / 2 - p) / 160, -1, 1), -.5];
-    if (on) { if (act.pres > .9) intro -= dt * 1.4; mt = 0; act.onlookers(x, w, false, spots, { energy: .5, look }); act.emblem(x, g, w / 2, h * .47, size); act.end(); act.onlookers(x, w, true, spots, { energy: .5, look }); return; }
-    if (act.pres > .8) mt += dt; if (!held && !calm.matches && mt > m.cycle * (m.cycle > 9 ? 1 : 2)) { mt = 0; idx = (idx + 1) % moves.length; tell(); act.end(); return; }
-    const a = at(m, calm.matches ? m.keys[0][1] + m.keys[0][2] + m.keys[1][1] : mt), j = solve(a.pose), sc = Math.min(m.props?.includes('mat') ? w / 158 : 9, h * .83 / 118), o = { ox: w / 2, oy: h * .885, s: sc, t, put: act.put.bind(act), alpha: act.pres, moodOf: (kind, i) => a.key % 2 && a.hold > .1 && kind !== 'limb' && i % 3 !== (t | 0) % 3 ? 'happy' : 'calm' };
-    const mood = { energy: a.key % 2 ? .45 : .1, look }; act.onlookers(x, w, false, spots, mood);
-    shadow(x, j, o); props(x, m.props, j, o, 'back'); figure(x, j, '', o); props(x, m.props, j, o, 'front'); act.end(); act.onlookers(x, w, true, spots, mood);
-  });
+  const A = S.desk, title = document.title, total = () => state.desk * 60000, text = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; }; let began = 0;
+  $('sitLen').innerHTML = [20, 30, 45].map(n => `<button data-n="${n}">${n} min</button>`).join('');
+  const tick = () => { const left = A.mode === 'run' ? began + total() - Date.now() : A.mode === 'down' ? 0 : total(); $('sitTime').textContent = text(left); A.frac = A.mode === 'run' ? clamp(1 - left / total()) : 0; if (A.mode === 'run' && left <= 0) { A.mode = 'down'; A.since = show.t; document.title = `Time to stand · ${title}`; for (let k = 0; k < 9; k++) snd.squeak(1 - k / 9, .09, .15 + k * .07); snd.rest(); paint(); } else if (A.mode === 'run') document.title = `${text(left)} · ${title}`; };
+  const paint = () => { A.stars = state.stars; press($('sitLen'), b => +b.dataset.n === state.desk); $('jarNote').textContent = state.stars ? `${state.stars} sugar ${state.stars === 1 ? 'star' : 'stars'} in the jar, one for each move you finished.` : 'The jar fills with one sugar star for each move you finish.'; $('sitGo').firstChild.textContent = A.mode === 'idle' ? 'Start sitting' : A.mode === 'run' ? 'I stood up, reset' : 'I moved, stack up'; $('sitStop').hidden = A.mode === 'idle'; tick(); };
+  $('sitGo').addEventListener('click', () => { const fell = A.mode === 'down'; A.mode = 'run'; began = Date.now(); A.since = fell ? show.t : 0; snd.go(); setTimeout(() => snd.chatter(8), 900); paint(); }); $('sitStop').addEventListener('click', () => { A.since = A.mode === 'down' ? show.t : 0; A.mode = 'idle'; document.title = title; paint(); });
+  $('sitLen').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { save({ desk: +b.dataset.n }); snd.squeak(.4); } }); on(paint); paint(); setInterval(tick, 500);
+  debug.late = f => { began = Date.now() - total() * f; };
 }
 
-/* today's button */
-const note = () => { const id = todays() || 'desk'; $('todayNote').textContent = `${WORKOUTS[id].name}, ${minutes(id, work())} min`; syncSound(); $('pSound').setAttribute('aria-pressed', state.sound); };
-note(); on(note); $('startToday').addEventListener('click', () => openPlayer(todays() || 'desk'));
-
-initWeek(troupe); initDesk(troupe);
-stage($('flock'), (x, w, h, t, dt, s) => { troupe.fly(x, dt, s.box.left, s.box.top); troupe.follow(dt); }); start();
-// Lets a test see who is where.
-export { troupe };
+const note = () => { const id = todays() || 'desk'; $('todayNote').textContent = `${WORKOUTS[id].name}, ${minutes(id, work())} min`; for (const b of [$('sound'), $('pSound')]) b.setAttribute('aria-pressed', state.sound); }; note(); on(note);
+$('startToday').addEventListener('click', () => openPlayer(todays() || 'desk')); $('pWeek').addEventListener('click', () => tab('week'));
+tab(location.hash.slice(1) || 'home'); start(); addEventListener('load', () => { for (const s of Object.values(scenes)) for (const l of s.layers) film.load(l.img); });
+Object.assign(debug, { S, show });

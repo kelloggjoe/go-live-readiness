@@ -1,9 +1,9 @@
 # Posture Trainer
 
-Workouts and posture tips, drawn like a hand-painted film. One troupe of small round vertebrae follows you down the page. On each screen they fly into a new shape: a spine, a person, a sun, a train, a clock.
+Workouts and posture tips in a painted, animated picture that fills one screen. The tabs change the picture, and nothing scrolls. In front, small ivory vertebrae pile up into whatever the tab is about: a spine, the bones of a forest spirit, a train, a clock. Behind them the rest of the crowd gets on with its own business.
 
 - **Posture** compares slumped and tall for sitting, standing, phone use and picking things up.
-- **Workouts** holds five timed routines built from 17 moves, each demonstrated by the figure. A full-screen player runs the timer.
+- **Workouts** holds five timed routines built from 17 moves, each demonstrated by the spirit. The player runs the timer.
 - **Week** plans seven days, ramps the work over four weeks and saves reminders as an `.ics` file. A lantern lights for each day you finish.
 - **Desk** is a sitting timer: a tower that sags as you sit and falls when it is time to stand.
 
@@ -17,12 +17,14 @@ No build step. Browsers block JavaScript modules opened straight from disk, so s
 
 | | |
 |---|---|
-| `src/sprite.js` | The sprites: shapes, colours, faces, limbs, sugar stars |
-| `src/rig.js` | The jointed figure, its spine and the props |
+| `src/sprite.js` | One creature: body, face, limbs, light and shade |
+| `src/life.js` | What the crowd gets up to in the background, each a small loop |
+| `src/rig.js` | The forest spirit, its spine and the props |
 | `src/moves.js` | Exercises as key poses, workouts, everyday postures |
-| `src/troupe.js` | The troupe: who goes where, how they fly, and the line drawings they form |
-| `src/stage.js` | One animation loop |
-| `src/main.js`, `player.js`, `week.js`, `desk.js` | The scenes |
+| `src/scenes.js` | The six pictures: who stands where, and how each is lit |
+| `src/show.js` | The loop, the change between tabs, and the cast that flies from one shape to the next |
+| `src/film.js` | WebGL2: paintings, wind, water, light, haze and grade, with a plain canvas fallback |
+| `src/main.js`, `player.js` | The controls |
 | `src/sound.js` | Every squeak and chime, synthesised |
 | `src/store.js` | What is remembered, in the browser |
 | `tools/` | The programs that paint `art/*.webp`; run `node tools/paint.mjs [name]` (needs Playwright) |
