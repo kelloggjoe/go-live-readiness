@@ -25,7 +25,7 @@ const NET = 3.9; // how far the back of the net can be carried, which is nearly 
 const KEEPER_REACH = 1.2;
 // Sprinters: once you are past one they can run this fast for a while. That beats
 // your roll but not your burst. range is how close they must be to try it.
-export const SPRINT = { speed: 9.3, secs: 2.2, rest: 5, range: 6 };
+export const SPRINT = { speed: 8.7, secs: 2.2, rest: 5, range: 6 };
 const WAKE = 0.8; // defenders stand still for this long after the whistle
 
 // What a referee can do to you. stadium.js and main.js read the colours and names.

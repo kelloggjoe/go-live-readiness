@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Sim, GOAL, TORCH, inOutline } from '../src/sim.js';
-import { LEVELS as SOCCER, FOOTBALL, arcadeRound } from '../src/levels.js';
+import { LEVELS as SOCCER, JOINING, FOOTBALL, arcadeRound } from '../src/levels.js';
 
 // Where the bot should head while the ball is still above a given z: the first
 // matching [z, ...[x, z]] wins, and it picks the nearest of the points listed.
@@ -83,7 +83,7 @@ const game = has('football') ? 'football' : 'soccer', arcade = has('arcade'), LE
 const LIMIT = 45; // games per bot, seconds of play before giving up
 
 function play(i) {
-  const level = { ...LEVELS[i], route: arcade ? '' : (game === 'football' ? SOCCER.filter((l) => !l.added) : SOCCER)[i].name }, row = [];
+  const level = { ...LEVELS[i], route: arcade ? '' : (game === 'football' ? JOINING.filter((l) => !l.added) : SOCCER)[i].name }, row = [];
   for (const p of [level.ball, ...level.defenders]) for (const h of level.holes ?? []) {
     if (!h.opens && inOutline(h, p.x, p.z, 0.4)) { console.error(`${level.name}: something starts in the hole at ${h.x}, ${h.z}`); process.exitCode = 1; }
   }
