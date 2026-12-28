@@ -41,7 +41,7 @@ export const cast = new Cast();
 
 export const scenes = {};
 export const show = { tab: '', prev: null, m: 1, dir: 1, t: 0, onsize: new Set(), dim: 0 };
-export function go(name) { if (!scenes[name] || show.tab === name) return; const order = Object.keys(scenes); show.dir = order.indexOf(name) >= order.indexOf(show.tab) ? -1 : 1; show.prev = show.tab && !isStill() ? show.tab : null; film.cels.unshift(film.cels.splice(1, 1)[0]); gone = 0; turn = 0; show.m = show.prev ? 0 : 1; show.tab = name; show.at = show.t; for (const l of scenes[name].layers) if (!l.when || l.when()) film.load(l.img); fetchPics(PICS[name] || []); scenes[name].enter?.(); }
+export function go(name) { if (!scenes[name] || show.tab === name) return; const order = Object.keys(scenes); show.dir = order.indexOf(name) >= order.indexOf(show.tab) ? -1 : 1; show.prev = show.tab && !isStill() ? show.tab : null; film.cels.unshift(film.cels.splice(1, 1)[0]); gone = 0; turn = 0; clock = 1; show.m = show.prev ? 0 : 1; show.tab = name; show.at = show.t; for (const l of scenes[name].layers) if (!l.when || l.when()) film.load(l.img); fetchPics(PICS[name] || []); scenes[name].enter?.(); }
 
 // Fit the painting so its foot rests on the bottom of the picture area
 export function view(sc, w, h) { const H = h - sheetH(sc), k = Math.max(w / 2400, H / 1350) * 1.03, fx = sc.fx?.(small()) ?? .5; return { k, x: (w - 2400 * k) * fx, y: H - 1350 * k * .985 }; }
@@ -56,9 +56,15 @@ const side0 = v => v.side !== 0;
 function veilOf(sc) { const w = film.w, h = film.h, v = sc.veil || {}, col = small() || !side0(v) ? v.col || [.36, .42, .4] : v.col.map(n => .5 + n * .5); if (small()) { const y = h - sheetH(sc); return { box: [-2, -1, (y - 50) / h, Math.min(1.02, (y + 90) / h)], col, top: [.2, .8] }; } const side = v.side === undefined ? 400 : v.side, gut = Math.min(52, Math.max(16, w * .034)); return { box: [side ? (gut + 60) / w : -2, side ? (gut + side + (h < 520 ? 60 : 230)) / w : -1, v.foot ? 1 - (v.foot + 110) / h : 2, v.foot ? 1 - v.foot * .6 / h : 3], col, top: [Math.min(.22, 130 / h), .8] }; }
 const look = [0, 0]; let last = 0, acc = 0, sizeKey = '', owed = 0, gone = 0, turn = 0, wait = 0, stir = 0;
 for (const e of ['pointerdown', 'click', 'keydown', 'input', 'resize']) addEventListener(e, () => { stir = performance.now(); }, { passive: true });
-let since = 0; const open = () => { show.open = true; film.c.classList.add('on'); show.onopen?.(); };
+let since = 0, drawn = 0, clock = 1, tried = 0, bad = 0; const open = () => { show.open = true; film.eager = false; film.c.classList.add('on'); show.onopen?.(); };
+// Twenty-four frames a second is film. But a change of scene, a hand on a control or a moving camera is shown at sixty, wherever the machine proves it can.
+const lively = now => film.g && !isStill() && film.brisk !== false && (film.brisk === undefined || show.m < 1 || cast.flight() || now - stir < 500 || Math.hypot((pointer.x - .5) * 18 - look[0], (pointer.y - .5) * 12 - look[1]) > .4);
+function prove(raf) { if (++tried <= 8) return; bad += raf > .024; if (tried < 48) return; film.brisk = bad < 10; tried = bad = 0; }
 function tick(now) {
-  requestAnimationFrame(tick); if (!show.open) { since ||= now; last = now; if (!film.ready(scenes[show.tab]) && now - since < 6000) return; acc = 1; } /* nothing moves until there is a picture to show */ const raf = Math.min(.2, (now - last) / 1000 || 0); last = now; film.pace(raf); acc += raf; if (acc < (isStill() && now - stir > 1200 ? .24 : 1 / 24 - .004)) return; const dt = Math.min(isStill() ? .25 : .1, acc); acc = acc > .1 ? 0 : Math.max(0, acc - 1 / 24); render(dt); // with motion off, a picture that is not changing is hardly redrawn
+  requestAnimationFrame(tick); if (!show.open) { since ||= now; last = drawn = now; if (!film.ready(scenes[show.tab]) && now - since < 6000) return; acc = 1; } // nothing moves until there is a picture to show
+  const raf = Math.min(.2, (now - last) / 1000 || 0), quick = lively(now), step = quick ? 1 / 60 : 1 / 24; last = now; film.pace(raf); if (quick) prove(raf); acc += raf;
+  if (acc < (isStill() && now - stir > 1200 ? .24 : step - .004)) return; // with motion off, a picture that is not changing is hardly redrawn
+  acc = acc > .1 ? 0 : Math.max(0, acc - step); const dt = Math.min(isStill() ? .25 : .1, (now - drawn) / 1000); drawn = now; if (!quick) clock = 1; render(dt);
 }
 export function render(dt) {
   if (!show.open) open();
@@ -69,15 +75,14 @@ export function render(dt) {
   if (show.m === 0 && !film.ready(scenes[show.tab]) && (wait += dt) < 2) dt = 0; else wait = 0; // the wipe waits for its painting
   if (show.m < 1) { show.m = Math.min(1, show.m + dt / 1.05); if (show.m >= 1) show.prev = null; }
   const V = veilOf(scenes[show.tab]), Z = show.prev && veilOf(scenes[show.prev]), e2 = ease(show.m), veil = Z ? { box: V.box.map((v, i) => mix(Z.box[i], v, e2)), col: V.col.map((v, i) => mix(Z.col[i], v, e2)), top: V.top.map((v, i) => mix(Z.top[i], v, e2)) } : V;
-  // Characters are drawn on twos, so the drawing is made on twos: every other frame keeps the last cel and only the air and light move on.
+  // Characters are drawn on twos, and the painting behind them is only repainted as often as it needs. Frames in between reuse both.
   // While two scenes are up they take turns.
-  const sc = scenes[show.tab], was = show.prev; owed += dt; gone += dt; const mine = turn++ % 2 === 0;
-  fresh ||= !film.g || isStill(); const shift = Math.hypot(film.cam[0] - film.cels[0].cam?.[0], film.cam[1] - film.cels[0].cam?.[1]);
-  let hold = shift < .7; // a moving camera needs every frame
-  if (fresh || mine || !(shift < 8) || (!was && (sc.ones?.() || pokes.some(p => show.t - p.t < 1)))) { shoot(show.tab, 0, owed, true); owed = 0; hold = false; }
-  if (was && (fresh || !mine)) { shoot(was, 1, gone, false); gone = 0; }
-  let fly = false; if (cast.flight()) { cast.now = show.t; Object.assign(LOOK, sc.look); cast.fly(film.cel(2), film.w, film.h); fly = true; }
-  film.frame(dt, sc, was && scenes[was], ease(show.m), show.dir, fly, show.dim, veil, hold);
+  const sc = scenes[show.tab], was = show.prev, due = (clock += dt) >= 1 / 24 - .004; if (due) clock = clock > .1 ? 0 : Math.max(0, clock - 1 / 24); owed += dt; gone += dt; const mine = due && turn++ % 2 === 0;
+  fresh ||= !film.g || isStill(); const gap = c => c ? Math.hypot(film.cam[0] - c[0], film.cam[1] - c[1]) : 99, held = performance.now() - stir < 400;
+  const inkA = fresh || mine || (due && (gap(film.cels[0].cam) > 8 || (!was && (held || sc.ones?.() || pokes.some(p => show.t - p.t < 1))))), inkB = !!was && (fresh || (due && !mine));
+  if (inkA) { shoot(show.tab, 0, owed, true); owed = 0; } if (inkB) { shoot(was, 1, gone, false); gone = 0; }
+  const fly = cast.flight(); if (fly && (due || fresh)) { cast.now = show.t; Object.assign(LOOK, sc.look); cast.fly(film.cel(2), film.w, film.h); }
+  film.frame(dt, sc, was && scenes[was], ease(show.m), show.dir, fly, show.dim, veil, [inkA || (due && !was && (film.brisk || gap(film.at) > 1.5)), inkB]);
 }
 export const start = () => requestAnimationFrame(tick);
 // Give the nearest one a prod. Returns how many noticed.
