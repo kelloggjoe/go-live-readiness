@@ -1,112 +1,100 @@
-// The little bones: soot-furred vertebrae with big eyes and thin limbs.
-// Bodies are baked once per kind in several "boil" frames, the way a hand-drawn
-// character shimmers between cels. Eyes and limbs are drawn live on top.
+// The little bones: smooth, round vertebrae with glossy eyes, blushing cheeks and mitts.
+// Bodies are baked once per kind and colour. Faces and limbs are drawn live on top.
 export const TAU = Math.PI * 2;
 export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 export const mix = (a, b, t) => a + (b - a) * t;
 export const ease = t => t * t * (3 - 2 * t);
 export function rng(seed) { let s = seed >>> 0; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-const SOOT = '#1b1719', FUR = '#3a3233', RIM = '#6a5a55';
-const FRAMES = 5, R = 60, SIZE = 300;            // R: body radius in the baked frames
+const INK = '#4b3034', R = 60, SIZE = 300;            // R: body radius in the baked picture
+// [body, shaded side]
+export const TINT = { cream: ['#fff7e6', '#f0d9c0'], sun: ['#ffe58c', '#f3bf5a'], coral: ['#ffa991', '#ea7c68'], pink: ['#ffcbd6', '#f0a0b4'], mint: ['#c9ee9f', '#93cd78'], sky: ['#c0e8fa', '#8cc3e6'], lilac: ['#e2d3ff', '#b9a3ea'], cocoa: ['#dcb08d', '#b98362'] };
+const OWN = { neck: 'sun', low: 'sky', sacrum: 'sky' };
 
 // Each shape is a list of capsules: [x1, y1, r1, x2, y2, r2], in body radii.
 // "front" looks down the spine's face; "side" has the spinous process trailing left.
 const SHAPES = {
   front: {
-    neck:   [[-.5, .02, .52, .5, .02, .52], [-.8, -.02, .26, -1.18, -.16, .2], [.8, -.02, .26, 1.18, -.16, .2], [-.4, -.42, .17, -.46, -.76, .13], [.4, -.42, .17, .46, -.76, .13]],
-    chest:  [[-.24, 0, .72, .24, 0, .72], [-.7, -.12, .27, -1.5, -.5, .21], [.7, -.12, .27, 1.5, -.5, .21], [-.34, -.55, .16, -.36, -.92, .13], [.34, -.55, .16, .36, -.92, .13]],
-    low:    [[-.36, .04, .8, .36, .04, .8], [-.95, 0, .28, -1.58, -.14, .23], [.95, 0, .28, 1.58, -.14, .23], [-.48, -.6, .22, -.52, -.95, .18], [.48, -.6, .22, .52, -.95, .18]],
-    sacrum: [[-.62, -.32, .62, .62, -.32, .62], [-.4, -.2, .66, 0, .72, .34], [.4, -.2, .66, 0, .72, .34], [0, .7, .3, 0, 1.12, .16], [-.55, -.7, .18, -.6, -1.06, .14], [.55, -.7, .18, .6, -1.06, .14]],
-    head:   [[-.16, 0, .92, .16, 0, .92], [-.3, -.7, .22, -.34, -1, .14], [.3, -.7, .22, .34, -1, .14]],
-    limb:   [[-.1, 0, .74, .1, 0, .74], [-.6, -.1, .2, -.98, -.2, .17], [.6, -.1, .2, .98, -.2, .17]],
+    neck:   [[-.36, .02, .7, .36, .02, .7], [-.8, .04, .27, -1.2, -.06, .23], [.8, .04, .27, 1.2, -.06, .23], [-.46, -.5, .22, -.56, -.76, .2], [.46, -.5, .22, .56, -.76, .2]],
+    chest:  [[-.2, .02, .82, .2, .02, .82], [-.75, -.02, .3, -1.24, -.26, .25], [.75, -.02, .3, 1.24, -.26, .25], [-.42, -.62, .22, -.5, -.88, .21], [.42, -.62, .22, .5, -.88, .21]],
+    low:    [[-.32, .04, .86, .32, .04, .86], [-.95, .04, .32, -1.34, -.06, .28], [.95, .04, .32, 1.34, -.06, .28], [-.5, -.66, .25, -.56, -.9, .23], [.5, -.66, .25, .56, -.9, .23]],
+    sacrum: [[-.5, -.28, .7, .5, -.28, .7], [-.32, -.1, .7, 0, .6, .42], [.32, -.1, .7, 0, .6, .42], [-.55, -.8, .23, -.6, -1.02, .2], [.55, -.8, .23, .6, -1.02, .2]],
+    head:   [[-.14, 0, .94, .14, 0, .94], [-.46, -.76, .24, -.54, -.98, .22], [.46, -.76, .24, .54, -.98, .22]],
+    limb:   [[-.1, 0, .84, .1, 0, .84], [-.7, 0, .24, -1, -.06, .2], [.7, 0, .24, 1, -.06, .2]],
   },
   side: {
-    neck:   [[-.1, 0, .56, .42, 0, .54], [-.5, .06, .24, -1.12, .34, .19], [-.2, -.35, .18, -.34, -.62, .13]],
-    chest:  [[-.05, 0, .68, .34, 0, .66], [-.55, .06, .25, -1.42, .74, .17], [-.32, -.4, .18, -.44, -.72, .13]],
-    low:    [[-.05, 0, .78, .42, 0, .76], [-.6, .04, .34, -1.4, .16, .28], [-.38, -.46, .2, -.52, -.8, .15]],
-    sacrum: [[-.1, -.3, .72, .3, -.3, .7], [-.1, .1, .55, -.55, .85, .32], [-.55, .85, .28, -.42, 1.3, .15], [-.5, -.3, .26, -1.05, -.2, .2]],
-    limb:   [[-.05, 0, .74, .05, 0, .74], [-.5, 0, .2, -.92, .14, .16]],
+    neck:   [[-.1, 0, .7, .36, 0, .7], [-.6, .08, .27, -1.12, .28, .23]],
+    chest:  [[-.05, 0, .78, .3, 0, .78], [-.6, .1, .3, -1.28, .5, .22]],
+    low:    [[-.05, 0, .84, .38, 0, .84], [-.65, .06, .36, -1.28, .16, .31]],
+    sacrum: [[-.1, -.26, .76, .3, -.26, .74], [-.1, .1, .6, -.5, .8, .36], [-.5, -.26, .28, -1, -.16, .24]],
+    limb:   [[-.05, 0, .84, .05, 0, .84], [-.6, .04, .25, -.95, .12, .2]],
   },
 };
 
 const baked = {};
-function bake(view, kind) {
-  const key = view + kind; if (baked[key]) return baked[key];
-  const caps = SHAPES[view][kind], out = [];
-  for (let f = 0; f < FRAMES; f++) {
-    const c = document.createElement('canvas'); c.width = c.height = SIZE; const x = c.getContext('2d'), r = rng(f * 97 + kind.length * 13 + 5); x.translate(SIZE / 2, SIZE / 2); x.lineCap = 'round';
-    const hair = (px, py, a, l, w, col) => { const b = a + (r() - .5) * 1.1; x.strokeStyle = col; x.lineWidth = w; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + Math.cos(a) * l * .6, py + Math.sin(a) * l * .6, px + Math.cos(b) * l, py + Math.sin(b) * l); x.stroke(); };
-    const walk = (fn, step) => { for (const [x1, y1, r1, x2, y2, r2] of caps) { const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(2, len / .12 | 0); for (let i = 0; i <= n; i++) { const t = i / n, px = mix(x1, x2, t) * R, py = mix(y1, y2, t) * R, rad = mix(r1, r2, t) * R; for (let a = r() * step; a < TAU; a += step * (.5 + r())) fn(px, py, rad, a); } } };
-    // soft outer fuzz, then the dense coat, then the solid body
-    x.globalAlpha = .5; walk((px, py, rad, a) => hair(px + Math.cos(a) * rad * .8, py + Math.sin(a) * rad * .8, a, 9 + r() * 13, 1.5, SOOT), .5);
-    x.globalAlpha = 1; walk((px, py, rad, a) => hair(px + Math.cos(a) * rad * .82, py + Math.sin(a) * rad * .82, a, 6 + r() * 8, 3, SOOT), .3);
-    x.fillStyle = x.strokeStyle = SOOT;
-    for (const [x1, y1, r1, x2, y2, r2] of caps) for (let t = 0; t <= 1; t += .06) { x.beginPath(); x.arc(mix(x1, x2, t) * R, mix(y1, y2, t) * R, mix(r1, r2, t) * R * .97, 0, TAU); x.fill(); }
-    // light catching the fur on the sunny side, kept inside the body
-    x.globalCompositeOperation = 'source-atop';
-    walk((px, py, rad, a) => { const lit = Math.cos(a + 2.2); if (lit < .45 || r() > .5) return; x.globalAlpha = .55 * lit; hair(px + Math.cos(a) * rad * .72, py + Math.sin(a) * rad * .72, a, 6 + r() * 7, 2, r() < .7 ? FUR : RIM); }, .42);
-    x.globalAlpha = 1;
-    const mips = [c]; for (let z = 0; z < 2; z++) { const p = mips[z], q = document.createElement('canvas'); q.width = q.height = p.width / 2; const y = q.getContext('2d'); y.imageSmoothingQuality = 'high'; y.drawImage(p, 0, 0, q.width, q.height); mips.push(q); }
-    out.push(mips);
-  }
-  return baked[key] = out;
+function bake(view, kind, tint) {
+  const key = view + kind + tint; if (baked[key]) return baked[key];
+  const caps = SHAPES[view][kind], [body, shade] = TINT[tint], c = document.createElement('canvas'); c.width = c.height = SIZE; const x = c.getContext('2d'); x.translate(SIZE / 2, SIZE / 2); x.lineCap = 'round';
+  const all = (grow, col, dx = 0, dy = 0) => { x.strokeStyle = col; for (const [x1, y1, r1, x2, y2, r2] of caps) for (let i = 0; i <= 24; i++) { const t = i / 24; x.fillStyle = col; x.beginPath(); x.arc(mix(x1, x2, t) * R + dx, mix(y1, y2, t) * R + dy, mix(r1, r2, t) * R + grow, 0, TAU); x.fill(); } };
+  all(3.5, INK); all(-3.5, shade); x.globalCompositeOperation = 'source-atop';
+  // sunlight: the same silhouette nudged up and left, clipped to the body
+  const lit = document.createElement('canvas'); lit.width = lit.height = SIZE; const y = lit.getContext('2d'); y.translate(SIZE / 2, SIZE / 2);
+  for (const [x1, y1, r1, x2, y2, r2] of caps) for (let i = 0; i <= 24; i++) { const t = i / 24; y.fillStyle = body; y.beginPath(); y.arc(mix(x1, x2, t) * R - 3, mix(y1, y2, t) * R - 5, Math.max(1, mix(r1, r2, t) * R - 7), 0, TAU); y.fill(); }
+  x.drawImage(lit, -SIZE / 2, -SIZE / 2);
+  { const [x1, y1, r1] = caps[0]; x.fillStyle = 'rgba(255,255,255,.8)'; x.beginPath(); x.ellipse(x1 * R - r1 * R * .34, y1 * R - r1 * R * .66, R * .2, R * .085, -.5, 0, TAU); x.fill(); }
+  const mips = [c]; for (let z = 0; z < 3; z++) { const p = mips[z], q = document.createElement('canvas'); q.width = q.height = Math.round(p.width / 2); const k = q.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(p, 0, 0, q.width, q.height); mips.push(q); }
+  return baked[key] = mips;
 }
-export function warm() { for (const v in SHAPES) for (const k in SHAPES[v]) bake(v, k); }
 
-// The one place boil timing lives: 8 changes a second, each sprite out of step.
 let still = false; export const setStill = v => { still = v; }; export const isStill = () => still;
-const boil = (t, seed) => still ? seed % FRAMES : (Math.floor(t * 8 + seed * 2.7) * 7 + seed) % FRAMES;
 
-function eyes(x, r, o) {
-  const { view, kind, mood = 'calm', look = [0, 0], t, seed } = o;
-  const side = view === 'side', sp = side ? .33 : kind === 'neck' ? .36 : .34, er = (kind === 'head' ? .42 : kind === 'neck' ? .33 : kind === 'low' || kind === 'sacrum' ? .37 : .36) * (o.eye || 1), ex0 = side ? .2 : 0, ey = kind === 'sacrum' ? -.28 : -.06;
-  const bl = (t * .9 + seed * 1.37) % 4.1, blink = !still && bl < .13 ? Math.abs(bl / .065 - 1) : 1;
+function face(x, r, o) {
+  const { view, kind, mood = 'calm', look = [0, 0], t, seed } = o, side = view === 'side', ex0 = side ? .16 : 0, sp = kind === 'neck' ? .4 : .38, ey = kind === 'sacrum' ? -.24 : .02, e = r * .2 * (o.eye || 1) * (mood === 'wow' ? 1.18 : mood === 'worry' ? .8 : 1);
+  const bl = (t * .9 + seed * 1.37) % 4.1, shut = !still && bl < .12, lx = clamp(look[0], -1, 1) * r * .09, ly = mood === 'droop' ? r * .06 : clamp(look[1], -1, 1) * r * .07;
+  x.lineCap = x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = Math.max(1, r * .085);
+  x.fillStyle = mood === 'happy' ? 'rgba(255,104,112,.62)' : 'rgba(255,118,122,.42)';
+  for (const s of [-1, 1]) { x.beginPath(); x.ellipse((ex0 + s * (sp + .24)) * r, (ey + .3) * r, r * .16, r * .1, 0, 0, TAU); x.fill(); }
   for (const s of [-1, 1]) {
-    const cx = (ex0 + s * sp) * r, cy = ey * r, e = er * r * (side && s < 0 ? .9 : 1);
-    if (mood === 'happy' || mood === 'sleep' || mood === 'strain') {
-      x.strokeStyle = '#fffdf6'; x.lineWidth = Math.max(1.1, r * .12); x.beginPath();
-      if (mood === 'happy') x.arc(cx, cy + e * .42, e * .74, Math.PI * 1.12, Math.PI * 1.88);
-      else if (mood === 'sleep') x.arc(cx, cy - e * .2, e * .7, Math.PI * .15, Math.PI * .85);
-      else { x.moveTo(cx + s * e * .6, cy - e * .55); x.lineTo(cx - s * e * .45, cy); x.lineTo(cx + s * e * .6, cy + e * .55); }
-      x.stroke(); continue;
-    }
-    x.fillStyle = '#fffdf6'; x.beginPath(); x.ellipse(cx, cy, e, e * Math.max(.07, blink), 0, 0, TAU); x.fill();
-    if (blink > .4) {
-      const p = e * (mood === 'wow' ? .46 : mood === 'worry' ? .2 : .3), m = e - p - e * .1, lx = clamp(look[0], -1, 1) * m, ly = mood === 'droop' ? m * .6 : clamp(look[1], -1, 1) * m;
-      x.fillStyle = '#120e10'; x.beginPath(); x.arc(cx + lx, cy + ly, p, 0, TAU); x.fill();
-      if (mood === 'wow') { x.fillStyle = '#fff'; x.beginPath(); x.arc(cx + lx - p * .35, cy + ly - p * .35, p * .36, 0, TAU); x.fill(); }
-    }
-if (mood === 'droop' && blink > .4) { x.save(); x.beginPath(); x.ellipse(cx, cy, e * 1.04, e * 1.04, 0, 0, TAU); x.clip(); x.fillStyle = SOOT; x.translate(cx, cy); x.rotate(s * .16); x.fillRect(-e * 1.4, -e * 1.4, e * 2.8, e * 1.3); x.restore(); }
+    const cx = (ex0 + s * sp) * r + lx, cy = ey * r + ly;
+    if (mood === 'happy') { x.beginPath(); x.arc(cx, cy + e * .5, e * .85, Math.PI * 1.1, Math.PI * 1.9); x.stroke(); continue; }
+    if (mood === 'sleep' || shut) { x.beginPath(); x.arc(cx, cy - e * .3, e * .85, Math.PI * .12, Math.PI * .88); x.stroke(); continue; }
+    if (mood === 'strain') { x.beginPath(); x.moveTo(cx + s * e * .7, cy - e * .7); x.lineTo(cx - s * e * .5, cy); x.lineTo(cx + s * e * .7, cy + e * .7); x.stroke(); continue; }
+    x.fillStyle = '#33201f'; x.beginPath(); x.ellipse(cx, cy, e * .86, e * 1.12, 0, 0, TAU); x.fill();
+    if (r > 6) { x.fillStyle = '#fff'; x.beginPath(); x.arc(cx - e * .26, cy - e * .42, e * .36, 0, TAU); x.fill(); x.beginPath(); x.arc(cx + e * .3, cy + e * .46, e * .17, 0, TAU); x.fill(); }
+    if (mood === 'droop') { x.fillStyle = TINT[o.tint][0]; x.beginPath(); x.ellipse(cx, cy - e * .95, e * 1.15, e * .85, s * .22, 0, TAU); x.fill(); x.beginPath(); x.moveTo(cx - e, cy - e * .2 - s * e * .22); x.lineTo(cx + e, cy - e * .2 + s * e * .22); x.stroke(); }
   }
-  if (mood === 'happy' && r > 13) { x.fillStyle = 'rgba(240,120,100,.55)'; for (const s of [-1, 1]) { x.beginPath(); x.ellipse((ex0 + s * sp * 1.75) * r, (ey + .36) * r, r * .13, r * .08, 0, 0, TAU); x.fill(); } }
+  if (r < 6) return;
+  const mx = ex0 * r + lx, my = (ey + .25) * r + ly; x.beginPath();
+  if (mood === 'happy') { x.moveTo(mx - r * .15, my); x.quadraticCurveTo(mx, my + r * .36, mx + r * .15, my); x.closePath(); x.fillStyle = '#d8485a'; x.fill(); x.lineWidth *= .8; x.stroke(); }
+  else if (mood === 'wow') { x.ellipse(mx, my + r * .07, r * .075, r * .1, 0, 0, TAU); x.fillStyle = '#d8485a'; x.fill(); x.lineWidth *= .8; x.stroke(); }
+  else if (mood === 'droop' || mood === 'worry' || mood === 'strain') { x.arc(mx, my + r * .17, r * .1, Math.PI * 1.2, Math.PI * 1.8); x.stroke(); }
+  else { x.lineWidth *= .85; x.arc(mx - r * .065, my, r * .065, 0, Math.PI); x.moveTo(mx + r * .13, my); x.arc(mx + r * .065, my, r * .065, 0, Math.PI); x.stroke(); }
 }
 
-function limb(x, x0, y0, kx, ky, x1, y1, w) { x.strokeStyle = SOOT; x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo(kx, ky, x1, y1); x.stroke(); }
-function hand(x, px, py, a, r, w, open = 1) { x.lineWidth = w; for (const d of [-.75, 0, .75]) { x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a + d * open) * r, py + Math.sin(a + d * open) * r); x.stroke(); } }
+// a stubby limb: ink first, then the body colour inside it
+function limb(x, x0, y0, kx, ky, x1, y1, w, col, end, dx = 0) {
+  x.lineCap = 'round'; for (const p of [0, 1]) { const g = p ? 0 : w * .42; x.strokeStyle = x.fillStyle = p ? col : INK; x.lineWidth = w + g * 2; x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo(kx, ky, x1, y1); x.stroke(); x.beginPath(); x.ellipse(x1 + dx, y1, end[0] + g, end[1] + g, 0, 0, TAU); x.fill(); }
+}
 
-// o: view, kind, t, seed, mood, look, rot, sq (squash, 1 = none), arms: null | 'down' | 'up' | 'wave' | 'carry' | 'hug', legs: 0..1 step phase or null
+// o: view, kind, tint, t, seed, mood, look, rot, sq (squash, 1 = none), arms: null | 'down' | 'up' | 'wave', legs: 0..1 step phase or null
 export function draw(x, px, py, r, o) {
-  const view = o.view || 'front', kind = o.kind || 'limb', seed = o.seed || 0, sq = o.sq || 1, t = o.t || 0, w = Math.max(1, r * .1);
+  const view = o.view || 'front', kind = SHAPES[view][o.kind] ? o.kind : 'limb', seed = o.seed || 0, sq = o.sq || 1, t = o.t || 0, tint = o.tint || OWN[kind] || 'cream', [body, shade] = TINT[tint], w = Math.max(1.2, r * .19);
   x.save(); x.translate(px, py); if (o.rot) x.rotate(o.rot); if (o.flip) x.scale(-1, 1);
-  const tt = still ? 0 : Math.floor(t * 12) / 12; // limbs move on twos
   if (o.legs != null) {
-    const drop = r * (o.legLen || .72);
-    for (const s of [-1, 1]) { const ph = o.legs * TAU + (s > 0 ? Math.PI : 0), st = o.step || 0, fx = s * r * .3 + Math.cos(ph) * r * .3 * st, fy = r * .66 + drop - Math.max(0, Math.sin(ph)) * r * .34 * st; limb(x, s * r * .3, r * .5, s * r * .44, r * .66 + drop * .4, fx, fy, w); x.lineWidth = w * 1.2; x.beginPath(); x.moveTo(fx, fy); x.lineTo(fx + r * .2 * (o.dir || s), fy); x.stroke(); }
+    const drop = r * (o.legLen || .42);
+    for (const s of [-1, 1]) { const ph = o.legs * TAU + (s > 0 ? Math.PI : 0), st = o.step || 0, fx = s * r * .36 + Math.cos(ph) * r * .26 * st, fy = r * .72 + drop - Math.max(0, Math.sin(ph)) * r * .28 * st; limb(x, s * r * .34, r * .55, s * r * .38, r * .7 + drop * .4, fx, fy, w, shade, [r * .23, r * .14], r * .07 * (o.dir || s)); }
   }
-  x.save(); x.scale(1 / Math.sqrt(sq), sq); const f = bake(view, kind)[boil(t, seed)], k = r / R, px1 = r * (x.dpr || 1); x.drawImage(f[px1 > 34 ? 0 : px1 > 15 ? 1 : 2], -SIZE / 2 * k, -SIZE / 2 * k, SIZE * k, SIZE * k); if (!o.noface) { x.scale(1, sq ** -.55); eyes(x, r, { ...o, view, kind, t, seed }); } x.restore();
-  if (o.arms) {
-    const wing = SHAPES.front[kind][1], ax = Math.abs(wing[3]) * r, ay = wing[4] * r * sq;
+  const arms = () => {
+    const ax = r * .84, ay = r * .16 * sq;
     for (const s of [-1, 1]) {
-      const j = Math.sin(tt * 13 + seed + s) * r * .16, big = Math.sin(tt * 15 + seed * 2 + (o.sync ? 0 : s * 1.3));
-      let ex, ey, kx, ky, a;
-      if (o.arms === 'up') { ex = s * (ax + r * (.3 + big * .28)); ey = ay - r * 1.05 + j; kx = s * (ax + r * .5); ky = ay - r * .2; a = -Math.PI / 2 + s * big * .4; }
-      else if (o.arms === 'wave' && s > 0) { ex = ax + r * (.35 + big * .45); ey = ay - r * .95; kx = ax + r * .5; ky = ay - r * .1; a = -Math.PI / 2 + big * .7; }
-      else if (o.arms === 'carry') { ex = s * r * .42; ey = -r * 1.42; kx = s * (ax + r * .55); ky = -r * .8; a = -Math.PI / 2 - s * .6; }
-      else { ex = s * (ax + r * .22); ey = ay + r * .85 + j * .3; kx = s * (ax + r * .38); ky = ay + r * .3; a = Math.PI / 2 - s * .2; }
-      limb(x, s * ax * .96, ay, kx, ky, ex, ey, w); hand(x, ex, ey, a, r * .19, w * .75);
+      const big = still ? 0 : Math.sin(t * 13 + seed * 2 + s * 1.3); let ex, ey, kx, ky;
+      if (o.arms === 'up' || o.arms === 'wave' && s > 0) { ex = s * (ax + r * (.42 + big * .16)); ey = ay - r * (.86 + big * .08); kx = s * (ax + r * .55); ky = ay - r * .1; }
+      else { ex = s * (ax + r * .24); ey = ay + r * .5; kx = s * (ax + r * .32); ky = ay + r * .1; }
+      limb(x, s * ax * .9, ay, kx, ky, ex, ey, w, body, [r * .17, r * .17]);
     }
-  }
+  };
+  if (o.arms) arms();
+  x.save(); x.scale(1 / Math.sqrt(sq), sq); const f = bake(view, kind, tint), k = r / R, big = r * (x.dpr || 1); x.drawImage(f[big > 34 ? 0 : big > 17 ? 1 : big > 8 ? 2 : 3], -SIZE / 2 * k, -SIZE / 2 * k, SIZE * k, SIZE * k); if (!o.noface) { x.scale(1, sq ** -.6); face(x, r, { ...o, view, kind, tint, t, seed }); } x.restore();
   x.restore();
 }
 

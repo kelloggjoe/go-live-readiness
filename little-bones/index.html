@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Little Bones</title>
-<meta name="claude:search" content="Little Bones is an illustrated posture trainer. Small soot-furred vertebrae form a spine, demonstrate each exercise and cheer without words. You compare slumped and tall positions, follow timed workouts, plan a week and run a sitting timer. It looks like a hand-painted animated film moving from a summer meadow to a night desk. Also: posture workouts, back exercises, spine coach.">
+<meta name="claude:search" content="Little Bones is an illustrated posture trainer. Small round pastel vertebrae fly from screen to screen and form a spine, a person exercising, a train and a clock, and cheer without words. You compare slumped and tall positions, follow timed workouts, plan a week and run a sitting timer. It looks like a hand-painted animated film moving from a summer meadow to a night desk. Also: posture workouts, back exercises, spine coach.">
 <meta name="description" content="Posture workouts led by the small creatures who live in your back.">
 <meta name="theme-color" content="#17599f">
 <link rel="icon" href="art/icon.png">
@@ -27,7 +27,7 @@
     <img class="cover land" src="art/hills.webp" alt="">
     <img class="cover land" src="art/meadow.webp" alt="">
   </div>
-  <canvas id="heroC" role="img" aria-label="A spine of twenty-four small furry vertebrae stacks itself up tall in a summer meadow while others cheer"></canvas>
+  <canvas id="heroC" role="img" aria-label="A spine of twenty-four small round vertebrae stacks itself up tall in a summer meadow while others cheer"></canvas>
   <img class="fringe" src="art/fringe.webp" alt="" aria-hidden="true">
   <div class="hello">
     <h1>Little Bones</h1>
@@ -71,7 +71,7 @@
     <div class="pickers"><div><span class="lab">Plan</span><div class="tabs dark" id="plans" role="group" aria-label="Plan"></div></div><div><span class="lab">Training week</span><div class="tabs dark" id="ramp" role="group" aria-label="Training week"></div></div></div>
     <p id="rampNote"></p>
   </div>
-  <div class="track" id="track"><div class="line"><canvas id="weekC" role="img" aria-label="A small train crossing a shallow sea, stopping at one station for each day"></canvas><div id="stops"></div></div></div>
+  <div class="track" id="track"><div class="line"><canvas id="weekC" role="img" aria-label="A small train made of vertebrae crossing a shallow sea, stopping at one station for each day"></canvas><div id="stops"></div></div></div>
   <div class="wrap"><div class="ticket paper">
     <div class="tday"><h3 id="tkDay"></h3><p id="tkState"></p></div>
     <label for="tkW">Workout<select id="tkW"></select></label>
@@ -84,7 +84,7 @@
 <section id="desk" class="scene">
   <div class="beam" aria-hidden="true"></div>
   <div class="paint" aria-hidden="true"><img class="cover" src="art/night.webp" alt="" loading="lazy"></div>
-  <canvas id="deskC" role="img" aria-label="A small tower of vertebrae on a desk, leaning a little more the longer you sit"></canvas>
+  <canvas id="deskC" role="img" aria-label="A small tower of vertebrae on a desk inside a ring of others, one of which drops off for each slice of the time you sit"></canvas>
   <div class="deskbox">
     <h2>One tower for your desk</h2>
     <p>No position is good for hours. This tower sags as you sit. When it falls, stand up and move for a minute, and they will climb back.</p>
@@ -103,6 +103,7 @@
   </div>
 </footer>
 
+<canvas id="flock" aria-hidden="true"></canvas>
 <div id="player" role="dialog" aria-modal="true" aria-label="Workout" hidden>
   <div class="paint" id="playPaint" aria-hidden="true"></div>
   <canvas id="playC" role="img" aria-label="The exercise, demonstrated, with a cheering crowd"></canvas>

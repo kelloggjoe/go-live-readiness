@@ -71,13 +71,14 @@ export function lerpPose(a, b, t) {
 }
 
 /* ---- drawing ---- */
-const INK = '#4c3a2e', PAPER = '#fffaf0', SHADE = '#e3dccf', FAR = '#d9d2c6', FARSH = '#c3bcb4';
+const INK = '#4c3a2e', PAPER = '#f4826c', SHADE = '#dd6656', FAR = '#d56a5a', FARSH = '#bb5449';
 const DEPTH = [[7, 4.6], [7.6, 4], [7.6, 3.6], [8.4, 3.6], [9.6, 3.9], [10.2, 4.2], [9.8, 4.4], [8, 4.4], [5.6, 4], [4, 3.4], [3.9, 3], [4, 3]];
 const WIDTH = [8.6, 7.8, 7.2, 7.4, 8.4, 9.4, 10, 10.4, 8.4, 4.2, 3.6, 3.6];
 
 export function figure(x, j, view, o) {
   const { ox, oy, s, t, moodOf = () => 'calm', look = null, glow = null } = o, P = q => [ox + q[0] * s, oy - q[1] * s], side = j.p.view === 'side', OW = Math.max(1.6, s * .42);
-  x.lineCap = x.lineJoin = 'round';
+  // o.put lets the troupe fill the bones; o.alpha is how much of the body has arrived
+  const put = o.put || draw; x.save(); x.globalAlpha = o.alpha ?? 1; x.lineCap = x.lineJoin = 'round';
   const taper = (pts, rs, grow) => { // capsule chain
     for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [P(pts[i]), P(pts[i + 1])], ra = rs[i] * s + grow, rb = rs[i + 1] * s + grow, an = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2, c = Math.cos(an), n = Math.sin(an);
       x.beginPath(); x.arc(a[0], a[1], ra, an, an + Math.PI); x.arc(b[0], b[1], rb, an + Math.PI, an + TAU); x.closePath(); x.fill(); } };
@@ -87,10 +88,10 @@ export function figure(x, j, view, o) {
   };
   const foot = (an, rot) => (g, c) => { const [a, b] = P(an); x.save(); x.translate(a, b); x.rotate(rot * D); x.fillStyle = c; x.beginPath(); if (side) x.ellipse(s * 2.4, s * .9, s * 5.2 + g, s * 2 + g, 0, 0, TAU); else x.ellipse(0, s * .6, s * 3 + g, s * 2.4 + g, 0, 0, TAU); x.fill(); x.restore(); };
   const palm = (h, e) => (g, c) => { const [a, b] = P(h), [c1, d1] = P(e), an = Math.atan2(b - d1, a - c1); x.save(); x.translate(a, b); x.rotate(an); x.fillStyle = c; x.beginPath(); x.ellipse(s * 1.5, 0, s * 2.9 + g, s * 2 + g, 0, 0, TAU); x.fill(); x.restore(); };
-  const beads = (pts, ks, r, far) => { if (far) return; ks.forEach(([i, k], n) => { const q = [mix(pts[i][0], pts[i + 1][0], k), mix(pts[i][1], pts[i + 1][1], k)], [a, b] = P(q), an = Math.atan2(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); draw(x, a, b, r * s, { view: side ? 'side' : 'front', kind: 'limb', seed: n * 5 + 31 + (pts === j.legN ? 9 : 0), t, rot: side ? an + Math.PI : 0, look: look || [.4, 0], mood: moodOf('limb', n) }); }); };
+  const beads = (pts, ks, r, far) => { if (far) return; ks.forEach(([i, k], n) => { const q = [mix(pts[i][0], pts[i + 1][0], k), mix(pts[i][1], pts[i + 1][1], k)], [a, b] = P(q), an = Math.atan2(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); put(x, a, b, r * s, { view: side ? 'side' : 'front', kind: 'limb', tint: ['cream', 'pink', 'sun', 'mint'][n % 4], seed: n * 5 + 31 + (pts === j.legN ? 9 : 0), t, rot: side ? an + Math.PI : 0, look: look || [.4, 0], mood: moodOf('limb', n) }); }); };
   const armR = [3.2, 2.7, 2], legR = [5, 3.6, 2.6];
-  const drawArm = (k, far) => { const a = j['arm' + k]; limb(a, armR, palm(a[2], a[1]), far); beads(a, [[0, .5], [1, .02], [1, .75]], 1.9, far); };
-  const drawLeg = (k, far) => { const a = j['leg' + k]; limb(a, legR, foot(a[2], side ? j['foot' + k] || 0 : 0), far); beads(a, [[0, .42], [0, .97], [1, .55]], 2.5, far); };
+  const drawArm = (k, far) => { const a = j['arm' + k]; limb(a, armR, palm(a[2], a[1]), far); beads(a, [[0, .34], [0, .9], [1, .45], [1, 1.08]], 2.35, far); };
+  const drawLeg = (k, far) => { const a = j['leg' + k]; limb(a, legR, foot(a[2], side ? j['foot' + k] || 0 : 0), far); beads(a, [[0, .28], [0, .62], [0, .98], [1, .36], [1, .74]], 2.8, far); };
 
   if (side) { drawArm('F', true); drawLeg('F', true); } else { drawLeg('F'); drawLeg('N'); }
   // torso and neck
@@ -110,10 +111,11 @@ export function figure(x, j, view, o) {
   // discs, then the bones themselves
   const V = side ? 'side' : 'front';
   j.pts.forEach((q, i) => { if (!i) return; const m = j.pts[i - 1], [a, b] = P([(q.at[0] + m.at[0]) / 2, (q.at[1] + m.at[1]) / 2]); x.save(); x.translate(a, b); x.rotate((q.a + m.a) / 2 * D); x.fillStyle = '#ffc9a8'; x.strokeStyle = '#a8604c'; x.lineWidth = Math.max(.8, s * .16); x.beginPath(); x.ellipse(side ? q.r * s * .16 : 0, 0, q.r * s * (side ? .8 : .95), s * 1.25, 0, 0, TAU); x.fill(); x.stroke(); x.restore(); });
-  { const a0 = j.p.lean * D, [a, b] = P(add(j.base, dir(j.p.lean), -2.2)); draw(x, a, b, 3.5 * s, { view: V, kind: 'sacrum', seed: 77, t, rot: a0 + (side ? .22 : 0), look: look || [.6, .1], mood: moodOf('sacrum', 0) }); }
-  j.pts.forEach((q, i) => { const [a, b] = P(q.at), ph = Math.sin(t * 3.1 + i * .7) * .035; draw(x, a, b, q.r * s, { view: V, kind: q.kind, seed: i * 3 + 1, t, rot: q.a * D + ph, sq: (o.squash || .84) + Math.sin(t * 3.1 + i * .6) * .03, look: look || [.6, 0], mood: moodOf(q.kind, i) }); });
-  { const c = side ? 1 : 0, r = j.hd * D, ax = hx + Math.cos(r) * hr * .2 * c, ay = hy + Math.sin(r) * hr * .2 * c; draw(x, ax, ay, hr * (side ? .52 : .6), { view: 'front', kind: 'head', seed: 55, t, rot: r, look: look || [side ? .9 : 0, 0], mood: moodOf('head', 0), eye: 1.02 }); }
+  { const a0 = j.p.lean * D, [a, b] = P(add(j.base, dir(j.p.lean), -2.2)); put(x, a, b, 3.5 * s, { view: V, kind: 'sacrum', seed: 77, t, rot: a0 + (side ? .22 : 0), look: look || [.6, .1], mood: moodOf('sacrum', 0) }); }
+  j.pts.forEach((q, i) => { const [a, b] = P(q.at), ph = Math.sin(t * 3.1 + i * .7) * .035; put(x, a, b, q.r * s, { view: V, kind: q.kind, seed: i * 3 + 1, t, rot: q.a * D + ph, sq: (o.squash || .84) + Math.sin(t * 3.1 + i * .6) * .03, look: look || [.6, 0], mood: moodOf(q.kind, i) }); });
+  { const c = side ? 1 : 0, r = j.hd * D, ax = hx + Math.cos(r) * hr * .2 * c, ay = hy + Math.sin(r) * hr * .2 * c; put(x, ax, ay, hr * (side ? .6 : .66), { view: 'front', kind: 'head', seed: 55, t, rot: r, look: look || [side ? .9 : 0, 0], mood: moodOf('head', 0), eye: 1.02 }); }
   if (side) drawArm('N'); else { drawArm('F'); drawArm('N'); }
+  x.restore();
 }
 
 /* ---- props, in the same units ---- */

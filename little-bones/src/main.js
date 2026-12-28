@@ -1,7 +1,8 @@
-import { draw, setStill, warm, clamp, mix, ease, TAU } from './sprite.js';
+import { draw, setStill, clamp, mix, ease, TAU } from './sprite.js';
 import { solve, figure, props, shadow, lerpPose } from './rig.js';
 import { MOVES, WORKOUTS, HABITS, RAMP, at, minutes } from './moves.js';
-import { stage, start, Crowd, lookFrom, pointer } from './stage.js';
+import { stage, start, lookFrom, pointer } from './stage.js';
+import { Troupe, glyph, meadow, pyramids } from './troupe.js';
 import { state, save, on } from './store.js';
 import * as snd from './sound.js';
 import { openPlayer } from './player.js';
@@ -9,7 +10,7 @@ import { initWeek, todays } from './week.js';
 import { initDesk } from './desk.js';
 
 export const $ = id => document.getElementById(id);
-const calm = matchMedia('(prefers-reduced-motion:reduce)'); setStill(calm.matches); calm.addEventListener('change', () => setStill(calm.matches)); warm();
+const calm = matchMedia('(prefers-reduced-motion:reduce)'); setStill(calm.matches); calm.addEventListener('change', () => setStill(calm.matches));
 const work = () => RAMP[state.level], D = Math.PI / 180;
 
 /* sound button and top bar */
@@ -19,24 +20,29 @@ for (const b of [$('sound'), $('pSound')]) b.addEventListener('click', () => { s
 const bar = () => $('bar').classList.toggle('down', scrollY > innerHeight * .55); addEventListener('scroll', bar, { passive: true }); bar();
 
 /* the slider's handle is one of them */
-const badge = (o, w = 148, h = 112, r = 30) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw(x, w / 2, h / 2 - 4, r, { kind: 'chest', t: 1, seed: 4, legs: 0, arms: 'down', ...o }); return c; };
+const badge = (o, w = 148, h = 112, r = 30) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); draw(x, w / 2, h / 2 - 4, r, { kind: 'chest', t: 1, seed: 4, tint: 'sun', legs: 0, arms: 'down', ...o }); return c; };
 const thumbs = ['droop', 'calm', 'happy'].map(m => `url(${badge({ mood: m }).toDataURL()})`);
+
+/* one troupe, shared by every screen */
+const troupe = new Troupe(innerWidth < 760 ? 44 : 64, 5);
+const poke = e => { if (e.target.closest('#player')) return; const n = troupe.poke(e.clientX, e.clientY); for (let i = 0; i < Math.min(n, 5); i++) snd.squeak(Math.random(), .07, i * .06); };
+addEventListener('pointerdown', poke, { passive: true });
 
 /* ---------- 1. the tower in the meadow ---------- */
 {
   const bones = [...Array(5).fill(['low', 1.24]), ...Array(12).fill(['chest', .97]), ...Array(7).fill(['neck', .8])].map(([kind, g], i) => ({ kind, g, i, pop: 0, pv: 0, joy: 0 }));
-  let u = 0, v = 0, goal = 0, clock = 0, sway = 0, lastY = scrollY, prev = 0, pts = [], geo = {};
-  const crowd = new Crowd(22, { seed: 3, r: 17, span: [.02, .98], depth: [0, 1], avoid: [.62, .77], ground: (px, w, h, z) => { const k = geo.k || .6; return h - mix(335, 175, z) * k * (w < 760 ? .72 : 1); } });
+  let u = 0, v = 0, goal = 0, clock = 0, sway = 0, lastY = scrollY, prev = 0, pts = [];
+  const act = troupe.act();
   const c = $('heroC'), ripple = n => bones.forEach(b => setTimeout(() => { b.pv = 9; b.joy = 1.5; }, Math.abs(b.i - n) * 32));
   const s = stage(c, (x, w, h, t, dt, st) => {
-    const k = Math.max(w / 2400, h / 1350), small = w < 760; geo = { k }; clock += dt;
-    if (clock > .9 && clock < 13) goal = 1; if (clock > 13) { goal = .8; if (clock > 14.6) { goal = 1; clock = 1; crowd.wave(.7); } }
+    const k = Math.max(w / 2400, h / 1350), small = w < 760; act.begin(st, 'spine', h * .5, dt); clock = act.pres > .8 ? clock + dt : Math.min(clock, .5);
+    if (clock > .9 && clock < 13) goal = 1; if (clock > 13) { goal = .8; if (clock > 14.6) { goal = 1; clock = 1; act.wave(); } }
     if (calm.matches) { u = 1; v = 0; } else { v += ((goal - u) * 26 - v * 5.2) * dt; u += v * dt; }
-    if (prev < .93 && u >= .93 && goal === 1 && clock < 5) { crowd.wave(1); ripple(0); } prev = u;
+    if (prev < .93 && u >= .93 && goal === 1 && clock < 5) { act.wave(); ripple(0); } prev = u;
     const dy = scrollY - lastY; lastY = scrollY; sway += (clamp(dy * .25, -7, 7) - sway) * Math.min(1, dt * 7);
-    crowd.energy = clamp(u) > .9 ? .32 : .05; crowd.update(dt, w, h); const look = (a, b) => lookFrom(st, a, b);
+    const look = (a, b) => lookFrom(st, a, b);
     const gy = h - (small ? 158 : 262 * k), bx = w * (small ? .74 : .7), H = small ? Math.min(h * .43, gy - 390) : gy - Math.max(96, h * .13), gap = Math.max(9, H / 25.6);
-    const back = crowd.all, cut = .45; crowd.all = back.filter(q => q.z < cut); crowd.draw(x, w, h, st, look);
+    const spots = meadow(w, z => h - mix(335, 175, z) * k * (small ? .72 : 1), small ? 13 : 18, small ? [.6, .8] : [.61, .77]), mood = { energy: clamp(u) > .9 ? .34 : .05, look }; act.onlookers(x, w, false, spots, mood); x.globalAlpha = act.pres;
     x.fillStyle = 'rgba(16,52,30,.34)'; x.beginPath(); x.ellipse(bx + gap, gy + gap * .1, gap * 4.6, gap * .75, 0, 0, TAU); x.fill();
     let px = bx - gap * .3, py = gy - gap * 2.1, phi = 14; pts = [];
     const el = i => ease(clamp(u * 1.55 - i / 24 * .55)) + (u - clamp(u)) * .5;
@@ -47,15 +53,14 @@ const thumbs = ['droop', 'calm', 'happy'].map(m => `url(${badge({ mood: m }).toD
       const nx = px + Math.sin(an) * g, ny = py - Math.cos(an) * g; pts.push({ x: (px + nx) / 2, y: (py + ny) / 2, an, b, g, a, jx: px, jy: py }); px = nx; py = ny;
     });
     pts.forEach(p => { x.save(); x.translate(p.jx, p.jy); x.rotate(p.an); x.fillStyle = '#ffc9a8'; x.strokeStyle = '#8c4a3a'; x.lineWidth = Math.max(1, gap * .07); x.beginPath(); x.ellipse(p.g * .14, 0, p.g * .82, p.g * .2, 0, 0, TAU); x.fill(); x.stroke(); x.restore(); });
-    draw(x, bx - gap * .5, gy - gap * 1.05, gap * 1.12, { view: 'side', kind: 'sacrum', seed: 40, t, rot: .16, look: look(bx, gy), mood: u > .93 ? 'calm' : 'strain' });
-    pts.forEach((p, i) => draw(x, p.x + Math.sin(i * 9) * gap * .02, p.y, p.g * .79 * (1 + p.b.pop * .12), { view: 'side', kind: p.b.kind, seed: i * 3 + 2, t, rot: p.an, sq: .73 + Math.sin(t * 2.6 + i * .5) * (calm.matches ? 0 : .018), look: look(p.x, p.y), mood: p.b.joy > 0 ? 'happy' : p.a < .4 ? 'droop' : p.a < .85 ? 'strain' : 'calm' }));
+    act.put(x, bx - gap * .5, gy - gap * 1.05, gap * 1.12, { view: 'side', kind: 'sacrum', seed: 40, t, rot: .16, look: look(bx, gy), mood: u > .93 ? 'calm' : 'strain' });
+    pts.forEach((p, i) => act.put(x, p.x + Math.sin(i * 9) * gap * .02, p.y, p.g * .79 * (1 + p.b.pop * .12), { view: 'side', kind: p.b.kind, seed: i * 3 + 2, t, rot: p.an, sq: .73 + Math.sin(t * 2.6 + i * .5) * (calm.matches ? 0 : .018), look: look(p.x, p.y), mood: p.b.joy > 0 ? 'happy' : p.a < .4 ? 'droop' : p.a < .85 ? 'strain' : 'calm' }));
     { x.save(); x.translate(px, py - gap * .15); x.rotate(phi * D * .2 + Math.sin(t * 2) * .1); x.strokeStyle = '#3d5a2a'; x.lineWidth = gap * .13; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(gap * .15, -gap * .5, 0, -gap * .95); x.stroke(); for (const q of [-1, 1]) { x.save(); x.translate(0, -gap * .9); x.rotate(q * mix(1.5, .95, clamp(u))); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(gap * .6, -gap * .6, 0, -gap * 1.5); x.quadraticCurveTo(-gap * .6, -gap * .6, 0, 0); x.fillStyle = q > 0 ? '#9bd84f' : '#64b043'; x.fill(); x.lineWidth = gap * .08; x.stroke(); x.restore(); } x.restore(); }
-    crowd.all = back.filter(q => q.z >= cut); crowd.draw(x, w, h, st, look); crowd.all = back;
+    x.globalAlpha = 1; act.onlookers(x, w, true, spots, mood); act.end();
   });
-  c.addEventListener('pointerdown', e => { const b = c.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top; let n = -1, d = 70; pts.forEach((p, i) => { const q = Math.hypot(p.x - mx, p.y - my); if (q < d) { d = q; n = i; } }); if (n >= 0) { ripple(n); crowd.wave(.8); [0, 1, 2, 3].forEach(i => snd.squeak(i / 4, .07, i * .09)); } else poke(crowd, mx / b.width); });
+  c.addEventListener('pointerdown', e => { const b = c.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top; let n = -1, d = 70; pts.forEach((p, i) => { const q = Math.hypot(p.x - mx, p.y - my); if (q < d) { d = q; n = i; } }); if (n >= 0) { ripple(n); act.wave(); } });
   if (calm.matches) clock = 1;
 }
-function poke(crowd, u) { let n = 0; for (const c of crowd.all) if (Math.abs(c.u - u) < .07) { c.late = .01 + n * .05; c.big = 1.2; snd.squeak(Math.random(), .07, n * .06); n++; } }
 
 /* ---------- 2. slumped to tall ---------- */
 {
@@ -64,26 +69,25 @@ function poke(crowd, u) { let n = 0; for (const c of crowd.all) if (Math.abs(c.u
   const cues = () => { $('cues').innerHTML = HABITS[habit].cues.map(([a, k, s]) => `<li data-k="${k}">${s}</li>`).join(''); }; cues();
   const play = () => { auto = -.5; val = 0; };
   $('habits').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; habit = b.dataset.id; for (const q of $('habits').children) q.setAttribute('aria-pressed', q === b); hot = null; cues(); play(); snd.squeak(.4); });
-  $('tall').addEventListener('input', e => { auto = null; touched = true; const was = val; val = e.target.value / 100; if ((was < .92) !== (val < .92) && val > .5) { crowd.wave(.6); snd.chatter(6); } });
+  $('tall').addEventListener('input', e => { auto = null; touched = true; const was = val; val = e.target.value / 100; if ((was < .92) !== (val < .92) && val > .5) { act.wave(); snd.chatter(6); } });
   $('cues').addEventListener('pointerover', e => { hot = e.target.closest('li')?.dataset.k || null; }); $('cues').addEventListener('pointerleave', () => { hot = null; });
-  const crowd = new Crowd(13, { seed: 11, r: 16, span: [.03, .97], avoid: [.36, .66], ground: (px, w, h, z) => ground.y + mix(-6, 46, z) }), ground = { y: 700 }; let first = true, skin = -1;
+  const act = troupe.act(); let first = true, skin = -1;
   const c = $('tallC');
-  const st = stage(c, (x, w, h, t, dt, s) => {
-    if (first && s.box.top < innerHeight * .55 && s.box.bottom > innerHeight * .4) { first = false; if (!touched) play(); }
-    if (auto != null) { auto += dt * (calm.matches ? 9 : .5); val = ease(clamp(auto)); if (auto >= 1) { auto = null; val = 1; crowd.wave(.7); } }
+  stage(c, (x, w, h, t, dt, s) => {
+    if (first && act.pres > .7) { first = false; if (!touched) play(); }
+    if (auto != null && act.pres > .7) { auto += dt * (calm.matches ? 9 : .5); val = ease(clamp(auto)); if (auto >= 1) { auto = null; val = 1; act.wave(); } }
     const inp = $('tall'); if (auto != null || inp.value / 100 !== val) inp.value = Math.round(val * 100); const sk = val < .35 ? 0 : val < .88 ? 1 : 2; if (sk !== skin) { skin = sk; inp.style.setProperty('--thumb', thumbs[sk]); }
     const H = HABITS[habit], wide = w > 1020, lis = [...$('cues').children], hb = document.querySelector('.head').getBoundingClientRect(), k = Math.max(w / 2400, h / 1350);
     let oy, sc, ox = w * .5; if (wide) { oy = h - 215 * k; sc = Math.min((oy - 110) / 122, w / 200); if (habit === 'sit') ox -= sc * 14; if (habit === 'lift') ox += sc * 4; } else { oy = $('cues').getBoundingClientRect().top - s.box.top - 62; const top = hb.bottom - s.box.top; sc = Math.min((oy - top - 24) / 122, w / (habit === 'sit' ? 112 : 78)); if (habit === 'sit') ox -= sc * 18; if (habit === 'lift') ox -= sc * 4; }
-    ground.y = oy; crowd.energy = val > .9 ? .85 : .08; crowd.mood = val < .22 ? 'droop' : null; crowd.update(dt, w, h);
-    const all = crowd.all, look = (a, b) => [clamp((ox - a) / 220, -1, 1), -.45]; crowd.all = all.filter(q => q.z < .5); crowd.draw(x, w, h, s, look);
-    const br = Math.sin(t * 1.5) * .5, p = lerpPose(H.bad, H.good, val), j = solve({ ...p, chest: p.chest + br }), o = { ox, oy, s: sc, t, glow: hot, tilt: mix(1.6, .1, val), moodOf: (kind, i) => val > .9 ? (kind === 'limb' ? 'calm' : (i + (t * .8 | 0)) % 5 ? 'calm' : 'happy') : val < .4 && kind !== 'limb' ? (kind === 'neck' || kind === 'head' ? 'strain' : 'droop') : 'calm' };
+    act.begin(s, habit, wide ? h * .55 : oy - sc * 55, dt); const spots = pyramids(w, oy + (wide ? 26 : 22), wide ? 15 : 9.5, w * (wide ? .15 : .13), w * (wide ? .85 : .87)), mood = { energy: val > .9 ? .6 : .08, mood: val < .22 ? 'droop' : null };
+    mood.look = (a, b) => [clamp((ox - a) / 220, -1, 1), -.45]; act.onlookers(x, w, false, spots, mood);
+    const br = Math.sin(t * 1.5) * .5, p = lerpPose(H.bad, H.good, val), j = solve({ ...p, chest: p.chest + br }), o = { ox, oy, s: sc, t, put: act.put.bind(act), alpha: act.pres, glow: hot, tilt: mix(1.6, .1, val), moodOf: (kind, i) => val > .9 ? (kind === 'limb' ? 'calm' : (i + (t * .8 | 0)) % 5 ? 'calm' : 'happy') : val < .4 && kind !== 'limb' ? (kind === 'neck' || kind === 'head' ? 'strain' : 'droop') : 'calm' };
     const P = q => [ox + q[0] * sc, oy - q[1] * sc];
-    if (wide) lis.forEach((li, i) => { const b = li.getBoundingClientRect(), [ax, ay] = P(j[H.cues[i][0]]), ex = b.left - s.box.left, ey = b.top + b.height / 2 - s.box.top; x.strokeStyle = hot && li.dataset.k === hot ? '#ffd75e' : '#fffaf0'; x.lineWidth = 3; x.setLineDash([1, 8]); x.lineCap = 'round'; x.beginPath(); x.moveTo(ax + 12, ay); x.bezierCurveTo(mix(ax, ex, .5), ay, mix(ax, ex, .5), ey, ex - 5, ey); x.stroke(); x.setLineDash([]); });
+    if (wide && act.pres > .5) lis.forEach((li, i) => { const b = li.getBoundingClientRect(), [ax, ay] = P(j[H.cues[i][0]]), ex = b.left - s.box.left, ey = b.top + b.height / 2 - s.box.top; x.strokeStyle = hot && li.dataset.k === hot ? '#ffd75e' : '#fffaf0'; x.lineWidth = 3; x.setLineDash([1, 8]); x.lineCap = 'round'; x.beginPath(); x.moveTo(ax + 12, ay); x.bezierCurveTo(mix(ax, ex, .5), ay, mix(ax, ex, .5), ey, ex - 5, ey); x.stroke(); x.setLineDash([]); });
     shadow(x, j, o); props(x, H.props, j, o, 'back'); figure(x, j, '', o); props(x, H.props, j, o, 'front');
-    if (H.line.length) { const q = H.line.map(n => P(j[n])); x.lineCap = x.lineJoin = 'round'; for (const [cl, lw] of [['#4a1610', 6], ['#ff6a4d', 3]]) { x.strokeStyle = cl; x.lineWidth = lw; x.beginPath(); q.forEach((a, i) => i ? x.lineTo(...a) : x.moveTo(...a)); x.stroke(); } q.forEach(a => { x.fillStyle = '#4a1610'; x.beginPath(); x.arc(...a, 8, 0, TAU); x.fill(); x.fillStyle = val > .9 ? '#ffd75e' : '#ff6a4d'; x.beginPath(); x.arc(...a, 5, 0, TAU); x.fill(); }); }
-    crowd.all = all.filter(q => q.z >= .5); crowd.draw(x, w, h, s, look); crowd.all = all;
+    act.end(); if (H.line.length && act.pres > .9) { const q = H.line.map(n => P(j[n])); x.lineCap = x.lineJoin = 'round'; for (const [cl, lw] of [['#4a1610', 6.5], ['#fffaf0', 3]]) { x.strokeStyle = cl; x.lineWidth = lw; x.beginPath(); q.forEach((a, i) => i ? x.lineTo(...a) : x.moveTo(...a)); x.stroke(); } q.forEach(a => { x.fillStyle = '#4a1610'; x.beginPath(); x.arc(...a, 8, 0, TAU); x.fill(); x.fillStyle = val > .9 ? '#ffd75e' : '#fffaf0'; x.beginPath(); x.arc(...a, 5, 0, TAU); x.fill(); }); }
+    act.onlookers(x, w, true, spots, mood);
   });
-  c.addEventListener('pointerdown', e => poke(crowd, (e.clientX - st.box.left) / st.w));
 }
 
 /* ---------- 3. workouts ---------- */
@@ -96,20 +100,27 @@ function poke(crowd, u) { let n = 0; for (const c of crowd.all) if (Math.abs(c.u
   const tell = () => { const m = MOVES[WORKOUTS[pick].moves[idx]]; $('mvName').textContent = m.name; $('mvCue').textContent = m.cue; $('mvFeel').textContent = m.feel[0].toLowerCase() + m.feel.slice(1); $('pickNote').textContent = `${WORKOUTS[pick].name}, ${minutes(pick, work())} min`; [...$('reel').children].forEach((b, i) => b.setAttribute('aria-pressed', i === idx)); };
   const all = () => { list(); reel(); tell(); box.className = 'stagebox ' + ({ dusk: 'dusk', morning: 'morning' }[WORKOUTS[pick].time] || ''); };
   all(); let lv = state.level; on(() => { if (lv !== state.level) { lv = state.level; all(); } }); let rw = 0; const ro = new ResizeObserver(() => { const w = $('reel').clientWidth; if (Math.abs(w - rw) > 4) { rw = w; reel(); tell(); } }); ro.observe($('reel'));
-  $('list').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick = b.dataset.id; idx = 0; mt = 0; held = false; all(); crowd.wave(.5); snd.squeak(.7); document.querySelector(`#list [data-id=${pick}]`).focus({ preventScroll: true }); });
-  $('reel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; mt = 0; held = true; tell(); snd.squeak(.3); });
+  $('list').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pick = b.dataset.id; idx = 0; mt = 0; held = false; intro = 2.6; all(); snd.squeak(.7); document.querySelector(`#list [data-id=${pick}]`).focus({ preventScroll: true }); });
+  $('reel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; mt = 0; held = true; intro = 0; tell(); snd.squeak(.3); });
   $('startPick').addEventListener('click', () => openPlayer(pick));
-  const crowd = new Crowd(10, { seed: 21, r: 13, span: [.03, .97], avoid: [.27, .73], ground: (px, w, h, z) => h * mix(.885, .985, z) });
+  // picking a workout shows its emblem first, then its first move
+  const act = troupe.act(), EMBLEM = { desk: 'chair', morning: 'sun', upper: 'butterfly', core: 'tree', evening: 'moon' }; let intro = 2.6;
   const c = $('previewC'); stage(c, (x, w, h, t, dt, s) => {
-    const moves = WORKOUTS[pick].moves, m = MOVES[moves[idx]]; mt += dt; if (!held && !calm.matches && mt > m.cycle * (m.cycle > 9 ? 1 : 2)) { mt = 0; idx = (idx + 1) % moves.length; tell(); return; }
-    const a = at(m, calm.matches ? m.keys[0][1] + m.keys[0][2] + m.keys[1][1] : mt), j = solve(a.pose), sc = Math.min(m.props?.includes('mat') ? w / 158 : 9, h * .83 / 118), o = { ox: w / 2, oy: h * .885, s: sc, t, moodOf: (kind, i) => a.key % 2 && a.hold > .1 && kind !== 'limb' && i % 3 !== (t | 0) % 3 ? 'happy' : 'calm' };
-    crowd.energy = a.key % 2 ? .45 : .1; crowd.update(dt, w, h); const cr = crowd.all, look = (p, q) => [clamp((w / 2 - p) / 160, -1, 1), -.5]; crowd.all = cr.filter(q => q.z < .4); crowd.draw(x, w, h, s, look);
-    shadow(x, j, o); props(x, m.props, j, o, 'back'); figure(x, j, '', o); props(x, m.props, j, o, 'front'); crowd.all = cr.filter(q => q.z >= .4); crowd.draw(x, w, h, s, look); crowd.all = cr;
-  }); c.addEventListener('pointerdown', e => poke(crowd, e.offsetX / c.clientWidth));
+    const moves = WORKOUTS[pick].moves, m = MOVES[moves[idx]], small = w < 520; if (act.fresh) { act.fresh = false; if (!held) intro = 2.6; } if (calm.matches) intro = 0;
+    const on = intro > 0, size = h * .8, g = on ? glyph(EMBLEM[pick], size, troupe.n, small ? 16 : 21) : null; act.begin(s, on ? g.key : `${pick} ${idx}`, h * .5, dt); const spots = pyramids(w, h * .93, small ? 7.5 : 10.5, w * .12, w * .88, 4), look = (p, q) => [clamp((w / 2 - p) / 160, -1, 1), -.5];
+    if (on) { if (act.pres > .9) intro -= dt * 1.4; mt = 0; act.onlookers(x, w, false, spots, { energy: .5, look }); act.emblem(x, g, w / 2, h * .47, size); act.end(); act.onlookers(x, w, true, spots, { energy: .5, look }); return; }
+    if (act.pres > .8) mt += dt; if (!held && !calm.matches && mt > m.cycle * (m.cycle > 9 ? 1 : 2)) { mt = 0; idx = (idx + 1) % moves.length; tell(); act.end(); return; }
+    const a = at(m, calm.matches ? m.keys[0][1] + m.keys[0][2] + m.keys[1][1] : mt), j = solve(a.pose), sc = Math.min(m.props?.includes('mat') ? w / 158 : 9, h * .83 / 118), o = { ox: w / 2, oy: h * .885, s: sc, t, put: act.put.bind(act), alpha: act.pres, moodOf: (kind, i) => a.key % 2 && a.hold > .1 && kind !== 'limb' && i % 3 !== (t | 0) % 3 ? 'happy' : 'calm' };
+    const mood = { energy: a.key % 2 ? .45 : .1, look }; act.onlookers(x, w, false, spots, mood);
+    shadow(x, j, o); props(x, m.props, j, o, 'back'); figure(x, j, '', o); props(x, m.props, j, o, 'front'); act.end(); act.onlookers(x, w, true, spots, mood);
+  });
 }
 
 /* today's button */
 const note = () => { const id = todays() || 'desk'; $('todayNote').textContent = `${WORKOUTS[id].name}, ${minutes(id, work())} min`; syncSound(); $('pSound').setAttribute('aria-pressed', state.sound); };
 note(); on(note); $('startToday').addEventListener('click', () => openPlayer(todays() || 'desk'));
 
-initWeek(); initDesk(); start();
+initWeek(troupe); initDesk(troupe);
+stage($('flock'), (x, w, h, t, dt, s) => { troupe.fly(x, dt, s.box.left, s.box.top); troupe.follow(dt); }); start();
+// Lets a test see who is where.
+export { troupe };

@@ -1,6 +1,6 @@
 # Little Bones
 
-A posture trainer drawn like a hand-painted film. Small soot-furred vertebrae build a spine, demonstrate every exercise, and cheer without a word.
+A posture trainer drawn like a hand-painted film. One troupe of small round vertebrae follows you down the page. On each screen they fly into a new shape: a spine, a person, a sun, a train, a clock.
 
 - **Posture** compares slumped and tall for sitting, standing, phone use and picking things up.
 - **Workouts** holds five timed routines built from 17 moves, each demonstrated by the figure. A full-screen player runs the timer.
@@ -17,10 +17,11 @@ No build step. Browsers block JavaScript modules opened straight from disk, so s
 
 | | |
 |---|---|
-| `src/sprite.js` | The sprites: shapes, fur, eyes, limbs, sugar stars |
+| `src/sprite.js` | The sprites: shapes, colours, faces, limbs, sugar stars |
 | `src/rig.js` | The jointed figure, its spine and the props |
 | `src/moves.js` | Exercises as key poses, workouts, everyday postures |
-| `src/stage.js` | One animation loop, and the crowd |
+| `src/troupe.js` | The troupe: who goes where, how they fly, and the line drawings they form |
+| `src/stage.js` | One animation loop |
 | `src/main.js`, `player.js`, `week.js`, `desk.js` | The scenes |
 | `src/sound.js` | Every squeak and chime, synthesised |
 | `src/store.js` | What is remembered, in the browser |
