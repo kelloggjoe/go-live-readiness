@@ -6,6 +6,7 @@ import * as N from './night.js';
 import * as P from './props.js';
 import * as G from './gym.js';
 import * as A from './aprons.js';
+import * as Z from './wonder.js';
 window.jobs = {
   'sky': () => M.sky(), 'cumulus': () => M.cumulus(),
   'puff-a': () => M.puff(5, [[300, 250, 80], [420, 210, 110], [560, 240, 90], [680, 270, 60]]),
@@ -14,6 +15,7 @@ window.jobs = {
   'clearing': () => F.clearing(), 'dusk': () => D.dusk(), 'night': () => N.night(),
   'gym': () => G.gym(), 'train': () => P.train(), 'laptop': () => P.laptop(),
   'meadow-near': () => A.meadow(), 'clearing-near': () => A.clearing(), 'gym-near': () => A.gym(), 'dusk-near': () => A.sea(), 'night-near': () => A.desk(),
+  'giant': () => Z.giant(), 'giant-eyes': () => Z.gianteyes(), 'giant-shut': () => Z.giantshut(), 'giant-smile': () => Z.giantsmile(), 'boughs': () => F.boughs(), 'mill': () => Z.mill(), 'sails': () => Z.sails(), 'snail': () => Z.snail(), 'poppies': () => Z.poppies(), 'ferns': () => Z.ferns(),
   'log': () => P.log(), 'rock': () => P.rock(), 'mushrooms': () => P.mushrooms(), 'berry': () => P.berry(),
   'tuft-a': () => P.tuft(3), 'tuft-b': () => P.tuft(8, [.1, .85], 3), 'tuft-c': () => P.tuft(12, [0, .6], 0),
 };

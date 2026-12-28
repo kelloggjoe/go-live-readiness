@@ -15,6 +15,8 @@ let still = false; export const setStill = v => { still = v; }; export const isS
 
 // Set per scene: which way the key light comes from, and the ink and mouth colours for it.
 export const LOOK = { lx: -.6, ly: -.8, ink: '#3a3532', mouth: '#b5606a', shade: '#cfc6b6', lit: '#f6efdf', warm: '#f4ebcd' };
+// Shading for a body is a gradient in unit space, so everyone lit from the same side can share one
+let pots = new Map(); const pot = (k, make) => { let g = pots.get(k); if (!g) { if (pots.size > 900) pots = new Map(); pots.set(k, g = make()); } return g; };
 const D = Math.PI / 180, EYE = '#38363a';
 
 // o: rot, sq (height), wide, bend, yaw (-1..1 turn), back, mouth, eyes, l, r (arm angles, 0 level, 90 up; null hides),
@@ -36,9 +38,9 @@ export function bone(x, px, py, r, o = {}) {
   for (const [sd, a, n] of [[-1, L, 'l'], [1, R, 'r']]) if (o.over !== n) { const f = arm(sd, a); if (f) parts.push(f); }
   // ink first, colour over it: the limbs run into the body without a seam
   x.strokeStyle = LOOK.ink; x.lineWidth = lw * 2; x.beginPath(); for (const p of parts) p(); body(); x.stroke();
-  const f = o.flip ? -1 : 1, c = Math.cos(-rot), n = Math.sin(-rot), lx = (LOOK.lx * c - LOOK.ly * n) * f, ly = LOOK.lx * n + LOOK.ly * c;
+  const f = o.flip ? -1 : 1, turn = Math.round(rot * 25) / 25, c = Math.cos(-turn), n = Math.sin(-turn), lx = (LOOK.lx * c - LOOK.ly * n) * f, ly = LOOK.lx * n + LOOK.ly * c;
   x.fillStyle = tint; x.beginPath(); for (const p of parts) p(); x.fill();
-  if (r > 4) { x.save(); x.scale(W, H); const G = x.createRadialGradient(lx * .5, ly * .42, .4, lx * .5, ly * .42, 1.5); G.addColorStop(0, tint); G.addColorStop(.64, tint); G.addColorStop(.72, LOOK.shade); G.addColorStop(1, LOOK.shade); x.restore(); x.beginPath(); body(); x.save(); x.scale(W, H); x.fillStyle = G; x.fill(); x.restore(); } else { x.beginPath(); body(); x.fill(); }
+  if (r > 4) { const G = pot(`${lx.toFixed(3)} ${ly.toFixed(3)} ${tint}${LOOK.shade}`, () => { const G = x.createRadialGradient(lx * .5, ly * .42, .4, lx * .5, ly * .42, 1.5); G.addColorStop(0, tint); G.addColorStop(.64, tint); G.addColorStop(.72, LOOK.shade); G.addColorStop(1, LOOK.shade); return G; }); x.beginPath(); body(); x.save(); x.scale(W, H); x.fillStyle = G; x.fill(); x.restore(); } else { x.beginPath(); body(); x.fill(); }
   if (!o.back) face(x, r, W, H, q, yaw, s, o);
   if (o.over) { const sd = o.over === 'r' ? 1 : -1, p = arm(sd, o.over === 'r' ? R : L, true); if (p) { x.beginPath(); p(); x.fillStyle = tint; x.fill(); x.strokeStyle = LOOK.ink; x.lineWidth = lw; x.stroke(); } }
   if (o.wear) { // where each hand ends up, so it can hold something
@@ -72,7 +74,7 @@ function face(x, r, W, H, q, yaw, s, o) {
 
 // Grounding: a soft pool that slides away from the light.
 export function contact(x, px, py, r, a = .34) { if (LOOK.long) { const [dx, dy] = LOOK.long(px, py), l = Math.hypot(dx, dy) || 1, n = r * clamp(l / 190, .9, 3.4), G = x.createLinearGradient(0, 0, n * 2, 0); G.addColorStop(0, `rgba(38,22,22,${a * 1.15})`); G.addColorStop(1, 'rgba(38,22,22,0)'); x.save(); x.translate(px, py - r * .1); x.scale(1, .5); x.rotate(Math.atan2(dy * 2, dx)); x.fillStyle = G; x.beginPath(); x.ellipse(n * .8, 0, n * 1.2, r * .85, 0, 0, TAU); x.fill(); x.restore(); a *= .8; }
-  const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(24,34,34,${a})`); g.addColorStop(.55, `rgba(24,34,34,${a * .72})`); g.addColorStop(1, 'rgba(24,34,34,0)'); x.save(); x.translate(px - LOOK.lx * r * .55, py); x.scale(r * 1.5, r * .4); x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.fill(); x.restore(); }
+  a = Math.round(a * 50) / 50; const g = pot(a, () => { const g = x.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(24,34,34,${a})`); g.addColorStop(.55, `rgba(24,34,34,${a * .72})`); g.addColorStop(1, 'rgba(24,34,34,0)'); return g; }); x.save(); x.translate(px - LOOK.lx * r * .55, py); x.scale(r * 1.5, r * .4); x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.fill(); x.restore(); }
 
 // Sugar stars, the only wage they accept.
 export const CANDY = ['#d98a92', '#e3c069', '#8fb9cf', '#a9c47c', '#eee3cb', '#b59bc7'];

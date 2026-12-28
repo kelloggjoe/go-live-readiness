@@ -19,12 +19,13 @@ No build step. Browsers block JavaScript modules opened straight from disk, so s
 |---|---|
 | `src/sprite.js` | One creature: body, face, limbs, light and shade |
 | `src/life.js` | What the crowd gets up to in the background, each a small loop |
+| `src/wonder.js` | Weather, wings and very large neighbours: the kite, the snail bus, curtains, boats, whoever is at the window |
 | `src/rig.js` | The person, their spine and the props |
 | `src/wear.js` | What the creatures wear and carry |
 | `src/moves.js` | Exercises as key poses, workouts, everyday postures |
 | `src/scenes.js` | The six pictures: who stands where, and how each is lit |
-| `src/show.js` | The loop, the change between tabs, and the cast that flies from one shape to the next |
-| `src/film.js` | WebGL2: paintings, wind, water, light, haze and grade, with a plain canvas fallback |
+| `src/show.js` | The loop (24 frames a second, characters on twos), the change between tabs, and the cast that flies from one shape to the next |
+| `src/film.js` | WebGL2: paintings, wind, petals, water, light, haze and grade, with a plain canvas fallback. Drops resolution by itself on a slow machine |
 | `src/main.js`, `player.js` | The controls |
 | `src/sound.js` | Every squeak and chime, synthesised |
 | `src/store.js` | What is remembered, in the browser |

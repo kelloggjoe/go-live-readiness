@@ -7,7 +7,7 @@ import * as G from './wear.js';
 const F = n => n / 24, D = Math.PI / 180;
 
 const pics = {}; const pic = n => { const o = pics[n] ||= new Image(); if (!o.src) o.src = `art/${n}.webp`; return o; };
-['log', 'rock', 'mushrooms', 'berry', 'train', 'laptop', 'tuft-a', 'tuft-b', 'tuft-c'].forEach(pic);
+['log', 'rock', 'mushrooms', 'berry', 'train', 'laptop', 'snail', 'giant', 'tuft-a', 'tuft-b', 'tuft-c'].forEach(pic);
 export const pokes = [];
 
 // The drawing table: maps plate units to the screen and remembers who was drawn where.

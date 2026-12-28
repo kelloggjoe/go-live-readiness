@@ -5,6 +5,7 @@ import { solve, figure, props, shadow, lerpPose } from './rig.js';
 import { MOVES, WORKOUTS, HABITS, at } from './moves.js';
 import * as L from './life.js';
 import * as G from './wear.js';
+import * as Air from './wonder.js';
 import { scenes, plate, view, small, cast, show } from './show.js';
 
 // What the controls set and the scenes read
@@ -21,20 +22,33 @@ const fringe = (o = {}) => ({ img: 'fringe', kind: 2, front: true, depth: 2.2, s
 const src = (sc, a, b) => (w, h) => { const V = view(sc(), w, h); return [V.x + a * V.k, V.y + b * V.k]; };
 const motes = (c, n, col, r, area, seed = 0) => { const x = c.x; for (let i = 0; i < n; i++) { const a = hash(i * 3.1 + seed), b = hash(i * 7.7 + seed), px = ((a * c.w * 1.1 + (isStill() ? 0 : c.T * (6 + b * 14)) + Math.sin(c.T * .7 + i) * 20) % (c.w * 1.1)) - c.w * .05, py = c.h * mix(area[0], area[1], b) + Math.sin(c.T * .5 + i * 2) * 16, tw = .35 + .65 * Math.max(0, Math.sin(c.T * (.6 + a) + i * 5)); x.fillStyle = col; x.globalAlpha = tw; x.beginPath(); x.arc(px, py, r * (.5 + a), 0, TAU); x.fill(); } x.globalAlpha = 1; };
 
+// A neighbour the size of a hill. f(t) says where its middle and its feet are; look: which way the eyes go
+const neighbour = (sc, f, o = {}) => {
+  const at = ([u, v, uw, vh]) => (w, h, t) => { const p = f(t); if (!p) return null; const V = view(sc(), w, h), W = p.w, H = W * 1.316 * (p.breath || 1), x = p.a - W / 2, y = p.b - W * 1.316 * p.up - (H - W * 1.316); return { x: V.x + (x + (u + (v ? (p.look || 0) * .035 : 0)) * W) * V.k, y: V.y + (y + v * H) * V.k, w: uw * W * V.k, h: vh * H * V.k }; };
+  const clip = (w, h) => { const V = view(sc(), w, h), [l, r, b, s] = o.clip || [-9e3, 9e3, 9e3, 1]; return [V.x + l * V.k, V.x + r * V.k, V.y + b * V.k, s * V.k]; }, base = { depth: .6, sat: .7, ...o, clip }, eye = .356 * .2 / 1.316, awake = t => f(t)?.awake ?? 1, out = [{ ...base, img: 'giant', box: at([0, 0, 1, 1]) }];
+  if (o.face) { const open = at([.325, .44 - eye / 2, .421, eye * 1.18]), lid = at([.325, .44 + eye * .38, .421, eye * .2]); out.push({ ...base, img: 'giant-eyes', box: (w, h, t) => awake(t) ? (t % 5.3 < .17 ? lid : open)(w, h, t) : null }, { ...base, img: 'giant-shut', box: (w, h, t) => awake(t) ? null : open(w, h, t) }, { ...base, img: 'giant-smile', box: at([.33, .492, .342, .08]) }); }
+  if (o.mirror) out.unshift({ ...base, kind: 6, a: .5, clip: null, img: 'giant', box: (w, h, t) => { const p = f(t), V = view(sc(), w, h), W = p.w, H = W * 1.316; return { x: V.x + (p.a - W / 2) * V.k, y: V.y + (p.b + H * p.up) * V.k, w: W * V.k, h: -H * V.k * .8 }; } }); return out; };
+const near2 = (img, sc, u, w, o = {}) => ({ img, kind: 2, front: true, depth: 3, blur: 1.6, when: () => !small() && innerHeight > 520, box: (W, H) => { const k = H / 900, ww = w * k; return { x: W * u - ww / 2, y: H - ww * .69 * (o.show || .6), w: ww, h: ww * .69 }; }, ...o });
+// Everything on a body arrives in its own time: hips first, then hands, then the head
+const act = (m, t) => { const p = at(m, t); if (isStill()) return p; const q = at(m, Math.max(0, t - .07)).pose, r = at(m, Math.max(0, t - .12)).pose, b = { ...p.pose, hd: r.hd, nk: r.nk }; for (const k of ['armN', 'armF']) if (q[k] && p.pose[k] && !!q[k].w === !!p.pose[k].w && q[k].length === p.pose[k].length) b[k] = q[k]; return { ...p, pose: b }; };
+
 /* ---------- home: the tower in the meadow ---------- */
 const T24 = [...Array(5).fill(1.2), ...Array(12).fill(.98), ...Array(7).fill(.8)];
 scenes.home = {
   fx: s => s ? .76 : .5, foot: 240, veil: { side: 270, col: small() ? [.3, .44, .42] : [.6, .72, .76] }, enter() { Object.assign(S.home, { u: isStill() ? 1 : 0, v: 0, goal: 0, clock: 0 }); },
-  layers: [full('sky', { sc: () => scenes.home, depth: .1, sat: .85 }), part('puff-b', 0, 170, 520, .467, { sc: () => scenes.home, depth: .2, kind: 5, drift: 7, from: 2600, a: .85 }), part('puff-a', 0, 470, 560, .467, { sc: () => scenes.home, depth: .25, kind: 5, drift: 9, from: 2700, a: .9 }), part('cumulus', 780, 330, 860, .735, { sc: () => scenes.home, depth: .3, kind: 5, sat: .9 }), full('hills', { sc: () => scenes.home, depth: .55, sat: .62, blur: .6 }), full('meadow', { sc: () => scenes.home, depth: 1, kind: 1, sat: .7, tint: [1.02, .98, .92] }), near('meadow', () => scenes.home, { depth: 1, kind: 1, sat: .7, tint: [1.02, .98, .92] }), fringe({ sc: () => scenes.home, up: .46, sat: .68 })],
+  layers: [full('sky', { sc: () => scenes.home, to: 820, depth: .1, sat: .85 }), part('puff-b', 0, 170, 520, .467, { sc: () => scenes.home, depth: .2, kind: 5, drift: 7, from: 2600, a: .85 }), part('puff-a', 0, 470, 560, .467, { sc: () => scenes.home, depth: .25, kind: 5, drift: 9, from: 2700, a: .9 }), part('cumulus', 750, 122, 1150, .735, { sc: () => scenes.home, depth: .3, kind: 5, sat: .9 }), ...neighbour(() => scenes.home, t => { const T = 80, e = (t - 5 + T) % T, up = key(e, [0, .46], [8, 1], [T - 16, 1], [T - 8, .46]), go = ease(clamp((e - 20) / 34)); return up < .47 ? null : { a: small() ? mix(1470, 1540, go) : mix(1190, 1400, go), b: 800, w: small() ? 350 : 480, up: up + (e > 20 && e < 54 ? Math.sin(e * .9) * .008 : 0), look: key(e, [9, 0], [11, 1], [16, 1], [18, -1], [54, 1], [57, 0]) }; }, { face: true, depth: .5, haze: [.62, .78, .87, .5], sat: .6 }), full('hills', { sc: () => scenes.home, to: 1010, depth: .55, sat: .62, blur: .6 }), part('mill', 2075, 632, 178, 1.55, { sc: () => scenes.home, depth: .7, sat: .74, haze: [.76, .84, .86, .2] }), part('sails', 2039, 591, 250, 1, { sc: () => scenes.home, depth: .7, sat: .8, haze: [.76, .84, .86, .16], rot: t => t * .42 }), full('meadow', { sc: () => scenes.home, depth: 1, kind: 1, sat: .7, tint: [1.02, .98, .92] }), near('meadow', () => scenes.home, { depth: 1, kind: 1, sat: .7, tint: [1.02, .98, .92] }), fringe({ sc: () => scenes.home, up: .46, sat: .68 }), near2('poppies', () => scenes.home, .02, 560, { sat: .86, show: .4 }), near2('poppies', () => scenes.home, .5, 420, { sat: .86, show: .3 })],
+  air: [{ sort: 0, n: 30, y: [.02, 1], size: 6.5, wind: [.045, .035], cols: ['#fff3ee', '#f6c3b8'] }, { sort: 4, n: 11, y: [.1, .8], size: 17, wind: [.03, -.012], cols: ['#fffdf4', '#fff6dc'], a: .9 }, { sort: 2, n: 22, y: [.35, .95], size: 3.4, wind: [.01, -.01], cols: ['#fffbe4', '#fff3c4'], a: .9 }], sweep: ['#fff3ee', '#f4b4ab', 0],
   light: { sun: [-.55, -.83], key: '#fffaf0', fill: '#a9bbd4', rim: '#fff1c9', warm: '#fff1c9', cool: '#dfe6f2', src: src(() => scenes.home, 420, -60), bloom: .2, rays: 0, thr: .82 }, look: { lx: -.55, ly: -.83 },
   draw(c, dt) {
     const H = S.home, sm = small(), t = c.t, gx = 1740, gy = 1120, k = c.V.k; H.clock += dt; const up = cast.arrived() > .9 || H.clock > 4; if (up && H.goal === 0) { H.goal = 1; H.at = show.t; }
     if (H.goal && show.t - H.at > 14) { H.goal = .72; if (show.t - H.at > 15.2) { H.goal = 1; H.at = show.t; } } if (isStill()) H.u = 1; else { H.v += ((H.goal - H.u) * 24 - H.v * 5) * dt; const was = H.u; H.u += H.v * dt; if (was < .92 && H.u >= .92) H.cheer = show.t; }
     const cheer = clamp(1 - (show.t - H.cheer) / 2.6), hop = i => cheer > 0 ? Math.max(0, Math.sin(t * 9 + i * 1.7)) * .9 * cheer : 0, hands = i => cheer > 0 ? { l: 70, r: 74, mouth: 'big' } : {};
+    Air.flock(c, [-100, 330], [2500, 210], 7, 11, 46, 20); Air.flock(c, [2500, 470], [-100, 380], 5, 8, 62, 8, 'rgba(250,250,246,.9)');
     // the far hills: a parade along the skyline, their feet behind the grass
     const land = a => field(a) + 6; c.x.save(); c.x.beginPath(); c.x.moveTo(-60, -60); c.x.lineTo(-60, c.h); for (let a = c.at(-.05); a < c.at(1.05); a += 30) c.x.lineTo(c.X(a), c.Y(field(a) + 5)); c.x.lineTo(c.w + 60, -60); c.x.clip(); L.parade(c, 2350, 950, land, 11, 8.5, 80, 28); c.x.restore();
     if (!sm) { L.tumble(c, u => [mix(1040, 1480, u), mix(962, 1010, u)], 15, 17, 4); L.chase(c, 2030, 2260, 985, 16, 3); }
     L.parachute(c, [sm ? 1500 : 1180, 420], [sm ? 1560 : 1430, 1050], 19, 24, 6); if (!sm) L.parachute(c, [1950, 250], [2230, 1015], 17, 30, 19);
+    if (!sm) { Air.kite(c, 1330, 1052, 1500, 250, 21); Air.flutter(c, 1250, 1130, 130, 50, 3, 13, ['#fff6e0', '#e9c46a', '#a9c8e0']); }
     if (!sm) c.pic('rock', 2090, 1075, 180); if (!sm) L.ledge(c, 2044, 985, 16, 3, 1, { slope: 5, each: hands });
     // the spine
     const u = H.u, a0 = clamp(u), unit = 885 / 25.6, bx = gx; c.shade(bx + 20, gy + 4, 100, .44); let px = bx - unit * .2, py = gy - unit * 1.7, phi = 14; const sway = clamp((c.w * .5 - c.X(bx)) / c.w, -.4, .4), pts = [];
@@ -49,7 +63,6 @@ scenes.home = {
     if (!sm) L.topple(c, 1190, 1180, 31, 2, 5, -1); else L.topple(c, c.at(.2), 1200, 25, 2, 4, 1);
     L.strawberry(c, Object.assign(sm ? v => [mix(2150, 1330, v), mix(1255, 1290, v)] : v => [mix(2560, 1050, v), 1250 + Math.sin(v * 3) * 26], { stop: sm ? .5 : .74 }), sm ? 27 : 36, 38, 16); if (!sm) L.nap(c, 2150, 1215, 36, 3, -1);
     if (!sm) { L.nosy(c, c.at(.985), 1400, 92, { yaw: -.7, off: 3, wave: true, seed: 11, rot: -.12 }); L.nosy(c, c.at(.4), 1385, 84, { yaw: .7, off: 8, back: true, seed: 14, rot: .08 }); }
-    motes(c, 16, 'rgba(255,252,236,.8)', 2.2, [.35, .9]);
   },
 };
 
@@ -72,16 +85,18 @@ function wood(c, f, front, e, mid, gap) {
   const sm = small(), l = c.at(0), R = c.at(1);
   if (!front) {
     L.parade(c, sm ? l - 40 : 800, sm ? R + 40 : 1750, a => 1006 + 5 * Math.sin(a * .01), sm ? 6 : 9, 8, 52, 11); L.parachute(c, sm ? [l + 160, 480] : [1840, 330], sm ? [l + 120, 1090] : [1760, 1080], 16, 27, 12);
-    if (!sm) { L.chase(c, 860, 1010, 1030, 13, 2); c.pic('log', 2060, 1190, 620); }
+    if (!sm) { L.chase(c, 860, 1010, 1030, 13, 2); Air.bus(c, 2500, 500, 1052, 150, 95, 30); c.pic('log', 2060, 1190, 620); Air.flutter(c, 1650, 760, 150, 90, 3, 13, ['#f6efc8', '#a9d0c8', '#f0c27a']); }
     L.rows(c, [[1040, 15, sm ? l + 20 : 830, R, 47, .7], [1072, 18, sm ? l + 40 : 850, sm ? R : 1790, 54, .8]], e, mid, gap);
     if (!sm) for (let i = 0; i < 5; i++) L.fan(c, 1850 + i * 62, 1014, 24, 60 + i, e, { yaw: -.4 });
     return;
   }
+  if (!sm) Air.bounce(c, 925, 1205, 170, 24);
   if (sm) { L.copycats(c, l + 80, 1258, 25, f, 2.5, 4); L.nap(c, R - 95, 1240, 25, 6, -1); for (let i = 0; i < 9; i++) L.fan(c, l + 40 + i * (R - l - 80) / 8, 1322 + (i % 2) * 22, 27, 80 + i, e, { grass: .9, yaw: clamp((mid - (l + 40 + i * (R - l - 80) / 8)) / 500, -.6, .6) }); return; }
   c.b(1015, 1240, 33, { seed: 350, yaw: .5, pitch: -.5, grass: 1.1, wear: G.flag('#c0574a', -1), l: 50 + Math.sin(c.t * 5) * 20, up: Math.max(0, Math.sin(c.t * 6)) * 24 * e }); L.copycats(c, 1100, 1282, 34, f, 2.3, 2); L.copycats(c, 1570, 1255, 34, f); L.nap(c, 1800, 1330, 32, 5, -1); for (let i = 0; i < 4; i++) L.fan(c, 1360 + i * 58, 1326 + (i % 2) * 14, 31, 80 + i, e, { grass: 1, yaw: -.3 }); L.nosy(c, c.at(.985), 1440, 80, { yaw: -.7, off: 2, wave: true, seed: 17, rot: -.1 });
 }
 scenes.posture = {
-  fx: s => .5, foot: 284, veil: { col: [.34, .43, .38] }, layers: [full('clearing', { sc: () => scenes.posture, kind: 3, depth: .5, sat: .76 }), near('clearing', () => scenes.posture, { kind: 1, depth: .5, sat: .76 }), { ...fringe({ sc: () => scenes.posture, up: .36 }), tint: [.55, .68, .62] }], light: woods(() => scenes.posture), look: { lx: .1, ly: -1, shade: '#c5c6b2' }, enter() { const P = S.posture; P.val = 0; P.wait = isStill() ? 0 : 2.1; P.auto = 0; },
+  air: [{ sort: 1, n: 20, y: [-.02, .96], size: 8, wind: [.018, .045], cols: ['#d7dd86', '#7fae5a'] }, { sort: 3, n: 22, y: [.42, .93], size: 9, wind: [.008, -.012], cols: ['#fff2a8', '#e9ff9c'], a: .85 }, { sort: 2, n: 34, y: [.05, .9], size: 3.6, wind: [.007, .01], cols: ['#fffcdc', '#fff2b4'] }], sweep: ['#d7dd86', '#6fa150', 1],
+  fx: s => .5, foot: 284, veil: { col: [.34, .43, .38] }, layers: [full('clearing', { sc: () => scenes.posture, kind: 3, depth: .5, sat: .76 }), near('clearing', () => scenes.posture, { kind: 1, depth: .5, sat: .76 }), ...neighbour(() => scenes.posture, t => ({ a: small() ? 1500 : 1680, b: 968, w: 660, up: 1, breath: 1 + Math.sin(t * .8) * .012, awake: t % 26 > 17 && t % 26 < 22, look: t % 26 > 17 && t % 26 < 22 ? key(t % 26, [18, 0], [18.7, -1], [20.6, -1], [21.4, 0]) : 0 }), { face: true, depth: .5, clip: [700, 1866, 925, 70], haze: [.6, .77, .62, .6], sat: .62 }), part('boughs', 620, 0, 1300, .4769, { sc: () => scenes.posture, kind: 3, depth: .5, sat: .76 }), { ...fringe({ sc: () => scenes.posture, up: .36 }), tint: [.55, .68, .62] }, near2('ferns', 0, .02, 760, { tint: [.5, .62, .55], show: .42 }), near2('ferns', 0, .97, 640, { tint: [.5, .62, .55], show: .34 })], light: woods(() => scenes.posture), look: { lx: .1, ly: -1, shade: '#c5c6b2' }, enter() { const P = S.posture; P.val = 0; P.wait = isStill() ? 0 : 2.1; P.auto = 0; },
   draw(c, dt, live) {
     const P = S.posture, H = HABITS[P.habit], sm = small(); if (live && P.auto != null) { P.wait -= dt; if (P.wait < 0) { P.auto = isStill() ? 1 : P.auto + dt * .55; const was = P.val; P.val = ease(clamp(P.auto)); if (was < .92 && P.val >= .92) P.cheer = show.t; if (P.auto >= 1) P.auto = null; } }
     const v = P.val, ch = clamp(1 - (show.t - P.cheer) / 5), e = clamp(v * .62 + ch * .5), p = lerpPose(H.bad, H.good, v), f = () => v, o = { u: P.habit === 'sit' ? .5 : .55, dx: sm ? (P.habit === 'sit' ? -16 : 0) : 0 }, G0 = stage(c, o), mid = (G0.ox - c.V.x) / c.V.k, gap = G0.sc * 15 / c.V.k;
@@ -89,7 +104,7 @@ scenes.posture = {
     const s = person(c, { ...p, chest: p.chest + sway() }, H.props, { ...o, tilt: mix(1.6, .1, v), glow: P.hot, face: v > .9 ? { mouth: ch > .3 ? 'open' : 'smile' } : v < .45 ? { mouth: 'flat', eyes: 'tired' } : { mouth: 'flat' } });
     // a plumb line, the one diagram in the film
     if (H.line.length) { const q = H.line.map(n => s.P(s.j[n])), x = c.x; x.lineCap = x.lineJoin = 'round'; for (const [col, w] of [['rgba(58,44,42,.75)', .95], [v > .9 ? '#fff6d6' : '#ffd0b4', .52]]) { x.strokeStyle = col; x.lineWidth = Math.max(1.6, s.sc * w); x.setLineDash([s.sc * .1, s.sc * 1.9]); x.beginPath(); q.forEach((a, i) => i ? x.lineTo(...a) : x.moveTo(...a)); x.stroke(); } x.setLineDash([]); for (const a of q) { x.beginPath(); x.arc(...a, s.sc * 1.05, 0, TAU); x.fillStyle = v > .9 ? '#fff6d6' : '#ffb79a'; x.fill(); x.strokeStyle = '#4a4038'; x.lineWidth = Math.max(1.2, s.sc * .2); x.stroke(); } }
-    wood(c, f, true, e, mid, gap); motes(c, 26, 'rgba(255,250,214,.75)', 2, [.12, .85], 4);
+    wood(c, f, true, e, mid, gap);
   },
 };
 
@@ -101,9 +116,10 @@ const noon = sc => ({ sun: [.35, -.94], key: '#fff6e0', fill: '#b9a998', rim: '#
 function gym(c, f, front, e, mid, gap, big) {
   c.bare = true;  const sm = small(), l = c.at(0), R = c.at(1), up = c.lift || 0;
   if (!front) {
+    const wa = big ? 1580 : 2050, off = big ? 30 : 26, peep = Air.lookIn(38, off); Air.caller(c, wa, 38, off, big ? 222 : 84); for (const [i, a] of [[0, 640], [1, 1110], [2, 1580], [3, 2050]]) { Air.curtain(c, a - 6, 142, 700, 92, 1, i * 1.3, a === wa ? peep : 0); Air.curtain(c, a + 306, 142, 700, 92, -1, i * 1.3 + .5, a === wa ? peep : 0); }
     if (!sm) { L.climber(c, 640, 330, 900, 24, 3); L.ledge(c, 100, 958, 15, 3, 6); c.b(545, 520, 20, { seed: 280, air: true, l: 84, r: 84, rot: Math.sin(c.t * 2.2) * .22, fl: Math.sin(c.t * 2.2) * 30, fr: Math.sin(c.t * 2.2) * 30, mouth: 'line' }); c.b(555, 740, 20, { seed: 281, air: true, rot: Math.PI + Math.sin(c.t * 1.7) * .1, l: 60, r: 60, mouth: 'dee' }); }
     else L.climber(c, c.at(.9), 330, 760, 22, 3);
-    L.rows(c, [[BENCH[2] + 3, 19, 735, 2400, 52], [BENCH[1] + 3, 21, 735, 2400, 57], [BENCH[0] + 3, 23, 735, 2400, 63]], e, mid, gap);
+    L.rows(c, [[BENCH[2] + 3, 19, 735, 2400, 52], [BENCH[1] + 3, 21, 735, 2400, 57], [BENCH[0] + 3, 23, 735, 2400, 63]], e, mid, gap); Air.volley(c, sm ? mid + 330 : 1720, sm ? R - 60 : 2330, 775, sm ? 24 : 30, sm ? 210 : 260); Air.plane(c, [[720, 780], [980, 560], [1350, 480], [1600, 620], [1500, 760], [1330, 640], [1420, 300], [1800, 215], [2500, 300]], 34, 15, 9);
     return;
   }
   const V = c.V; c.V = { ...V, y: V.y - up * V.k };
@@ -112,13 +128,15 @@ function gym(c, f, front, e, mid, gap, big) {
   L.barbell(c, 985, 1242, 32, 2); L.ball(c, 1700, 2030, 1290, 34, 0); L.copycats(c, 1130, 1305, 33, f, 2.4, 2);
   c.V = V; L.nosy(c, c.at(.965), 1405, 84, { yaw: -.7, off: 6, wave: true, seed: 31, rot: -.1 });
 }
+const DUST = [{ sort: 2, n: 60, y: [.05, .85], size: 3.4, wind: [.006, .008], cols: ['#fffbe6', '#ffe9b0'] }, { sort: 1, n: 12, y: [.1, .9], size: 7, wind: [.03, .04], cols: ['#cfd88a', '#8fb35c'] }], SWEEP = ['#ffe9b0', '#e2b75a', 0];
 scenes.workouts = {
+  air: DUST, sweep: SWEEP,
   fx: () => .5, foot: 330, veil: { col: [.42, .34, .3] }, layers: hall(() => scenes.workouts), light: noon(() => scenes.workouts), look: { lx: .35, ly: -.94, shade: '#cdbfa4' },
   draw(c, dt, live) {
-    const P = S.work, m = MOVES[P.move]; if (live && cast.arrived() > .95) P.time += dt; const mt = isStill() ? stillAt(m) : P.time, a = at(m, mt), f = valueAt(m, mt); if (live && P.time > m.cycle * (m.cycle > 9 ? 1 : 2) && P.next && !isStill()) P.next();
+    const P = S.work, m = MOVES[P.move]; if (live && cast.arrived() > .95) P.time += dt; const mt = isStill() ? stillAt(m) : P.time, a = act(m, mt), f = valueAt(m, mt); if (live && P.time > m.cycle * (m.cycle > 9 ? 1 : 2) && P.next && !isStill()) P.next();
     const o = { u: .57, hi: .19, flat: FLAT(m), dx: SHIFT[P.move] || 0 }, Z = stage(c, o), mid = (Z.ox - c.V.x) / c.V.k, gap = Z.sc * (o.flat ? 0 : 13) / c.V.k, e = .28 + a.v * .5;
-    gym(c, f, false, e, mid, gap); cast.begin('gym', show.t); const put = putter(c); if (small()) { L.pyramid(put, c.at(.11), 1130, 20, 3, c.t, 1, e); L.pyramid(put, c.at(.9), 1130, 20, 3, c.t, 2, e); } else { L.pyramid(put, 1975, 1180, 38, 4, c.t, 1, e); }
-    person(c, a.pose, m.props, { ...o, face: { mouth: a.v > .9 ? 'smile' : a.v > .3 ? 'effort' : 'smile' } }); gym(c, f, true, e, mid, gap); motes(c, 22, 'rgba(255,244,206,.8)', 2, [.12, .8], 9);
+    gym(c, f, false, e, mid, gap); cast.begin('gym', show.t); const put = putter(c); if (small()) { L.pyramid(put, c.at(.11), 1130, 20, 3, c.t, 1, e); L.pyramid(put, c.at(.9), 1130, 20, 3, c.t, 2, e); } else { L.pyramid(put, o.flat ? 2050 : 1975, 1180, 38, 4, c.t, 1, e); }
+    person(c, a.pose, m.props, { ...o, face: { mouth: a.v > .9 ? 'smile' : a.v > .3 ? 'effort' : 'smile' } }); gym(c, f, true, e, mid, gap);
   },
 };
 const PL = { noon: hall(() => scenes.play), morning: hall(() => scenes.play, { tint: [.96, 1.0, 1.04] }), dusk: hall(() => scenes.play, { tint: [1.02, .8, .68] }) };
@@ -132,11 +150,15 @@ const TIES = ['#b8574c', '#5d8f8a', '#d6a548', '#7a5a86', '#6f8f4e', '#c77a4a', 
 const STAFF = [G.many(G.suit(COATS[0], TIES[0]), G.bowler(), G.briefcase('#8a5a3c', 1)), G.many(G.suit(COATS[1], TIES[1]), G.specs, G.paper), G.many(G.suit(COATS[2], TIES[2]), G.cup(1), G.briefcase('#5f4a42', -1)), G.many(G.suit(COATS[3], TIES[3]), G.phone(-1), G.briefcase('#7a4a40', 1)), G.many(G.suit('#a98a5e', null)), G.many(G.suit(COATS[4], TIES[5]), G.brolly('#8f4b52', 1), G.specs), G.many(G.suit(COATS[0], TIES[6]), G.bowler('#5a4a44'), G.cup(-1))];
 const LOOSE = STAFF.map((_, i) => G.suit(COATS[i % 5], TIES[i], { loose: true })), JUNIOR = Array.from({ length: 7 }, (_, i) => G.many(G.suit(COATS[(i + 2) % 5], TIES[(i + 3) % 7]), [G.briefcase('#8a5a3c', 1), G.specs, G.bun(1), G.phone(1), G.cup(1), G.briefcase('#5f4a42', -1), null][i])), GUARD = G.many(G.suit('#2f5059', '#e2b75a'), G.cap()), LATE = G.many(G.suit(COATS[2], TIES[0], { loose: true }), G.bun(1)), HAT = G.bowler('#4b4038');
 scenes.week = {
-  fx: s => s ? .62 : .5, foot: 214, veil: { side: 0, foot: 150, col: [.44, .42, .56] }, layers: [full('dusk', { sc: () => scenes.week, kind: 4, edge: .452, depth: .4, sat: .82 }), near('dusk', () => scenes.week, { kind: 4, edge: .001, depth: .4, sat: .82 })],
+  ones: () => Math.abs(S.week.tv) > 8,
+  fx: s => s ? .62 : .5, foot: 214, veil: { side: 0, foot: 150, col: [.44, .42, .56] }, layers: [full('dusk', { sc: () => scenes.week, kind: 4, edge: .452, depth: .4, sat: .82 }), near('dusk', () => scenes.week, { kind: 4, edge: .001, depth: .4, sat: .82 }), ...neighbour(() => scenes.week, t => ({ a: 1545 + Math.sin(t * .045) * 45, b: 614, w: 168, up: .74 + Math.sin(t * .8) * .008, look: Math.sin(t * .21) }), { depth: .4, mirror: true, clip: [-9e3, 9e3, 614, 5], haze: [.62, .47, .68, .62], sat: .4, tint: [.8, .7, .95] })],
+  air: [{ sort: 0, n: 22, y: [0, .85], size: 6.5, wind: [.04, .03], cols: ['#ffd9d2', '#f0a6b4'] }, { sort: 3, n: 20, y: [.55, .98], size: 8, wind: [.006, -.008], cols: ['#ffe9a8', '#ffc987'], a: .8 }], sweep: ['#ffd9d2', '#e58ba0', 0],
+  glows(w, h, t) { const V = view(scenes.week, w, h), P = (a, b, r, c, al) => [V.x + a * V.k, V.y + b * V.k, r * V.k, c, al], fl = i => isStill() ? 1 : .85 + .15 * Math.sin(t * 9 + i * 3); return [P(1365, 580, 70, '#ffc46a', .55), ...(small() ? [] : [0, 1, 2].map(i => { const [a, b] = Air.boatAt(show.t, i), r = Air.boatR(i), hid = i < 3 && a > S.week.tx - 20 && a < S.week.tx + 1060; return P(a + r * .73, b - r * .8, r * 3.6, '#ffb45c', hid ? 0 : .8 * fl(i)); }))]; },
   light: { sun: [.25, -.97], key: '#ecd0c6', fill: '#8f82b3', rim: '#ffd2a0', warm: '#ffc98a', cool: '#c9c0e6', water: (w, h) => { const V = view(scenes.week, w, h); return V.y + WATER * V.k; }, src: src(() => scenes.week, 1560, 590), bloom: .24, rays: .16, thr: .8 }, look: { lx: .3, ly: -.95, shade: '#b9a6b8', mouth: '#9c5664' }, enter() { const K = S.week; K.tx = null; K.tv = 0; K.door = 0; },
   draw(c, dt, live) {
     c.bare = true; const K = S.week, sm = small(), x = c.x, k = c.V.k, t = c.t, still = isStill(), sx = i => c.at(sm ? (i + .5) / 7 : .04 + (i + .5) / 7 * .92), col = sx(1) - sx(0), Q = (a, b, w, h, f, top) => { x.fillStyle = f; x.fillRect(c.X(a), c.Y(b), w * k, h * k); if (top) { x.fillStyle = top; x.fillRect(c.X(a), c.Y(b), w * k, Math.max(1, 4 * k)); } }; K.hop = Math.max(0, K.hop - dt);
     if (!sm) { L.ledge(c, 1354, 516, 6.5, 3, 4); c.b(2338, 503, 8.5, { seed: 401, air: true, l: 30 + Math.sin(t * 2) * 50, r: 30 - Math.sin(t * 2) * 50, rot: Math.sin(t * 2) * .2 }); } L.ledge(c, 2190, 541, 8, 3, 1, { slope: -5 });
+    Air.flock(c, [2600, 300], [-200, 420], 6, 12, 52, 14, 'rgba(66,48,92,.8)'); if (!sm) for (let i = 0; i < 3; i++) Air.boat(c, i, Air.boatR(i)); Air.leap(c, sm ? c.at(.3) : 1180, sm ? 1100 : 800, sm ? 20 : 17, 9.5, 3); if (!sm) Air.leap(c, 2050, 760, 13, 13.7, 8);
     // rails just under the surface
     for (let a = c.at(-.02); a < c.at(1.02); a += 34) Q(a, RAIL + 2, 17, 14, 'rgba(38,34,80,.42)'); Q(c.at(-.1), RAIL, c.w * 1.2 / k, 5, 'rgba(62,46,88,.9)', 'rgba(222,160,140,.75)'); Q(c.at(-.1), RAIL + 15, c.w * 1.2 / k, 5, 'rgba(48,38,80,.8)', 'rgba(222,160,140,.5)');
     // the train: it waits with a door against the day you picked
@@ -172,11 +194,15 @@ const KEY = (row, i) => { const y0 = 484 + row * 34.5, at = (u, y) => { const e 
 const PENCIL = (c, a, b, len, w, rot, col = '#e0ab45') => { const x = c.x, k = c.V.k; x.save(); x.translate(c.X(a), c.Y(b)); x.rotate(rot); x.scale(k, k); const h = len / 2; x.beginPath(); x.rect(-h + 26, -w / 2, len - 26 - w * 1.9, w); x.fillStyle = col; x.fill(); x.fillStyle = 'rgba(80,40,30,.26)'; x.fillRect(-h + 26, w * .16, len - 26 - w * 1.9, w * .34); x.fillStyle = 'rgba(255,246,206,.5)'; x.fillRect(-h + 26, -w * .34, len - 26 - w * 1.9, w * .16); x.fillStyle = '#c9796f'; x.fillRect(-h, -w / 2, 17, w); x.fillStyle = '#b9b3a4'; x.fillRect(-h + 15, -w / 2, 13, w); x.beginPath(); x.moveTo(h - w * 1.9, -w / 2); x.lineTo(h, 0); x.lineTo(h - w * 1.9, w / 2); x.closePath(); x.fillStyle = '#ecd2a2'; x.fill(); x.fillStyle = '#3b3230'; x.beginPath(); x.moveTo(h - w * .6, -w * .16); x.lineTo(h, 0); x.lineTo(h - w * .6, w * .16); x.fill(); x.strokeStyle = LOOK.ink; x.lineWidth = Math.max(2.2, 1 / k); x.lineJoin = 'round'; x.beginPath(); x.moveTo(-h, -w / 2); x.lineTo(h - w * 1.9, -w / 2); x.lineTo(h, 0); x.lineTo(h - w * 1.9, w / 2); x.lineTo(-h, w / 2); x.closePath(); x.stroke(); x.restore(); };
 // The drawing one of them is making: a self-portrait, one stroke
 const DOODLE = u => { const a = u * TAU; if (u < .62) { const q = u / .62 * TAU - Math.PI / 2; return [Math.cos(q) * 34, Math.sin(q) * 42]; } if (u < .72) return [-12 + Math.cos(u * 60) * 3, -12 + Math.sin(u * 60) * 3]; if (u < .82) return [12 + Math.cos(u * 60) * 3, -12 + Math.sin(u * 60) * 3]; const q = (u - .82) / .18; return [-16 + q * 32, 8 + Math.sin(q * Math.PI) * 11]; };
+const WIRE = [[1150, 66], [2420, 92], 74], WIRES = ['#ffd27a', '#ff9d7a', '#9fe0c0', '#a9c4ff'];
 scenes.desk = {
   fx: s => s ? .7 : .62, foot: 252, veil: { col: [.4, .36, .4] }, layers: [full('night', { sc: () => scenes.desk, depth: .5, sat: .82 }), near('night', () => scenes.desk, { depth: .5, sat: .82 })],
+  air: [{ sort: 2, n: 46, y: [.18, .85], size: 3.4, wind: [.005, -.008], cols: ['#ffeec0', '#ffdc94'], a: .9 }], sweep: ['#ffe9b0', '#d98a92', 0],
+  glows(w, h, t) { const V = view(scenes.desk, w, h), P = (a, b, r, c, al) => [V.x + a * V.k, V.y + b * V.k, r * V.k, c, al], out = Air.bulbs(show.t, 13, ...WIRE).map(([a, b], i) => P(a, b, 62, WIRES[i % 4], isStill() ? .5 : .36 + .26 * Math.sin(t * 1.4 + i * 2.1))), e = isStill() ? 9 : t % 8.5; if (e < 1.1) for (let i = 0; i < 9; i++) { const u = e / 1.1 - i * .03; if (u > 0) { const a = 225 + u * 330, b = 100 + u * 200; if (a < 568) out.push(P(a, b, 34 - i * 2.6, '#dfe9ff', (1 - i / 9) * Math.sin(u * Math.PI))); } } return out; },
   light: { sun: [.6, -.8], lamp: (w, h) => { const V = view(scenes.desk, w, h); return [(V.x + 1830 * V.k) / w, (V.y + 610 * V.k) / h, 2.1, 1]; }, key: '#ffe6b4', fill: '#938b96', rim: '#ffd98a', warm: '#ffd98a', cool: '#b4c0e0', src: src(() => scenes.desk, 1830, 600), bloom: .24, rays: 0, thr: .8 }, look: { lx: .55, ly: -.83, shade: '#b9ab99', mouth: '#9a5358' },
   draw(c, dt, live) {
     c.bare = true; const A = S.desk, sm = small(), x = c.x, k = c.V.k, t = c.t, still = isStill(), gy = 1196, bx = sm ? 1842 : 1870, U = 74; { const lx = c.X(1830), ly = c.Y(1030); LOOK.long = (px, py) => py > c.Y(980) ? [px - lx, Math.max(6, py - ly)] : [0, 0]; } if (!sm) { L.ledge(c, 1590, 264, 13, 4, 3); for (let i = 0; i < 3; i++) c.b(1912, 264, 13, { seed: 520 + i, air: i > 0, up: i * 25, noFeet: i > 0, sq: .84, rot: Math.sin(t * 1.8) * .04 * i, r: i === 2 ? 80 : 10, l: 10, mouth: i === 2 ? 'gape' : 'line' }); L.parade(c, 60, 720, () => 566, 7, 9, 44, 9); c.b(1900, 424, 13, { seed: 526, air: true, l: 40 + Math.sin(t * 2) * 30, r: 40 - Math.sin(t * 2) * 30, rot: Math.sin(t * 2) * .15 }); }
+    Air.wire(c, 13, ...WIRE, WIRES); Air.moths(c, 1790, 640, 3, 12); Air.plane(c, [[2350, 330], [2050, 420], [1750, 330], [1500, 450], [1350, 640], [1500, 700], [1560, 560], [1400, 430], [1150, 560], [700, 760], [300, 620]], 26, 24, 4); Air.steam(c, 960, 1062, 190);
     // bath time
     for (let i = 0; i < 2; i++) c.above(1066, () => c.b(938 + i * 46, 1094 + Math.sin(t * 1.4 + i * 2) * 2, 20, { seed: 530 + i, air: true, noFeet: true, nub: null, sq: .8, eyes: i ? null : 'shut', mouth: i ? 'dee' : 'line', yaw: i ? -.4 : .2, l: 40, r: 40, rot: i ? .1 : -.1 }));
     // sugar stars
@@ -212,7 +238,7 @@ scenes.desk = {
     // the mouse has been stolen
     { const u = still ? 0 : Math.sin(t * .7), v = still ? 1 : Math.cos(t * .7), a = (sm ? 1800 : 1760) + u * (sm ? 80 : 110), b = 1322, d = v < 0 ? -1 : 1, z = k; x.strokeStyle = '#4a4440'; x.lineWidth = Math.max(1.4, 5 * z); x.beginPath(); x.moveTo(c.X(a - d * 40), c.Y(b - 16)); x.bezierCurveTo(c.X(a - d * 130), c.Y(b + 20), c.X(1640), c.Y(1220), c.X(1690), c.Y(1178)); x.stroke(); c.shade(a, b, 46, .4); x.save(); x.translate(c.X(a), c.Y(b)); x.scale(d * z, z); x.beginPath(); x.moveTo(-58, 0); x.bezierCurveTo(-64, -46, 10, -58, 50, -20); x.quadraticCurveTo(62, -8, 58, 0); x.closePath(); x.fillStyle = '#d8d3c0'; x.fill(); x.fillStyle = 'rgba(70,56,70,.24)'; x.beginPath(); x.moveTo(-58, 0); x.quadraticCurveTo(0, -20, 58, -6); x.lineTo(58, 0); x.fill(); x.beginPath(); x.moveTo(-58, 0); x.bezierCurveTo(-64, -46, 10, -58, 50, -20); x.quadraticCurveTo(62, -8, 58, 0); x.closePath(); x.moveTo(16, -40); x.quadraticCurveTo(24, -20, 58, -12); x.strokeStyle = LOOK.ink; x.lineWidth = Math.max(2.4, 1 / z); x.stroke(); x.restore(); put(a - d * 12, b - 40 - 27 * 1.3, 27, { seed: 572, yaw: d * .7, rot: -d * .14 - u * .1, l: 74, r: 74, mouth: 'big', fl: 40, fr: -40, wear: G.band('#c0574a') }); c.b(a - d * 130, b + 4, 24, { seed: 573, yaw: d * .8, l: 70, r: 60, rot: d * .2, fl: Math.sin(t * 18) * 40, fr: -Math.sin(t * 18) * 40, up: Math.abs(Math.sin(t * 9)) * 7, mouth: 'gape' }); }
     // timber!
-    if (!sm) { const T = 26, u = L_loop(t, T) / T, a = mix(2260, 860, u), st = Math.sin(t * 9) * 3; for (const i of [-1, 1]) c.b(a + i * 92, 1238, 28, { seed: 575 + i, yaw: -.6, l: 84, r: 84, fl: Math.sin(t * 9 + i) * 30, fr: -Math.sin(t * 9 + i) * 30, mouth: i < 0 ? 'line' : 'wave' }); PENCIL(c, a, 1238 - 92 + st, 330, 20, Math.PI + Math.sin(t * 4.5) * .03, '#b8604f'); c.b(a + 10, 1238 - 102 + st, 24, { seed: 577, air: true, yaw: -.7, l: 30, r: 80, mouth: 'dee', fl: 30, fr: -20 }); L.nap(c, 2120, 1300, 34, 2, 1); L.nosy(c, c.at(.965), 1440, 84, { yaw: -.7, off: 5, seed: 21, rot: -.1, wave: true }); } motes(c, 18, 'rgba(255,232,176,.7)', 1.8, [.25, .8], 3);
+    if (!sm) { const T = 26, u = L_loop(t, T) / T, a = mix(2260, 860, u), st = Math.sin(t * 9) * 3; for (const i of [-1, 1]) c.b(a + i * 92, 1238, 28, { seed: 575 + i, yaw: -.6, l: 84, r: 84, fl: Math.sin(t * 9 + i) * 30, fr: -Math.sin(t * 9 + i) * 30, mouth: i < 0 ? 'line' : 'wave' }); PENCIL(c, a, 1238 - 92 + st, 330, 20, Math.PI + Math.sin(t * 4.5) * .03, '#b8604f'); c.b(a + 10, 1238 - 102 + st, 24, { seed: 577, air: true, yaw: -.7, l: 30, r: 80, mouth: 'dee', fl: 30, fr: -20 }); L.nap(c, 2120, 1300, 34, 2, 1); L.nosy(c, c.at(.965), 1440, 84, { yaw: -.7, off: 5, seed: 21, rot: -.1, wave: true }); }
   },
 };
 const j360 = q => q.up > .02 ? ease(clamp((q.e - .35) / .65)) * TAU : 0;
@@ -220,12 +246,13 @@ const Q2 = (c, a, b, w, h, f, top) => { const x = c.x, k = c.V.k; c.shade(a, b, 
 
 /* ---------- the player ---------- */
 scenes.play = {
+  air: DUST, sweep: SWEEP,
   fx: () => .5, foot: 250, veil: { side: 0, foot: 120, col: [.4, .32, .3] }, get layers() { return PL[S.play.time]; }, get light() { return LT[S.play.time]; }, get look() { return S.play.time === 'dusk' ? { lx: .35, ly: -.94, shade: '#c2a596', mouth: '#9e545c' } : { lx: .35, ly: -.94, shade: '#cdbfa4' }; },
   draw(c, dt, live) {
-    c.lift = small() ? 0 : 92; const P = S.play; if (live) P.frame?.(dt); const m = MOVES[P.move], a = P.over ? { pose: CHEER(c.t), v: 1 } : at(m, isStill() ? stillAt(m) : P.mt), f = P.over ? d => .5 + .5 * Math.sin((c.t - d) * 6) : valueAt(m, P.mt), e = P.over ? 1 : P.paused ? .13 : P.rest ? .5 : .34 + a.v * .2 + clamp((P.part - .5) * 1.1);
+    c.lift = small() ? 0 : 92; const P = S.play; if (live) P.frame?.(dt); const m = MOVES[P.move], a = P.over ? { pose: CHEER(c.t), v: 1 } : act(m, isStill() ? stillAt(m) : P.mt), f = P.over ? d => .5 + .5 * Math.sin((c.t - d) * 6) : valueAt(m, P.mt), e = P.over ? 1 : P.paused ? .13 : P.rest ? .5 : .34 + a.v * .2 + clamp((P.part - .5) * 1.1);
     const flat = !P.over && FLAT(m), o = { u: .5001, hi: .17, flat, flip: !!P.side && !P.over, dx: P.over ? 0 : (SHIFT[P.move] || 0) * (P.side ? -1 : 1) }, Z = stage(c, o), mid = (Z.ox - c.V.x) / c.V.k, gap = Z.sc * (flat ? 0 : 13) / c.V.k;
     gym(c, f, false, e, mid, gap, true); if (P.sweets) for (const s of P.sweets) candy(c.x, s.x, s.y, s.r, s.c, s.a); cast.begin('play', show.t); const put = putter(c); if (small()) { L.pyramid(put, c.at(.11), 1130, 20, 3, c.t, 1, e); L.pyramid(put, c.at(.9), 1130, 20, 3, c.t, 2, e); } else { L.pyramid(put, 1890, 1084, 32, 4, c.t, 1, e); L.pyramid(put, 590, 1084, 32, 4, c.t, 2, e); }
     person(c, a.pose, P.over ? [] : m.props, { ...o, glow: !P.rest && !P.paused && !P.over ? m.part : null, face: P.over ? { mouth: 'open' } : P.paused ? { eyes: 'shut', mouth: 'smile' } : { mouth: a.v > .9 && P.part > .6 ? 'effort' : a.v > .3 && a.v < .9 ? 'effort' : 'smile' } });
-    gym(c, f, true, e, mid, gap, true); motes(c, 24, P.time === 'dusk' ? 'rgba(255,220,150,.9)' : 'rgba(255,244,206,.8)', 2.2, [.12, .8], 6);
+    gym(c, f, true, e, mid, gap, true);
   },
 };
