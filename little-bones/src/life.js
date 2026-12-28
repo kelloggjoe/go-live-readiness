@@ -6,8 +6,12 @@ import { bone, contact, clamp, mix, ease, hash, key, isStill, TAU, LOOK, bal } f
 import * as G from './wear.js';
 const F = n => n / 24, D = Math.PI / 180;
 
-const pics = {}; const pic = n => { const o = pics[n] ||= new Image(); if (!o.src) o.src = `art/${n}.webp`; return o; };
-['log', 'rock', 'mushrooms', 'berry', 'train', 'laptop', 'snail', 'giant', 'tuft-a', 'tuft-b', 'tuft-c'].forEach(pic);
+const pics = {}, url = n => `art/${n}.webp`;
+// Set pieces arrive already unpacked, so the first time one is drawn costs no more than the second
+const pic = n => { const o = pics[n] ||= {}; if (o.p) return o; const plain = () => new Promise(r => { const e = new Image(); e.onload = () => { Object.assign(o, { e, width: e.width, height: e.height }); r(); }; e.onerror = r; e.src = url(n); });
+  o.p = self.createImageBitmap ? fetch(url(n)).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(createImageBitmap).then(e => { Object.assign(o, { e, width: e.width, height: e.height }); }).catch(plain) : plain(); return o; };
+export const PICS = { home: ['tuft-a', 'tuft-b', 'tuft-c', 'berry', 'rock'], posture: ['mushrooms', 'log', 'snail'], week: ['train'], desk: ['laptop'] };
+export const fetchPics = names => Promise.all(names.map(n => pic(n).p));
 export const pokes = [];
 
 // The drawing table: maps plate units to the screen and remembers who was drawn where.
@@ -21,8 +25,8 @@ export class Table {
     if (!o.air) contact(this.x, px, py, R * (o.wide || 1) * mix(1, .55, clamp(up / (R * 4 || 1))), o.dark ?? .36); bone(this.x, px, py - up, R, q); this.hits.push([px, py - up - R * 1.3, R, id]);
     if (o.grass && !this.bare) this.tuft(a + r * (hash(this.n) - .5) * .8, b + r * .22, r * o.grass, this.n);
   }
-  tuft(a, b, r, s = 0) { const i = pic(['tuft-a', 'tuft-b', 'tuft-c'][s % 3]); if (!i.complete || !i.width) return; const k = this.V.k, w = r * 3.2 * k; this.x.drawImage(i, this.X(a) - w / 2, this.Y(b) - w * .452 * .9, w, w * .452); }
-  pic(n, a, b, w, { rot = 0, flip = false, ax = .5, ay = 1 } = {}) { const i = pic(n); if (!i.complete || !i.width) return; const k = this.V.k, W = w * k, H = W * i.height / i.width, x = this.x; x.save(); x.translate(this.X(a), this.Y(b)); x.rotate(rot); if (flip) x.scale(-1, 1); x.drawImage(i, -W * ax, -H * ay, W, H); x.restore(); }
+  tuft(a, b, r, s = 0) { const i = pic(['tuft-a', 'tuft-b', 'tuft-c'][s % 3]); if (!i.e) return; const k = this.V.k, w = r * 3.2 * k; this.x.drawImage(i.e, this.X(a) - w / 2, this.Y(b) - w * .452 * .9, w, w * .452); }
+  pic(n, a, b, w, { rot = 0, flip = false, ax = .5, ay = 1 } = {}) { const i = pic(n); if (!i.e) return; const k = this.V.k, W = w * k, H = W * i.height / i.width, x = this.x; x.save(); x.translate(this.X(a), this.Y(b)); x.rotate(rot); if (flip) x.scale(-1, 1); x.drawImage(i.e, -W * ax, -H * ay, W, H); x.restore(); }
   above(b, f) { const x = this.x; x.save(); x.beginPath(); x.rect(-50, -50, this.w + 100, this.Y(b) + 50); x.clip(); f(); x.restore(); }
   shade(a, b, r, d = .4) { contact(this.x, this.X(a), this.Y(b), r * this.V.k, d); }
 }

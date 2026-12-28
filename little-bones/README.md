@@ -1,4 +1,4 @@
-# Posture Trainer
+# Joe’s Posture Trainer
 
 Workouts and posture tips in a painted, animated picture that fills one screen. The tabs change the picture, and nothing scrolls. A drawn person shows each exercise and a crowd of small ivory vertebrae cheers. Each tab has its own scene: a meadow, a forest, a school gym, a train platform and a desk at night.
 
