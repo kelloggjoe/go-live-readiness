@@ -32,10 +32,10 @@ float leaf(vec2 p){ p+=vec2(sin(t*.35)*.012,cos(t*.28)*.008); return smoothstep(
 void main(){ vec3 b=texture(bg,uv).rgb; vec2 px=1./res;
   if(water>0.&&uv.y>water){ float d=uv.y-water; vec2 r=vec2(uv.x+(vn(vec2(uv.x*60.,uv.y*260.-t*1.3))-.5)*.02*(.4+d*8.), water-d*1.05); vec4 m=textureLod(cel,r,1.); float f=.68*exp(-d*3.4); b=mix(b,(m.rgb/max(m.a,.01))*fill*.95,m.a*f); }
   vec4 c=texture(cel,uv); if(c.a<.004){ o=vec4(b,1.); return; } vec3 col=c.rgb/c.a; vec2 L=lamp.w>0.?normalize((lamp.xy-uv)*res):sun;
-  float line=smoothstep(.2,.55,lum(col)), dp=mix(1.,leaf(uv*vec2(res.x/res.y,1.)),dapple), li=mix(1.,dp,.55);
+  float hi=max(col.r,max(col.g,col.b)), who=smoothstep(.17,.28,(hi-min(col.r,min(col.g,col.b)))/max(hi,.01)); vec3 fil=mix(fill,vec3(.86,.77,.71),who*.75); float line=smoothstep(.2,.55,lum(col)), dp=mix(1.,leaf(uv*vec2(res.x/res.y,1.)),dapple*(1.-who*.75)), li=mix(1.,dp,.55);
   if(lamp.w>0.){ float d=length((uv-lamp.xy)*vec2(res.x/res.y,1.)); li=exp(-d*d*lamp.z); }
   float core=clamp(c.a-textureLod(cel,uv+L*px*k*15.,3.2).a,0.,1.), back=clamp(c.a-textureLod(cel,uv-L*px*k*17.,3.4).a,0.,1.);
-  vec3 lit=mix(fill,key,li); col*=mix(vec3(1.),lit,mix(.55,1.,line)); col*=mix(vec3(1.),fill,back*.75);
+  vec3 lit=mix(fil,key,li); col*=mix(vec3(1.),lit,mix(.55,1.,line)); col*=mix(vec3(1.),fil,back*.75);
   col+=rim*core*line*li*.13; col=mix(col,min(col,vec3(.957,.925,.85)),line*.9); float r=clamp(c.a-textureLod(cel,uv+L*px*k*2.6,0.).a,0.,1.); col+=rim*r*line*mix(.15,.5,li);
   float e=1.-textureLod(cel,uv,3.).a; col=mix(col,textureLod(bg,uv,5.).rgb,e*.2*line);
   o=vec4(mix(b,col,c.a),1.); }`;

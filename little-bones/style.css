@@ -2,7 +2,7 @@
 @font-face{font-family:Maru;src:url(fonts/zenmaru-500.woff2) format("woff2");font-weight:400 500;font-display:swap}
 @font-face{font-family:Maru;src:url(fonts/zenmaru-700.woff2) format("woff2");font-weight:700;font-display:swap}
 /* One picture, edge to edge. Words are painted straight on to it in cream; anything you can press is a small slip of paper. */
-:root{color-scheme:light;--ink:#38332f;--soft:#5f584f;--paper:#f6efdf;--cream:#fdf7e8;--lift:0 1px 2px rgba(18,26,24,.75),0 1px 12px rgba(18,26,24,.6);--rule:rgba(56,51,47,.24);--moss:#3f5c43;--mossd:#2f4735;--rose:#a34f59;--straw:#ead9a6;--on:inset 0 0 0 2px var(--cream),0 5px 14px rgba(20,28,24,.24);--sit:0 1px 0 rgba(20,24,20,.35),0 5px 14px rgba(20,28,24,.24);--gut:clamp(16px,3.4vw,52px);--r:16px}
+:root{color-scheme:light;--ink:#38332f;--soft:#5f584f;--paper:#f6efdf;--cream:#fdf7e8;--lift:0 1px 2px rgba(14,22,20,.9),0 0 5px rgba(14,22,20,.7),0 0 16px rgba(14,22,20,.65),0 0 32px rgba(14,22,20,.4);--rule:rgba(56,51,47,.24);--moss:#3f5c43;--mossd:#2f4735;--rose:#a34f59;--straw:#ead9a6;--on:inset 0 0 0 2px var(--cream),0 5px 14px rgba(20,28,24,.24);--sit:0 1px 0 rgba(20,24,20,.35),0 5px 14px rgba(20,28,24,.24);--gut:clamp(16px,3.4vw,52px);--r:16px}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#2f4a3c}
 body{color:var(--ink);font:500 16px/1.5 Maru,"Hiragino Maru Gothic ProN",ui-rounded,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -32,6 +32,9 @@ section>h1,section>h2,.weekhead h2{color:var(--cream);text-shadow:0 1px 2px rgba
 #home .card{max-width:420px}#home p{font-size:18px}.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}#home .link{margin-top:6px}
 #posture,#workouts,#desk{display:flex;flex-direction:column;justify-content:center;gap:14px;padding:74px var(--gut) 24px;width:calc(370px + var(--gut))}#posture{padding-right:0}#workouts{padding-right:0}#desk{padding-right:0}
 
+/* a breath of shade under the words themselves, with no edge to it */
+#home p,#cues,.tell,.clock,.card>p,.ptext,.tday{position:relative;isolation:isolate}#home p::before,#cues::before,.tell::before,.clock::before,.card>p::before,.ptext::before,.tday::before{content:"";position:absolute;z-index:-1;inset:8px 12px;border-radius:24px;background:rgba(14,24,20,.3);box-shadow:0 0 44px 24px rgba(14,24,20,.3);pointer-events:none}
+.card h1,.card h2,.card h3,.card button,.card .btn,.card .link,.card select,.card input,.card label,.slide{position:relative;z-index:1}
 .slide{display:flex;align-items:flex-end;gap:10px;margin:6px 0 8px}.slide span{padding-bottom:4px}
 :root{--twig:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 16' preserveAspectRatio='none'%3E%3Cpath d='M2 9Q70 4 150 8T298 6L298 10Q220 15 150 12T2 13Z' fill='%23b98f5c' stroke='%233a3532' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M8 9.4Q74 6 150 9.4T290 7.6' fill='none' stroke='%23ecd0a0' stroke-width='1.4' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")}
 input[type=range]{-webkit-appearance:none;appearance:none;flex:1;width:100%;height:72px;margin:0;border:0;padding:0;background:none;box-shadow:none;cursor:grab}input[type=range]:active{cursor:grabbing}
@@ -76,7 +79,7 @@ dialog{max-width:min(460px,calc(100vw - 32px));border:0;border-radius:20px;paddi
   .weekhead{position:static;padding:16px;gap:10px}.weekhead h2{max-width:calc(100% - 56px)}.two{gap:10px}.two label{flex:1;font-size:13px}.two select{width:100%;margin:2px 0 0;font-size:15px}
   #stops{left:0;right:0}#stops button{min-height:44px;width:min(100%,50px);padding:4px 0}#stops b{font-size:18px}#stops span,#stops small{display:none}
   .ticket select,.ticket input{margin:0;font-size:16px}.ticket{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:9px 10px;margin:0}.tday{grid-column:1/-1;display:flex;align-items:baseline;gap:10px}.tday h3{font-size:22px}.ticket label{font-size:0}.ticket .btn{min-height:46px;padding-block:4px 6px;font-size:14.5px}
-  .clock{margin:8px 0 12px;flex-wrap:nowrap}.clock output{flex:1;font-size:54px}#jarNote{margin-top:10px}
+  .clock{margin:8px 0 12px;flex-wrap:nowrap}.clock output{flex:1;font-size:54px}#jarNote{display:none}
   .pbar{inset:auto 18px max(20px,env(safe-area-inset-bottom));grid-template-columns:minmax(0,1fr) auto;align-content:space-between;gap:16px}#pTime{grid-area:1/2;font-size:70px}#pName{font-size:27px}#pCue{min-height:44px}.pctl{grid-column:1/-1;justify-content:center;gap:26px}.over .pbar{grid-template-columns:minmax(0,1fr)}.pend .btn{flex:1}
 }
 @media(max-width:374px){.tabs button{padding-inline:4px;font-size:13px}#nav button{font-size:13.5px}}

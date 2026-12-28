@@ -70,7 +70,7 @@ export const RAMP = [30, 35, 40, 45];
 
 // Everyday positions, slumped and tall, for the slider.
 export const HABITS = {
-  sit: { name: 'Sitting', props: ['stool', 'desk'], bad: S({ hip: [-7, 25.2], lean: -20, low: -6, chest: 52, curl: 26, nk: 26, hd: 26, legN: [17, 3], legF: [14, 3], armN: to(22, 51), armF: to(21, 51) }), good: S({ hip: [-7, 25.6], legN: [15, 3], legF: [13, 3], armN: to(20, 51), armF: to(19, 51), chest: 30, curl: 18 }),
+  sit: { name: 'Sitting', props: ['stool', 'desk'], bad: S({ hip: [-7, 25.2], lean: -20, low: -6, chest: 52, curl: 26, nk: 26, hd: 26, legN: [17, 3], legF: [14, 3], eb: -1, armN: to(15, 41.5), armF: to(14, 41.5) }), good: S({ hip: [-7, 25.6], legN: [15, 3], legF: [13, 3], eb: -1, armN: to(12, 41.5), armF: to(11, 41.5), chest: 30, curl: 18 }),
     cues: [['ear', 'neck', 'Ears over shoulders, top of the screen at eye height'], ['chestF', 'chest', 'Breastbone floats up, ribs stay soft'], ['hip', 'low', 'Weight on your sit bones, hips no lower than knees'], ['foot', '', 'Both feet flat on the floor']], line: ['ear', 'shoulder', 'hip'] },
   stand: { name: 'Standing', props: [], bad: S({ hip: [6, 46.3], lean: -13, low: 22, chest: 58, curl: 18, nk: 30, hd: 16, armN: [170, 158], armF: [174, 162] }), good: S({}),
     cues: [['ear', 'neck', 'Grow from the crown, chin level'], ['shoulder', 'chest', 'Shoulders wide and heavy, not pinned back'], ['hip', 'low', 'Tailbone points at the floor, glutes awake'], ['foot', '', 'Weight over the middle of each foot']], line: ['ear', 'shoulder', 'hip', 'foot'] },

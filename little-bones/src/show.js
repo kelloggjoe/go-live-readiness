@@ -11,7 +11,7 @@ export const sheetH = sc => small() ? Math.min(sc.foot || 280, innerHeight * .52
 export const pointer = { x: .5, y: .5 };
 addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { pointer.x = e.clientX / innerWidth; pointer.y = e.clientY / innerHeight; } }, { passive: true });
 
-// The named cast: whoever makes up the spine, the spirit's bones, the train or the clock.
+// The named cast: whoever makes up the spine, the pyramids or the clock.
 // When the scene changes they look round, scramble over, and take up their new places.
 class Cast {
   constructor() { this.last = []; this.slots = []; this.seen = []; this.key = ''; this.t0 = -9; this.now = 0; this.on = true; }
@@ -52,7 +52,8 @@ function shoot(name, cel, dt, live) {
   V.x -= film.cam[0]; V.y -= film.cam[1] * .5; const c = new Table(x, V, w, h, show.t, name); cast.on = live; sc.draw(c, dt, live); if (live) { cast.end(); show.table = c; } return c;
 }
 // Shade falls where the controls are: down the left side or along the foot of the frame
-function veilOf(sc) { const w = film.w, h = film.h, v = sc.veil || {}, col = v.col || [.36, .42, .4]; if (small()) { const y = h - sheetH(sc); return { box: [-2, -1, (y - 50) / h, Math.min(1.02, (y + 90) / h)], col, top: [.17, .55] }; } const side = v.side === undefined ? 400 : v.side, gut = Math.min(52, Math.max(16, w * .034)); return { box: [side ? (gut + side * .8) / w : -2, side ? (gut + side + (h < 520 ? 90 : 190)) / w : -1, v.foot ? 1 - (v.foot + 110) / h : 2, v.foot ? 1 - v.foot * .6 / h : 3], col, top: [Math.min(.22, 130 / h), .8] }; }
+const side0 = v => v.side !== 0;
+function veilOf(sc) { const w = film.w, h = film.h, v = sc.veil || {}, col = small() || !side0(v) ? v.col || [.36, .42, .4] : v.col.map(n => .5 + n * .5); if (small()) { const y = h - sheetH(sc); return { box: [-2, -1, (y - 50) / h, Math.min(1.02, (y + 90) / h)], col, top: [.2, .8] }; } const side = v.side === undefined ? 400 : v.side, gut = Math.min(52, Math.max(16, w * .034)); return { box: [side ? (gut + 60) / w : -2, side ? (gut + side + (h < 520 ? 60 : 230)) / w : -1, v.foot ? 1 - (v.foot + 110) / h : 2, v.foot ? 1 - v.foot * .6 / h : 3], col, top: [Math.min(.22, 130 / h), .8] }; }
 let last = 0, acc = 0, sizeKey = '';
 function tick(now) {
   requestAnimationFrame(tick); const raf = Math.min(.2, (now - last) / 1000 || 0); last = now; film.pace(raf); acc += raf; if (acc < 1 / 24 - .004) return; const dt = Math.min(.1, acc); acc = acc > .1 ? 0 : acc % (1 / 24); render(dt);
