@@ -3,13 +3,16 @@ import * as M from './meadow.js';
 import * as F from './forest.js';
 import * as D from './dusk.js';
 import * as N from './night.js';
+import * as P from './props.js';
 window.jobs = {
   'sky': () => M.sky(), 'cumulus': () => M.cumulus(),
   'puff-a': () => M.puff(5, [[300, 250, 80], [420, 210, 110], [560, 240, 90], [680, 270, 60]]),
   'puff-b': () => M.puff(16, [[260, 280, 55], [370, 250, 80], [500, 260, 70]]),
   'hills': () => M.hills(), 'meadow': () => M.meadow(), 'fringe': () => M.fringe(),
   'clearing': () => F.clearing(), 'dusk': () => D.dusk(), 'night': () => N.night(),
-  'clearing-dusk': () => F.evening(), 'canopy': () => F.canopy(), 'treetops': () => F.treetops(),
+  'clearing-dusk': () => F.evening(),
+  'log': () => P.log(), 'rock': () => P.rock(), 'mushrooms': () => P.mushrooms(), 'berry': () => P.berry(),
+  'tuft-a': () => P.tuft(3), 'tuft-b': () => P.tuft(8, [.1, .85], 3), 'tuft-c': () => P.tuft(12, [0, .6], 0),
 };
 window.ready = 1;
 </script>
