@@ -3,24 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Posture Trainer</title>
-<meta name="claude:search" content="Posture Trainer is an illustrated workout and posture page on a single animated screen. Small ivory vertebra creatures pile up into a spine, a forest spirit, a train and a clock, while others fool about in the background. You compare slumped and tall positions, follow timed workouts, plan a week and run a sitting timer. Also: posture workouts, back exercises, spine coach.">
+<title>Joe’s Posture Trainer</title>
+<meta name="claude:search" content="Joe’s Posture Trainer is an illustrated workout and posture page on a single animated screen. Small ivory vertebra creatures pile up into a spine, a forest spirit, a train and a clock, while others fool about in the background. You compare slumped and tall positions, follow timed workouts, plan a week and run a sitting timer. Also: posture workouts, back exercises, spine coach.">
 <meta name="description" content="Short posture workouts, a weekly plan and a desk timer, with a crowd of small creatures cheering you on.">
 <meta name="theme-color" content="#2f4a3c">
 <link rel="icon" href="art/icon.png">
 <link rel="preload" href="fonts/darumadrop.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="src/main.js">
+<link rel="modulepreload" href="src/show.js">
+<link rel="modulepreload" href="src/film.js">
+<link rel="modulepreload" href="src/scenes.js">
+<link rel="modulepreload" href="src/life.js">
+<link rel="modulepreload" href="src/wonder.js">
+<link rel="modulepreload" href="src/rig.js">
+<link rel="modulepreload" href="src/sprite.js">
+<link rel="modulepreload" href="src/wear.js">
+<link rel="modulepreload" href="src/moves.js">
+<link rel="modulepreload" href="src/store.js">
+<link rel="modulepreload" href="src/sound.js">
+<link rel="modulepreload" href="src/player.js">
 </head>
 <body>
 <canvas id="film" role="img" aria-label="Small ivory vertebra creatures in a painted landscape"></canvas>
 <div id="ui">
 <header id="bar">
-  <p class="mark">Posture Trainer</p>
+  <p class="mark">Joe’s Posture Trainer</p>
   <button id="sound" class="round" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5z" fill="currentColor"/><path class="on" d="M15 9c1.4 1.7 1.4 4.3 0 6M17.6 6.6c2.9 3.2 2.9 7.6 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
 </header>
 <main>
 <section id="home" role="tabpanel" aria-labelledby="t-home" hidden>
-  <h1>Posture Trainer</h1>
+  <h1>Joe’s Posture Trainer</h1>
   <div class="card bare">
     <p>Short workouts for a straighter back, with a crowd of small creatures cheering you on.</p>
     <div class="row"><button id="startToday" class="btn main"><b>Start today’s workout</b><small id="todayNote"></small></button><button class="btn" data-go="week">Plan the week</button></div>

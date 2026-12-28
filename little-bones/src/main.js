@@ -3,6 +3,7 @@ import { MOVES, WORKOUTS, HABITS, RAMP, minutes } from './moves.js';
 import { state, save, on, PLANS, daysOf, doneOn } from './store.js';
 import * as snd from './sound.js';
 import { show, go, start, small, view, scenes, poke, film } from './show.js';
+import { PICS, fetchPics } from './life.js';
 import { S, DECK } from './scenes.js';
 import { openPlayer, playing } from './player.js';
 
@@ -72,7 +73,7 @@ function calendar() { // four weeks of reminders as an .ics file
   const btn = $('ics'), msg = $('icsMsg'); let dl = null; if (window.claude?.use) { btn.hidden = true; claude.use('downloads').then(d => { dl = d; if (d) btn.hidden = false; }).catch(() => {}); }
   btn.addEventListener('click', async () => {
     const p = n => String(n).padStart(2, '0'), stamp = d => `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`, now = new Date(), ev = [];
-    state.days.forEach((q, d) => { if (!q.w) return; const [h, m] = q.t.split(':').map(Number), s = new Date(); s.setHours(h, m, 0, 0); s.setDate(s.getDate() + (d - s.getDay() + 7) % 7); if (s < now) s.setDate(s.getDate() + 7); ev.push(['BEGIN:VEVENT', `UID:little-bones-${d}-${now.getTime()}@local`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${stamp(s)}`, `DURATION:PT${minutes(q.w, RAMP[3])}M`, 'RRULE:FREQ=WEEKLY;COUNT=4', `SUMMARY:Posture Trainer: ${WORKOUTS[q.w].name}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Posture Trainer', 'TRIGGER:-PT5M', 'END:VALARM', 'END:VEVENT'].join('\r\n')); });
+    state.days.forEach((q, d) => { if (!q.w) return; const [h, m] = q.t.split(':').map(Number), s = new Date(); s.setHours(h, m, 0, 0); s.setDate(s.getDate() + (d - s.getDay() + 7) % 7); if (s < now) s.setDate(s.getDate() + 7); ev.push(['BEGIN:VEVENT', `UID:little-bones-${d}-${now.getTime()}@local`, `DTSTAMP:${now.toISOString().replace(/[-:]|\.\d+/g, '')}`, `DTSTART:${stamp(s)}`, `DURATION:PT${minutes(q.w, RAMP[3])}M`, 'RRULE:FREQ=WEEKLY;COUNT=4', `SUMMARY:Joe’s Posture Trainer: ${WORKOUTS[q.w].name}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Joe’s Posture Trainer', 'TRIGGER:-PT5M', 'END:VALARM', 'END:VEVENT'].join('\r\n')); });
     if (!ev.length) { msg.textContent = 'Every day is a rest day. Choose a workout first.'; return; }
     const data = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Posture Trainer//EN', ...ev, 'END:VCALENDAR', ''].join('\r\n'), filename = 'posture-trainer.ics';
     try { if (dl) await dl.save({ filename, data }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/calendar' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } msg.textContent = `Saved ${filename}. Open it to add ${ev.length} weekly ${ev.length === 1 ? 'reminder' : 'reminders'} for four weeks.`; } catch { msg.textContent = 'The file was not saved. Try again when you are ready.'; }
@@ -93,5 +94,5 @@ export const debug = {};
 
 const note = () => { const id = todays() || 'desk'; $('todayNote').textContent = `${WORKOUTS[id].name}, ${minutes(id, work())} min`; for (const b of [$('sound'), $('pSound')]) b.setAttribute('aria-pressed', state.sound); }; note(); on(note);
 $('startToday').addEventListener('click', () => openPlayer(todays() || 'desk')); $('pWeek').addEventListener('click', () => tab('week'));
-tab(location.hash.slice(1) || 'home'); start(); addEventListener('load', () => setTimeout(() => { const near = Object.values(scenes).flatMap(s => s.layers.filter(l => !l.when || l.when()).map(l => l.img)); if (!navigator.connection?.saveData) film.warm(new Set(near)); }, 1200));
+tab(location.hash.slice(1) || 'home'); show.onopen = () => setTimeout(async () => { const near = Object.values(scenes).flatMap(s => s.layers.filter(l => !l.when || l.when()).map(l => l.img)); if (navigator.connection?.saveData) return; await film.warm(new Set(near)); await fetchPics(Object.values(PICS).flat()); }, 500); start();
 Object.assign(debug, { S, show });

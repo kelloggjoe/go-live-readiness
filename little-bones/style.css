@@ -6,7 +6,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#2f4a3c}
 body{color:var(--ink);font:500 16px/1.5 Maru,"Hiragino Maru Gothic ProN",ui-rounded,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-#film{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+#film{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:manipulation;opacity:0;transition:opacity .5s}#film.on{opacity:1}
 #ui{position:fixed;inset:0;pointer-events:none}#ui button,#ui select,#ui input,#ui .card,#ui label{pointer-events:auto}
 h1,h2,h3,.mark,output{font-family:Daruma,Maru,ui-rounded,cursive;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}p{margin:0;text-wrap:pretty}
 h2{font-size:clamp(30px,3.1vw,42px)}h3{font-size:25px}
@@ -72,7 +72,7 @@ dialog{max-width:min(460px,calc(100vw - 32px));border:0;border-radius:20px;paddi
   :root{--gut:16px;--foot:calc(60px + env(safe-area-inset-bottom))}h2{font-size:29px}
   #bar{padding:10px 12px;justify-content:flex-end}.mark{display:none}#nav{inset:auto 0 0;gap:0;padding:4px 8px max(8px,env(safe-area-inset-bottom))}#nav button{flex:1;padding:0;font-size:14.5px}
   section{z-index:1}.card{position:absolute;inset:auto 16px var(--foot)}
-  #home,#posture,#workouts,#desk{display:block;width:auto;padding:16px 16px 0}#home h1{font-size:min(17.5vw,9.4svh)}#home .card{max-width:none}#home p{font-size:16.5px;line-height:1.4}#home .row{margin-top:12px}#home .row .btn{flex:1;padding-inline:10px}#home .link{margin:2px 0 0}section>h2{max-width:calc(100% - 56px)}
+  #home,#posture,#workouts,#desk{display:block;width:auto;padding:16px 16px 0}#home h1{font-size:min(13.6vw,7.4svh)}#home .card{max-width:none}#home p{font-size:16.5px;line-height:1.4}#home .row{margin-top:12px}#home .row .btn{flex:1;padding-inline:10px}#home .link{margin:2px 0 0}section>h2{max-width:calc(100% - 56px)}
   #habits{display:flex;flex-wrap:nowrap}.tabs button{padding-inline:7px;font-size:14px}.slide{margin:0 0 6px;font-size:14px}#cues li{display:none;padding:0;font-size:15.5px}#cues li.show{display:block}#cues{min-height:44px}#cueNext{display:block;min-height:44px}
   #list{display:flex;flex-wrap:wrap;gap:6px}#list button{display:block;flex:1 0 auto;width:auto;min-height:44px;padding:4px 11px 6px;text-align:center}#list button+button{margin-top:0}#list b{font-size:14px;white-space:nowrap}#list span,#list em,.tell .feel{display:none}.tell{margin-top:12px;min-height:88px}.tell h3{font-size:23px}.tell p{margin-top:3px;font-size:15px;line-height:1.35}.reel{margin-top:8px}
   .weekhead{position:static;padding:16px;gap:10px}.weekhead h2{max-width:calc(100% - 56px)}.two{gap:10px}.two label{flex:1;font-size:13px}.two select{width:100%;margin:2px 0 0;font-size:15px}
