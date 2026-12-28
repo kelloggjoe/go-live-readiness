@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>Paint</title><body style="margin:0"><script type="module">
+import * as M from './meadow.js';
+import * as F from './forest.js';
+import * as D from './dusk.js';
+import * as N from './night.js';
+window.jobs = {
+  'sky': () => M.sky(), 'cumulus': () => M.cumulus(),
+  'puff-a': () => M.puff(5, [[300, 250, 80], [420, 210, 110], [560, 240, 90], [680, 270, 60]]),
+  'puff-b': () => M.puff(16, [[260, 280, 55], [370, 250, 80], [500, 260, 70]]),
+  'hills': () => M.hills(), 'meadow': () => M.meadow(), 'fringe': () => M.fringe(),
+  'clearing': () => F.clearing(), 'dusk': () => D.dusk(), 'night': () => N.night(),
+  'clearing-dusk': () => F.evening(), 'canopy': () => F.canopy(), 'treetops': () => F.treetops(),
+};
+window.ready = 1;
+</script>

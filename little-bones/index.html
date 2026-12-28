@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Little Bones</title>
+<meta name="claude:search" content="Little Bones is an illustrated posture trainer. Small round pastel vertebrae fly from screen to screen and form a spine, a person exercising, a train and a clock, and cheer without words. You compare slumped and tall positions, follow timed workouts, plan a week and run a sitting timer. It looks like a hand-painted animated film moving from a summer meadow to a night desk. Also: posture workouts, back exercises, spine coach.">
+<meta name="description" content="Posture workouts led by the small creatures who live in your back.">
+<meta name="theme-color" content="#17599f">
+<link rel="icon" href="art/icon.png">
+<link rel="preload" href="fonts/darumadrop.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <a class="mark" href="#top">Little Bones</a>
+  <nav><a href="#posture">Posture</a><a href="#workouts">Workouts</a><a href="#week">Week</a><a href="#desk">Desk</a></nav>
+  <button id="sound" class="round" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5z" fill="currentColor"/><path class="on" d="M15 9c1.4 1.7 1.4 4.3 0 6M17.6 6.6c2.9 3.2 2.9 7.6 0 10.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="M15.5 9.5l5 5m0-5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+</header>
+
+<main>
+<section id="top" class="scene">
+  <div class="paint" aria-hidden="true">
+    <img class="cover" src="art/sky.webp" alt="" fetchpriority="high">
+    <img class="puff a" src="art/puff-a.webp" alt=""><img class="puff b" src="art/puff-b.webp" alt="">
+    <img class="cumulus" src="art/cumulus.webp" alt="">
+    <img class="cover land" src="art/hills.webp" alt="">
+    <img class="cover land" src="art/meadow.webp" alt="">
+  </div>
+  <canvas id="heroC" role="img" aria-label="A spine of twenty-four small round vertebrae stacks itself up tall in a summer meadow while others cheer"></canvas>
+  <img class="fringe" src="art/fringe.webp" alt="" aria-hidden="true">
+  <div class="hello">
+    <h1>Little Bones</h1>
+    <p>Posture workouts led by the twenty-four small creatures who live in your back.</p>
+    <div class="row"><button id="startToday" class="btn red"><b>Start today’s workout</b><small id="todayNote"></small></button><a class="btn glass" href="#week">Plan the week</a></div>
+  </div>
+</section>
+<div class="seam" aria-hidden="true"><img src="art/treetops.webp" alt=""></div>
+<section id="posture" class="scene">
+  <div class="paint" aria-hidden="true"><img class="cover" src="art/clearing.webp" alt="" loading="lazy"></div>
+  <canvas id="tallC" role="img" aria-label="A paper figure with a spine of small creatures, moving between slumped and tall"></canvas>
+  <div class="tallgrid">
+    <div class="head paper">
+      <h2>What tall looks like</h2>
+      <div class="tabs" id="habits" role="group" aria-label="Position"></div>
+      <label class="slide" for="tall"><span>Slumped</span><input id="tall" type="range" min="0" max="100" value="0" aria-label="From slumped to tall"><span>Tall</span></label>
+    </div>
+    <ul id="cues" class="cues"></ul>
+  </div>
+</section>
+
+<section id="workouts">
+  <img class="fringe" src="art/fringe.webp" alt="" aria-hidden="true">
+  <div class="wrap">
+    <h2>Five workouts</h2>
+    <div class="shop">
+      <div class="list" id="list" role="group" aria-label="Workouts"></div>
+      <div class="show">
+        <div class="stagebox" id="previewBox"><canvas id="previewC" role="img" aria-label="The selected exercise, demonstrated"></canvas></div>
+        <div class="tell"><div><h3 id="mvName"></h3><p id="mvCue"></p><p class="feel"><b>You should feel</b> <span id="mvFeel"></span></p></div><button id="startPick" class="btn red"><b>Start</b><small id="pickNote"></small></button></div>
+      </div>
+    </div>
+    <div class="reel" id="reel" role="group" aria-label="Moves in this workout"></div>
+  </div>
+</section>
+
+<section id="week" class="scene">
+  <div class="paint" aria-hidden="true"><img class="cover" src="art/dusk.webp" alt="" loading="lazy"><img class="canopy" src="art/canopy.webp" alt="" loading="lazy"></div>
+  <div class="wrap weekhead">
+    <h2>Your week, seven stops</h2>
+    <div class="pickers"><div><span class="lab">Plan</span><div class="tabs dark" id="plans" role="group" aria-label="Plan"></div></div><div><span class="lab">Training week</span><div class="tabs dark" id="ramp" role="group" aria-label="Training week"></div></div></div>
+    <p id="rampNote"></p>
+  </div>
+  <div class="track" id="track"><div class="line"><canvas id="weekC" role="img" aria-label="A small train made of vertebrae crossing a shallow sea, stopping at one station for each day"></canvas><div id="stops"></div></div></div>
+  <div class="wrap"><div class="ticket paper">
+    <div class="tday"><h3 id="tkDay"></h3><p id="tkState"></p></div>
+    <label for="tkW">Workout<select id="tkW"></select></label>
+    <label for="tkT">Time<input id="tkT" type="time"></label>
+    <div class="tbtns"><button id="tkGo" class="btn red"><b>Start</b><small id="tkLen"></small></button><button id="ics" class="btn plain">Add 4 weeks to calendar</button></div>
+    <p id="icsMsg" role="status"></p>
+  </div></div>
+</section>
+
+<section id="desk" class="scene">
+  <div class="beam" aria-hidden="true"></div>
+  <div class="paint" aria-hidden="true"><img class="cover" src="art/night.webp" alt="" loading="lazy"></div>
+  <canvas id="deskC" role="img" aria-label="A small tower of vertebrae on a desk inside a ring of others, one of which drops off for each slice of the time you sit"></canvas>
+  <div class="deskbox">
+    <h2>One tower for your desk</h2>
+    <p>No position is good for hours. This tower sags as you sit. When it falls, stand up and move for a minute, and they will climb back.</p>
+    <div class="clock"><output id="sitTime">30:00</output><button id="sitGo" class="btn red"><b>Start sitting</b></button></div>
+    <div class="tabs dark" id="sitLen" role="group" aria-label="Minutes before the tower falls"></div>
+    <p id="jarNote" class="jar"></p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p class="mark">Little Bones</p>
+    <p>Move inside a comfortable range. Mild effort and stretch are fine. Stop for sharp pain, and see a clinician for numbness, tingling, weakness, pain that travels down an arm or leg, or a recent injury.</p>
+    <nav><a href="#posture">Posture</a><a href="#workouts">Workouts</a><a href="#week">Week</a><a href="#desk">Desk</a></nav>
+  </div>
+</footer>
+
+<canvas id="flock" aria-hidden="true"></canvas>
+<div id="player" role="dialog" aria-modal="true" aria-label="Workout" hidden>
+  <div class="paint" id="playPaint" aria-hidden="true"></div>
+  <canvas id="playC" role="img" aria-label="The exercise, demonstrated, with a cheering crowd"></canvas>
+  <div class="ptop"><button id="pExit" class="round" aria-label="Leave workout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><div id="pStars" aria-hidden="true"></div><button id="pSound" class="round" aria-pressed="true" aria-label="Sound"></button></div>
+  <div class="pbar paper">
+    <div class="ptext" aria-live="polite"><span id="pTag"></span><h2 id="pName"></h2><p id="pCue"></p></div>
+    <output id="pTime"></output>
+    <div class="pctl"><button id="pBack" class="round" aria-label="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14L8 12zM5 5h2.4v14H5z" fill="currentColor"/></svg></button><button id="pPlay" class="round big" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pa" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/><path class="pl" d="M8 4.5v15L19.5 12z" fill="currentColor"/></svg></button><button id="pNext" class="round" aria-label="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14l10-7zM16.6 5H19v14h-2.4z" fill="currentColor"/></svg></button></div>
+    <div class="pend"><button id="pDone" class="btn red"><b>Done</b></button><a id="pWeek" class="btn plain" href="#week">See the week</a></div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
