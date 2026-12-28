@@ -107,7 +107,8 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 - `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
 - `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading. The scene is drawn at up to `DETAIL.maxScene` pixels and `createLens` enlarges it to the screen, keeping edges crisp. Its `rehearse` draws everything once, two pixels wide, so the first match does not stutter.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
-- `src/gadgets.js`: draws trampolines, mowers, sprinklers and torch beams.
+- `src/gadgets.js`: draws trampolines, mowers, sprinklers and torch beams. All the torches are one draw.
+- Kept ready so that nothing stops for them: the last four skies (`src/look.js`), every player's shape near and far (`allShapes` in `src/footballer.js`, sent while the title is up), and balls from the shelf (`paintLook` in `src/ball.js` paints them a few milliseconds at a time). With the sound off no audio is made at all.
 - `src/sim.js`: all rules and physics, with no rendering. It takes 120 fixed steps a second. Code that runs for every player at every step hands results back through shared scratch arrays instead of new objects, so there is little to clean up mid-match.
 - `src/between.js`: screens rarely show exactly one picture per step, so each picture blends the last two. That keeps rolling smooth at 60, 90, 120 or 144 Hz.
 - `src/materials.js`: every picture is asked for as soon as this file runs, and unpacked in the background. Slots marked `first: true` in `src/assets.js` show a half-size picture at first and swap in the full one between matches. Phones keep the half-size one. `later: true` leaves a slot's pictures until the title screen is up.

@@ -38,7 +38,7 @@ export const holeUniforms = U;
 export function patchHoles(shader, self = -1) {
   Object.assign(shader.uniforms, U, { holeSelf: { value: self } });
   shader.vertexShader = 'varying vec2 vGround;\n' + shader.vertexShader
-    .replace('#include <project_vertex>', '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.)).xz;');
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 lies = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nlies = instanceMatrix * lies;\n#endif\nvGround = (modelMatrix * lies).xz;');
   shader.fragmentShader = `varying vec2 vGround; uniform int holeSelf;\n${HOLES}` + shader.fragmentShader
     .replace('void main() {', 'void main() {\n  float soil = soilAt(vGround, holeSelf); if (soil < 0.) discard;')
     .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.rgb = soiled(gl_FragColor.rgb, soil);');

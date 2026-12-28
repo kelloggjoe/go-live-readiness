@@ -88,18 +88,20 @@ function placeStars(level, i, last) {
     const x0 = Math.max(-31, Math.min(31, ball.x * (1 - f) + across)), z0 = ball.z + (last - ball.z) * f;
     search: for (let r = 0; r < 40; r += 0.5) for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, x = x0 + Math.sin(a) * r, z = z0 + Math.cos(a) * r; if (ok(x, z)) { out.push([x, z]); break search; } }
   }
-  return { ...level, stars: out };
+  return out;
 }
+// Worked out the first time a match is asked for, as nobody plays them all in one go.
+function withStars(level, i, last) { let stars; return Object.defineProperty({ ...level }, 'stars', { enumerable: true, get: () => (stars ??= placeStars(level, i, last)) }); }
 // i only varies the pattern. The eased matches take numbers after everyone else's, so adding them moved no other star.
 const JOINED = [3, 4, 5]; // 1 and 2 count as one group, in the order they are played
 const regular = made.filter((l) => !l.added), spare = made.filter((l) => l.added).sort((p, q) => JOINED.indexOf(p.added) - JOINED.indexOf(q.added)); // each group takes its places after the one before
 export { LESSON };
 export const keeperTip = (l) => ({ line: 'The keeper stays on his line', rush: 'The keeper rushes out', dive: 'The keeper dives early' })[l.defenders.find((d) => d.role === 'keeper')?.gk];
 export const isBoss = (l) => !!l.hunter || l.defenders.some((d) => d.boss);
-const starred = made.map((l) => placeStars(l, l.added ? regular.length + spare.indexOf(l) : regular.indexOf(l), -46));
+const starred = made.map((l) => withStars(l, l.added ? regular.length + spare.indexOf(l) : regular.indexOf(l), -46));
 export const LEVELS = ORDER.map((name) => starred.find((l) => l.name === name)), JOINING = starred; // JOINING: as they were before the season had its own order
 export const CHAPTER_ENDS = SEASON.map((names) => when(names.at(-1)));
-export const FOOTBALL = GRIDIRON.map((l, i) => placeStars(l, i, -38));
+export const FOOTBALL = GRIDIRON.map((l, i) => withStars(l, i, -38));
 
 // Arcade: round 1 is one on one, and every round after it has one more defender. The same
 // players keep their places from round to round, and they all get a little quicker. Past

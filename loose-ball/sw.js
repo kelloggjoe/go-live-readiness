@@ -6,7 +6,7 @@
 const NAME = 'loose-ball', lasting = (url) => url.origin === location.origin && url.pathname.startsWith(new URL(registration.scope).pathname) && url.searchParams.has('v');
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil(Promise.all([self.clients.claim(), registration.navigationPreload?.enable()]))); // the page is asked for at once, not after this script has woken up
 
 // One copy of each file: the new version takes the place of the old one.
 async function keep(request, response) {
@@ -18,7 +18,7 @@ async function kept(e) {
 }
 async function page(e) {
   const store = await caches.open(NAME), home = registration.scope;
-  try { const got = await fetch(e.request); if (got.ok && !got.redirected) e.waitUntil(store.put(home, got.clone()).catch(() => {})); return got; }
+  try { const got = (await e.preloadResponse) || (await fetch(e.request)); if (got.ok && !got.redirected) e.waitUntil(store.put(home, got.clone()).catch(() => {})); return got; }
   catch (err) { const have = await store.match(home); if (have) return have; throw err; }
 }
 self.addEventListener('fetch', (e) => {

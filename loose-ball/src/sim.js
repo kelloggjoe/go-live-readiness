@@ -311,6 +311,7 @@ export class Sim {
       if (!d.boss && !(d.state === 'getup' && d.t < 0) && l < 0.62 && b.y < 1.8) { const v = length2(b.vx, b.vz) * 0.7; d.state = 'getup'; d.t = -1.6; d.under = false; d.vx = (-x / l) * v; d.vz = (-z / l) * v; this.emit('flat', { who: d }); }
       if (!d.boss) return;
     }
+    if (l > 1.3 * d.size) { d.under = false; d.gate = 0; return; } // nowhere near
     const fx = Math.sin(d.heading), fz = Math.cos(d.heading), rx = b.vx - d.vx, rz = b.vz - d.vz, min = BODY * d.size + BALL.r, down = d.state === 'slide' || d.state === 'getup' || d.state === 'dive' || d.state === 'crouch';
     if (d.under && !down && b.y > 0.36 * d.size && l < min) { b.y = 0.36 * d.size; b.vy = Math.min(0, b.vy); } // no hopping up in there
     if (!down && b.y < 0.4 * Math.max(1, d.size * 0.8)) { this.weave(d, x, z, l, rx, rz, min, dt); return; }
@@ -326,7 +327,6 @@ export class Sim {
   // Along the ground the ball meets his two legs, where they are at this moment of his run, and nothing else.
   // He never stops for it. If there is room between them it rolls through, and if not it comes back off a shin.
   weave(d, x, z, l, rx, rz, min, dt) {
-    if (l > 1.3 * d.size) { d.under = false; d.gate = 0; return; }
     const b = this.ball, play = this.phase === 'play', speed = length2(rx, rz) || 1e-6, r = BALL.r * FIT, thick = LEG * d.size; feetOf(d, LEFT, RIGHT);
     const gx = RIGHT.x - LEFT.x, gz = RIGHT.z - LEFT.z, px = -rz / speed, pz = rx / speed, half = Math.abs(gx * px + gz * pz) / 2;
     if (play && !d.under && speed > 2 && x * rx + z * rz < 0 && half - thick >= r) { // it fits: ease it into the gap

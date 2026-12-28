@@ -8,7 +8,7 @@ import { Builder, block, sheet, rope } from './build.js';
 import { kit, personMaterial, skeleton, SHADE } from './people.js';
 
 // Draws the extras a level can have: trampolines, mowers, torches, sprinklers.
-const lit = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide });
+const lit = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: THREE.DoubleSide, forceSinglePass: true });
 
 function beam() { // a torch beam on the grass, bright near the player and fading out
   const pos = [0, 0, 0], col = [1, 1, 1, 0.75], idx = [], N = 14, R = 5;
@@ -36,6 +36,10 @@ const WATER = { transparent: true, depthWrite: false, vertexShader: `attribute v
 
 const starGeo = () => { const R = 0.4, D = 0.03; return new THREE.ExtrudeGeometry(new THREE.Shape(STAR.map(([x, y]) => new THREE.Vector2(x * R, y * R))), { depth: D, bevelSize: 0.035, bevelThickness: 0.018, bevelSegments: 4 }).translate(0, 0, -D / 2); };
 
+// All the torches are drawn at once. lay() puts number i at x, y, z. s and c: the way it faces, times its size. up: how tall.
+const CALM = new THREE.Color('#ffe9a0'), ALARM = new THREE.Color('#ff3b2b');
+function lay(mesh, i, x, y, z, s, c, up) { const a = mesh.instanceMatrix.array; i *= 16; a[i] = c; a[i + 2] = -s; a[i + 5] = up; a[i + 8] = s; a[i + 10] = c; a[i + 12] = x; a[i + 13] = y; a[i + 14] = z; a[i + 15] = 1; }
+
 export function createGadgets(scene) {
   const root = new THREE.Group(); scene.add(root);
   const beamGeo = beam();
@@ -43,8 +47,7 @@ export function createGadgets(scene) {
     mat: new THREE.MeshStandardMaterial({ color: '#15171d', roughness: 0.7 }), rim: new THREE.MeshStandardMaterial({ color: '#1450d8', roughness: 0.42, emissive: '#1450d8', emissiveIntensity: 0.12 }), white: new THREE.MeshStandardMaterial({ color: '#eef1f5', roughness: 0.8 }), arrow: lit('#ffffff'),
     paint: surface('mower', { color: '#d98a08', roughness: 0.28 }), dark: new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.6 }), steel: new THREE.MeshStandardMaterial({ color: '#c5ccd6', roughness: 0.32, metalness: 0.75 }),
     lane: cutHoles(new THREE.MeshBasicMaterial({ color: '#d8ff9a', transparent: true, opacity: 0.2, depthWrite: false })), lamp: new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff1c0').multiplyScalar(2.4) }),
-    beam: cutHoles(new THREE.MeshBasicMaterial({ color: '#ffe9a0', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),
-    alarm: cutHoles(new THREE.MeshBasicMaterial({ color: '#ff3b2b', vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })),
+    beam: cutHoles(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true })),
   };
   const add = (parent, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = !mat.transparent; parent.add(o); return o; };
   const starShape = starGeo(), starMat = new THREE.MeshStandardMaterial({ color: '#ffc400', roughness: 0.3, emissive: '#ffae00', emissiveIntensity: 0.55 }); let stars = [];
@@ -63,7 +66,7 @@ export function createGadgets(scene) {
     const jet = new THREE.ShaderMaterial({ ...WATER, uniforms: { time: { value: 0 }, on: { value: 0 }, tall: { value: 700 }, color: { value: new THREE.Color('#dcecff') } } }), post = new THREE.Group(); g.add(post); add(post, tapHead, M.dark, 0, 0, 0); for (let k = 0; k < 3; k++) { const n = add(post, tapNose, M.steel, Math.sin(k * 2.0944) * 0.07, 0.29, Math.cos(k * 2.0944) * 0.07); n.rotation.y = k * 2.0944; }
     add(g, tapRing, M.dark, 0, 0.012, 0); const wet = add(g, discGeo, wetMat, 0, 0.02, 0), spray = new THREE.Points(drip, jet); wet.receiveShadow = true; wet.renderOrder = -1; g.add(spray); return pool3[i] = { g, post, wet, spray, wetMat, jet, up: 0 };
   }
-  let pads = [], mowers = [], beams = [], made = [];
+  let pads = [], mowers = [], torches = [], beams, lamps, made = [];
   const own = (geo) => { made.push(geo); return geo; };
   const bedGeo = new THREE.CylinderGeometry(PAD.r * 0.765, PAD.r * 0.765, 0.008, 64), arrowGeo = new THREE.ConeGeometry(0.2, 0.22, 4), lampGeo = new THREE.SphereGeometry(0.07, 10, 8);
 
@@ -126,7 +129,8 @@ export function createGadgets(scene) {
         const lane = add(root, own(new THREE.PlaneGeometry(2.1, m.len + 2.4).rotateX(-Math.PI / 2)), M.lane, (m.x0 + m.x1) / 2, 0.012, (m.z0 + m.z1) / 2); lane.rotation.y = Math.atan2(m.x1 - m.x0, m.z1 - m.z0);
         return g;
       });
-      beams = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref').map((d) => { const o = add(root, beamGeo, M.beam, 0, 0.035, 0), lamp = add(root, lampGeo, M.lamp, 0, 1, 0); lamp.castShadow = false; return { d, o, lamp }; }) : [];
+      torches = sim.dark ? sim.defenders.filter((d) => d.role !== 'keeper' && d.role !== 'ref') : [];
+      if (torches.length) { [beams, lamps] = [[beamGeo, M.beam], [lampGeo, M.lamp]].map(([g, m]) => { const o = new THREE.InstancedMesh(g, m, torches.length); o.frustumCulled = false; root.add(o); made.push(o); return o; }); for (let i = 0; i < torches.length; i++) beams.setColorAt(i, CALM); }
     },
     update(sim, dt, time, tall = 700) {
       stars.forEach((q, i) => { // a collected one goes at once, as its picture takes over and flies to the top of the screen
@@ -148,11 +152,11 @@ export function createGadgets(scene) {
         t.wet.visible = w > 0.01; t.wet.scale.setScalar(SPRINKLER.r * (0.3 + 0.7 * Math.min(1, w * 2))); t.wetMat.opacity = Math.min(1, w * 1.8) * 0.95;
         t.spray.visible = t.up > 0.03; t.jet.uniforms.time.value = time; t.jet.uniforms.on.value = t.up; t.jet.uniforms.tall.value = tall;
       }
-      for (const { d, o, lamp } of beams) {
-        const s = Math.sin(d.heading), c = Math.cos(d.heading), up = d.state !== 'fallen' && d.state !== 'getup' && d.state !== 'slide'; o.visible = lamp.visible = up;
-        const far = d.boss === 'lamp' ? 1.7 : 1; o.scale.set(far, 1, far); lamp.scale.setScalar(d.size); o.position.set(d.x + s * 0.3, 0.035, d.z + c * 0.3); o.rotation.y = d.heading; o.material = d.alert > 0 ? M.alarm : M.beam;
-        lamp.position.set(d.x + (s * 0.32 - c * 0.2) * d.size, 1.05 * d.size, d.z + (c * 0.32 + s * 0.2) * d.size);
-      }
+      torches.forEach((d, i) => {
+        const s = Math.sin(d.heading), c = Math.cos(d.heading), up = d.state !== 'fallen' && d.state !== 'getup' && d.state !== 'slide' ? 1 : 0, far = up * (d.boss === 'lamp' ? 1.7 : 1);
+        lay(beams, i, d.x + s * 0.3, 0.035, d.z + c * 0.3, s * far, c * far, far); beams.setColorAt(i, d.alert > 0 ? ALARM : CALM); lay(lamps, i, d.x + (s * 0.32 - c * 0.2) * d.size, 1.05 * d.size, d.z + (c * 0.32 + s * 0.2) * d.size, 0, up * d.size, up * d.size);
+      });
+      if (torches.length) beams.instanceMatrix.needsUpdate = lamps.instanceMatrix.needsUpdate = beams.instanceColor.needsUpdate = true;
     },
   };
 }

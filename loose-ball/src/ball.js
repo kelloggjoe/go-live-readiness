@@ -7,10 +7,13 @@ import { rope, block } from './build.js';
 import { length2, length3 } from './gait.js';
 
 // Turns a height function into a normal map. wrap: how much x is stretched at each row, for globes.
-function relief(w, h, height, strength) {
-  const H = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) H[j * w + i] = height(i / w, j / h);
-  const t = canvasTexture(w, h, (c) => { const img = c.createImageData(w, h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4, dx = (H[j * w + ((i + 1) % w)] - H[j * w + ((i + w - 1) % w)]) * strength / Math.max(0.15, Math.sin(((j + 0.5) / h) * Math.PI)), dy = (H[Math.min(h - 1, j + 1) * w + i] - H[Math.max(0, j - 1) * w + i]) * strength, l = length3(dx, dy, 1); img.data[k] = 127 - (dx / l) * 127; img.data[k + 1] = 127 + (dy / l) * 127; img.data[k + 2] = 127 + (1 / l) * 127; img.data[k + 3] = 255; } c.putImageData(img, 0, 0); }); t.colorSpace = THREE.NoColorSpace; return t;
+// These are done a few rows at a time, with a pause (yield) after each: see ballLook and paintLook.
+function* relief(w, h, height, strength) {
+  const H = new Float32Array(w * h); for (let j = 0; j < h; j++) { if (j % 16 === 0) yield; for (let i = 0; i < w; i++) H[j * w + i] = height(i / w, j / h); }
+  const img = new ImageData(w, h); for (let j = 0; j < h; j++) { if (j % 32 === 0) yield; for (let i = 0; i < w; i++) { const k = (j * w + i) * 4, dx = (H[j * w + ((i + 1) % w)] - H[j * w + ((i + w - 1) % w)]) * strength / Math.max(0.15, Math.sin(((j + 0.5) / h) * Math.PI)), dy = (H[Math.min(h - 1, j + 1) * w + i] - H[Math.max(0, j - 1) * w + i]) * strength, l = length3(dx, dy, 1); img.data[k] = 127 - (dx / l) * 127; img.data[k + 1] = 127 + (dy / l) * 127; img.data[k + 2] = 127 + (1 / l) * 127; img.data[k + 3] = 255; } }
+  yield; const t = canvasTexture(w, h, (c) => c.putImageData(img, 0, 0)); t.colorSpace = THREE.NoColorSpace; return t;
 }
+const finish = (job) => { let r; while (!(r = job.next()).done); return r.value; };
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -45,15 +48,17 @@ const FACES = (() => {
   }
   return faces;
 })();
-function panels(kind, w, hh) {
+// Every face has another straight across from it, so sixteen looks do for all of them: the sign says which of the two it is.
+const PAIRS = FACES.flatMap(([x, y, z, pent], a) => { const b = FACES.findIndex((q) => length3(q[0] + x, q[1] + y, q[2] + z) < 1e-6); return a < b ? [[x, y, z, pent, a, b]] : []; });
+function* panels(kind, w, hh) {
   const N = w * hh, seam = new Float32Array(N), pents = new Uint8Array(N), panel = new Uint8Array(N), tile = new Uint16Array(N), sin = new Float64Array(w), cos = new Float64Array(w), p = {};
   for (let i = 0; i < w; i++) { sin[i] = Math.sin((i / w) * Math.PI * 2); cos[i] = Math.cos((i / w) * Math.PI * 2); }
   for (let j = 0; j < hh; j++) {
-    const v = j / hh, st = Math.sin(v * Math.PI), y = Math.cos(v * Math.PI);
+    if (j % 32 === 0) yield; const v = j / hh, st = Math.sin(v * Math.PI), y = Math.cos(v * Math.PI);
     for (let i = 0; i < w; i++) {
       const k = j * w + i; let edge = 1;
       if (kind.tiles) { const r = v * 26, row = Math.floor(r), n = Math.max(4, Math.round(Math.sin(((row + 0.5) / 26) * Math.PI) * 52)), q = (i / w) * n; tile[k] = row * 60 + Math.floor(q); edge = Math.min(Math.min(r % 1, 1 - (r % 1)), Math.min(q % 1, 1 - (q % 1))) * 0.12; }
-      else if (!kind.plain) { const x = -cos[i] * st, z = sin[i] * st; let one = -1, two = -1, best = 0; for (let f = 0; f < 32; f++) { const F = FACES[f], d = x * F[0] + y * F[1] + z * F[2]; if (d > one) { two = one; one = d; best = f; } else if (d > two) two = d; } edge = one - two; panel[k] = best; pents[k] = FACES[best][3]; }
+      else if (!kind.plain) { const x = -cos[i] * st, z = sin[i] * st; let one = -1, two = -1, best = 0; for (let f = 0; f < 16; f++) { const F = PAIRS[f], q = x * F[0] + y * F[1] + z * F[2], d = q < 0 ? -q : q; if (d > one) { two = one; one = d; best = F[q < 0 ? 5 : 4]; } else if (d > two) two = d; } edge = one - two; panel[k] = best; pents[k] = FACES[best][3]; }
       seam[k] = edge;
     }
   }
@@ -61,16 +66,16 @@ function panels(kind, w, hh) {
   const down = Float64Array.from({ length: hh }, (_, j) => Math.sin((j / hh) * Math.PI)), up = Float64Array.from({ length: hh }, (_, j) => Math.cos((j / hh) * Math.PI));
   const point = (k) => { const i = k % w, j = (k - i) / w, st = down[j]; p.x = -cos[i] * st; p.y = up[j]; p.z = sin[i] * st; p.u = i / w; p.v = j / hh; p.seam = seam[k]; p.pent = pents[k]; p.panel = panel[k]; p.tile = tile[k]; return p; };
   const at = (u, v) => Math.min(hh - 1, Math.floor(v * hh)) * w + (Math.floor(u * w) % w), worn = kind.worn ?? 1;
-  const sheet = (fill) => canvasTexture(w, hh, (ctx) => { const img = ctx.createImageData(w, hh); for (let k = 0; k < N; k++) { const c = fill(point(k), k); for (let q = 0; q < 3; q++) img.data[k * 4 + q] = c[q]; img.data[k * 4 + 3] = 255; } ctx.putImageData(img, 0, 0); });
+  const sheet = function* (fill) { const img = new ImageData(w, hh); for (let k = 0; k < N; k++) { if (k % (w * 16) === 0) yield; const c = fill(point(k), k); for (let q = 0; q < 3; q++) img.data[k * 4 + q] = c[q]; img.data[k * 4 + 3] = 255; } return canvasTexture(w, hh, (ctx) => ctx.putImageData(img, 0, 0)); };
   // Big and small blotches of dirt are the same all over each square of theirs, so work them out once.
   const blotch = (bits) => { const n = 1024 >> bits, t = new Float64Array(n * (512 >> bits)); for (let q = 0; q < t.length; q++) t[q] = hash(q % n, Math.floor(q / n)); return (i, j) => t[(j >> bits) * n + (i >> bits)]; }, large = blotch(5), little = blotch(3);
-  const map = sheet((p, k) => {
+  const map = yield* sheet((p, k) => {
     const e = seam[k], i = ((k % w) * 1024) / w, j = (Math.floor(k / w) * 512) / hh, dirt = large(i, j) * 0.5 + little(i, j) * 0.3 + hash(i, j) * 0.2, line = smooth(0.001, 0.008, e);
     const m = kind.tiles || kind.look?.metalness ? 0 : (smooth(0.62, 0.95, dirt) * 0.22 + (1 - smooth(0.004, 0.03, e)) * 0.16) * worn, c = kind.paint(p); return [0, 1, 2].map((q) => (c[q] * line + 40 * (1 - line)) * (1 - m * [0.75, 0.7, 1.1][q]));
   });
   // Panels are padded: they swell in the middle and dip to a stitched seam. Mirror tiles are flat, each at its own angle.
-  const normal = relief(w, hh, (u, v) => { const k = at(u, v), e = seam[k]; if (kind.tiles) { const p = point(k); return smooth(0, 0.012, e) * 0.5 + (hash(p.tile, 1) - 0.5) * p.u * 60 + (hash(p.tile, 2) - 0.5) * p.v * 30; } return smooth(0, 0.02, e) * 1.2 + smooth(0, 0.09, e) * 0.5 + 0.03 * hash(Math.floor(u * w), Math.floor(v * hh)); }, kind.tiles ? 1.2 : 1.7 * (w / 1024));
-  return { map, normal, glow: kind.glow ? sheet(kind.glow) : null };
+  const normal = yield* relief(w, hh, (u, v) => { const k = at(u, v), e = seam[k]; if (kind.tiles) { const p = point(k); return smooth(0, 0.012, e) * 0.5 + (hash(p.tile, 1) - 0.5) * p.u * 60 + (hash(p.tile, 2) - 0.5) * p.v * 30; } return smooth(0, 0.02, e) * 1.2 + smooth(0, 0.09, e) * 0.5 + 0.03 * hash(Math.floor(u * w), Math.floor(v * hh)); }, kind.tiles ? 1.2 : 1.7 * (w / 1024));
+  return { map, normal, glow: kind.glow ? yield* sheet(kind.glow) : null };
 }
 
 // Leather, two white hoops and seams. x goes round the ball, y runs tip to tip.
@@ -83,17 +88,32 @@ const leather = () => canvasTexture(1024, 512, (c, w, h) => {
   c.fillStyle = '#f4d9a6'; c.font = '38px Ruckus, Impact, sans-serif'; c.save(); c.translate(w * 0.25, h * 0.5); c.rotate(Math.PI / 2); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('LOOSE BALL', 0, 0); c.restore();
 });
 const pebbles = () => { // staggered dots of raised leather, flat on the seams and the painted hoops
-  const w = 1024, h = 512; return relief(w, h, (u, v) => { const q = Math.min((u * 4) % 1, 1 - ((u * 4) % 1)); const seam = smooth(0, 0.012, q), y = v * 86, r = Math.floor(y), x = u * 150 + (r % 2) * 0.5, d = length2((x % 1) - 0.5 + (hash(Math.floor(x), r) - 0.5) * 0.3, (y % 1) - 0.5); const hoop = (v > 0.235 && v < 0.283) || (v > 0.72 && v < 0.768) ? 0.35 : 1; return seam * 1.4 + smooth(0.48, 0.15, d) * 0.55 * hoop; }, 1.3);
+  const w = 1024, h = 512; return finish(relief(w, h, (u, v) => { const q = Math.min((u * 4) % 1, 1 - ((u * 4) % 1)); const seam = smooth(0, 0.012, q), y = v * 86, r = Math.floor(y), x = u * 150 + (r % 2) * 0.5, d = length2((x % 1) - 0.5 + (hash(Math.floor(x), r) - 0.5) * 0.3, (y % 1) - 0.5); const hoop = (v > 0.235 && v < 0.283) || (v > 0.72 && v < 0.768) ? 0.35 : 1; return seam * 1.4 + smooth(0.48, 0.15, d) * 0.55 * hoop; }, 1.3));
 };
 const eggShape = () => new THREE.LatheGeometry(Array.from({ length: 41 }, (_, i) => {
   const t = (i / 40) * Math.PI - Math.PI / 2; return new THREE.Vector2(Math.max(0.0005, EGG.b * Math.cos(t) ** 1.12), EGG.a * 1.04 * Math.sin(t));
 }), 56);
 
 let kept = {}; const once = (k, f) => (kept[k] ??= f());
-export function ballLook(game, id, w = 512) { // the ball is never more than about 150 pixels across
+const jobs = new Map();
+function* look(kind, w) {
+  const p = yield* panels(kind, w, w / 2); return { material: surface('ball', { map: p.map, normalMap: p.normal, ...(p.glow ? { emissiveMap: p.glow } : { emissiveMap: p.map }), roughness: 0.36, ...kind.look }), geometry: once('sphere', () => new THREE.SphereGeometry(BALL.r, 64, 40)) };
+}
+// What a ball is made of, painted here and now if it is not ready. w: 512 will do on the pitch, where it is never more than about 150 pixels across.
+export function ballLook(game, id, w = 512) {
   if (game === 'football') return once('fb', () => ({ material: surface('football', { map: leather(), normalMap: pebbles(), roughness: 0.52 }), geometry: eggShape() }));
-  const kind = ballFor(id);
-  return once(kind.id + w, () => { const p = panels(kind, w, w / 2); return { material: surface('ball', { map: p.map, normalMap: p.normal, ...(p.glow ? { emissiveMap: p.glow } : { emissiveMap: p.map }), roughness: 0.36, ...kind.look }), geometry: once('sphere', () => new THREE.SphereGeometry(BALL.r, 64, 40)) }; });
+  const kind = ballFor(id), key = kind.id + w; return once(key, () => { const job = jobs.get(key) ?? look(kind, w); jobs.delete(key); return finish(job); });
+}
+// The same in the background, a few milliseconds at a time, so that nothing on screen stops for it. ballLook() then has it
+// at once, or finishes what is left if it cannot wait.
+const under = new Map(); // for anyone else who wants the same one meanwhile
+export function paintLook(id, w = 512) {
+  const kind = ballFor(id), key = kind.id + w; if (kept[key]) return Promise.resolve();
+  if (!under.has(key)) under.set(key, paint(kind, w, key).finally(() => under.delete(key))); return under.get(key);
+}
+async function paint(kind, w, key) {
+  const job = look(kind, w); jobs.set(key, job);
+  while (jobs.get(key) === job) { const t = performance.now(); do { const r = job.next(); if (r.done) { kept[key] = r.value; jobs.delete(key); return; } } while (performance.now() - t < 5); await new Promise((r) => setTimeout(r)); }
 }
 
 // Small pictures of the balls for the shop, made by tools/pictures.mjs.
