@@ -1,6 +1,7 @@
 // Fires the ball at a standing player and checks what it does. Run by npm test.
 import assert from 'node:assert/strict';
 import { Sim, SPRINT } from '../src/sim.js';
+import { FOOTBALL } from '../src/levels.js';
 
 function fire({ offset = 0, height = 0.14, facing = 0 }) {
   const s = new Sim({ ball: { x: offset, z: 3 }, defenders: [{ role: 'hold', x: 0, z: 0, speed: 0, windup: 9 }] });
@@ -53,6 +54,7 @@ s = new Sim({ ...empty, mowers: [[-9, 0, 9, 0, 9]], defenders: [{ role: 'hold', 
 assert.equal(s.defenders[0].state, 'getup', 'mowers flatten defenders'); run(s, 0.6); assert.equal(s.kicksLeft, 2, 'and you');
 
 // Being chased. The runner starts behind the ball with both already moving.
+const green = { soccer: SPRINT.speed, football: FOOTBALL.flatMap((l) => l.defenders).find((d) => d.sprint).sprint };
 const chase = (game, sprint, input) => {
   const t = new Sim({ ball: { x: 0, z: 30 }, defenders: [{ role: 'chase', x: 0, z: 33, speed: 6.3, windup: 0.42, sprint }] }, Math.random, game), d = t.defenders[0];
   t.time = 1; t.ball.vz = -7.5; d.vz = -6.3; d.heading = Math.PI;
@@ -61,10 +63,10 @@ const chase = (game, sprint, input) => {
 };
 for (const game of ['soccer', 'football']) {
   assert.equal(chase(game, 0, () => north).kicksLeft, 3, `${game}: you outrun an ordinary defender`);
-  const hit = chase(game, SPRINT.speed, () => north), e = hit.events.find((q) => q.type === 'kicked');
+  const hit = chase(game, green[game], () => north), e = hit.events.find((q) => q.type === 'kicked');
   assert.equal(hit.kicksLeft, 2, `${game}: a sprinter catches you`); assert.ok(e.drag && hit.ball.vz > 0, 'and drags you back');
-  assert.equal(chase(game, SPRINT.speed, (t, d) => ({ ...north, boost: d.dash > 0 })).kicksLeft, 3, `${game}: a burst gets away`);
-  assert.equal(chase(game, SPRINT.speed, (t, d) => ({ ...north, hop: d.state === 'windup' && d.t > 0.22 })).kicksLeft, 3, `${game}: so does a hop`);
+  assert.equal(chase(game, green[game], (t, d) => ({ ...north, boost: d.dash > 0 })).kicksLeft, 3, `${game}: a burst gets away`);
+  assert.equal(chase(game, green[game], (t, d) => ({ ...north, hop: d.state === 'windup' && d.t > 0.22 })).kicksLeft, 3, `${game}: so does a hop`);
 }
 s = run(new Sim({ ball: { x: 0, z: 0 }, defenders: [{ role: 'chase', x: 0, z: -6, speed: 6, windup: 0.4 }] }), 2.5);
 assert.equal(s.events.find((q) => q.type === 'kicked')?.drag, false, 'from the front it is still a kick');

@@ -33,7 +33,7 @@ Then open http://localhost:8080. For itch.io, zip this folder and upload it as a
 
 ## Goalkeepers
 
-Four kinds, by shirt. The first three matches only have the ordinary one, then the season and arcade take them in turn:
+Four kinds, by shirt. The first twenty matches only have the ordinary one, then the season and arcade take them in turn:
 
 - **Gold:** ordinary. He closes the angle.
 - **Blue:** never leaves his line, but is quick along it.
@@ -48,14 +48,14 @@ The first time you play, a short warm-up comes first: roll, burst, hop a gap, go
 
 ## The season
 
-The season is a road you roll along, 135 matches long, and you can start at any of them: 18 easy ones, 24 plain ones, then 13 to 20 for each kind of trouble below, gentle to nasty, and a boss at the end of each group. Each has three stars to roll through: one near your way, two out wide. Your best count shows under each match. The arrow keys move along the road, and so do dragging and the wheel (`src/season.js`). `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
+The season is a road you roll along, 135 matches long, and you can start at any of them: 30 with nothing but players in them, then a chapter for each kind of trouble below, gentle to nasty, and a last chapter in the dark. Nothing turns up before its own chapter. All but two chapters end with a boss. Each has three stars to roll through: one near your way, two out wide. Your best count shows under each match. The arrow keys move along the road, and so do dragging and the wheel (`src/season.js`). `placeStars` in `src/levels.js` puts them on solid grass. New trouble arrives as it goes on:
 
 - **Fallen pitch:** holes you can fall down or hop across (about 6 m). Defenders stop at the edge, but a slide tackle can carry one over it. Cracked, dark grass is about to go.
 - **Bad referees:** stay inside a referee's circle until it fills and you are cursed. Purple reverses steering, orange makes you slow and unable to hop, blue takes your grip.
 - **Tipping point:** the whole pitch tips every few seconds. The dial points downhill.
-- **Trampolines:** throw you over heads and over gaps too wide to hop.
 - **Mowers:** flatten you, and flatten defenders for a couple of seconds.
 - **Sprinklers:** pop up in turn and leave the grass slick. You slide, and defenders who turn sharply on it fall over.
+- **Trampolines:** throw you over heads and over gaps too wide to hop.
 - **Lights out:** defenders patrol with torches and only chase what the beam finds. Bursting is loud.
 
 ### Bosses
@@ -99,15 +99,16 @@ The ball rolls smoothly side-on, and hops when it goes end over end, which is al
 ## Change it
 
 - `src/main.js`: what the page starts with. It opens the menus at once and fetches the 3D game behind them, so nothing it imports may use three.js. `src/menu.js` is every screen, `src/saved.js` is what is kept between visits, and `src/game.js` is the game itself, which plugs in through `ready()`. A match picked too early starts by itself when it can.
-- `src/plans.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, sprinklers, goalkeeper, dark, sky). Add an entry and it appears in the menu. Times and stars are saved by match name, so renaming one loses them.
-- `src/levels.js`: turns those plans into teams, places the stars, and makes the football and arcade versions. Football skips matches marked `added`.
+- `src/plans.js`: levels as plain data (rows of defenders, how many press at once, sprinters, speed, warning time, slides, holes, referees, tilt, trampolines, mowers, sprinklers, goalkeeper, dark, sky). `SEASON` in the same file is the order they are played in, chapter by chapter, so a new match needs a place there too. Times and stars are saved by match name, so renaming one loses them.
+- `src/levels.js`: turns those plans into teams, holds them to what suits their place in the season (`EASE`: speed, warning time, how many players, sliders and sprinters), places the stars, and makes the football and arcade versions. Football skips matches marked `added`.
 - `src/assets.js`: texture slots, and `DETAIL`, which trades looks for speed (grass, shadows, crowd, effects). Phones get lower settings, and a slow machine steps down through `STEPS` in `src/game.js` within about half a second, then remembers it. After a long smooth stretch it tries one step finer at the next kick-off.
 - `src/light.js`: light from the sky boiled down to one small picture, which grass and crowd look up instead of working out full lighting for every pixel. `byCorners(material)` lights the stands at their corners, as they are plain and far off.
 - `src/people.js`, `src/footballer.js`: load the player models, and animate them. `src/bones.js` works out everybody's skeleton into one shared table, sent to the graphics card once a picture. `src/gait.js` is the run itself: planted feet stay locked to the grass, and the stride changes from walk to sprint with speed.
 - `src/stadium.js`, `src/goal.js`, `src/props.js`, `src/crowd.js`: the ground, nets, pitch-side things and fans. `src/build.js` is the modelling kit they share.
 - `src/turf.js`, `src/look.js`: grass and markings; sky, light, glow and colour grading. The scene is drawn at up to `DETAIL.maxScene` pixels and `createLens` enlarges it to the screen, keeping edges crisp. Its `rehearse` draws everything once, two pixels wide, so the first match does not stutter.
 - `src/holes.js`: draws the holes. `cutHoles(material)` makes any ground material respect them.
-- `src/gadgets.js`: draws trampolines, mowers, sprinklers and torch beams.
+- `src/gadgets.js`: draws trampolines, mowers, sprinklers and torch beams. All the torches are one draw.
+- Kept ready so that nothing stops for them: the last four skies (`src/look.js`), every player's shape near and far (`allShapes` in `src/footballer.js`, sent while the title is up), and balls from the shelf (`paintLook` in `src/ball.js` paints them a few milliseconds at a time). With the sound off no audio is made at all.
 - `src/sim.js`: all rules and physics, with no rendering. It takes 120 fixed steps a second. Code that runs for every player at every step hands results back through shared scratch arrays instead of new objects, so there is little to clean up mid-match.
 - `src/between.js`: screens rarely show exactly one picture per step, so each picture blends the last two. That keeps rolling smooth at 60, 90, 120 or 144 Hz.
 - `src/materials.js`: every picture is asked for as soon as this file runs, and unpacked in the background. Slots marked `first: true` in `src/assets.js` show a half-size picture at first and swap in the full one between matches. Phones keep the half-size one. `later: true` leaves a slot's pictures until the title screen is up.

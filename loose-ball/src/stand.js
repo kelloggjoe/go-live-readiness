@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ballLook } from './ball.js';
+import { ballLook, paintLook } from './ball.js';
 import { BALL } from './sim.js';
 import { canvasTexture } from './materials.js';
 import { sound } from './audio.js';
@@ -25,6 +25,7 @@ export function createStand(renderer, stage, box, still) {
     // Puts a ball on show. drop: it was just picked.
     async set(next, drop) {
       const mine = ++want; if (next !== id) {
+        await paintLook(next, 1024); if (mine !== want) return;
         const look = ballLook('soccer', next, 1024), mat = look.material.clone(); mat.onBeforeCompile = look.material.onBeforeCompile; if (mat.emissiveMap) { mat.emissive.set('#fff'); mat.emissiveIntensity = next === 'lava' ? 1.3 : 0.12; }
         scene.environment = stage.environment; const shown = mesh.material; mesh.geometry = look.geometry; mesh.material = mat; const ready = renderer.compileAsync(scene, cam); if (id) mesh.material = shown;
         await Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]).catch(() => {}); if (mine !== want) { mat.dispose(); return; } mesh.material = mat; id = next; shown.dispose();

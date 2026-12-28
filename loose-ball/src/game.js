@@ -9,14 +9,14 @@ import { powerIcon } from './powers.js';
 import { $, still, starRow, draw as drawScreen, home, options, ready, waiting } from './menu.js';
 import { DETAIL } from './assets.js';
 import { createStadium } from './stadium.js';
-import { createFootballer } from './footballer.js';
+import { createFootballer, allShapes } from './footballer.js';
 import { loadKit } from './people.js';
 import { createLens } from './look.js';
 import { SKY } from './light.js';
 import { texturesReady, canvasTexture, sharpen } from './materials.js';
 import { createGadgets } from './gadgets.js';
 import { cutHoles } from './holes.js';
-import { createBall, ballLook } from './ball.js';
+import { createBall, ballLook, paintLook } from './ball.js';
 import { createStand } from './stand.js';
 import { tally } from './tally.js';
 import { createBetween } from './between.js';
@@ -32,7 +32,9 @@ const people = loadKit('soccer'); people.catch(() => {}); // on its way while th
 try { await Promise.race([Promise.all(['Ruckus', 'Ruckus Small', 'Ruckus Text'].map((f) => document.fonts.load(`40px "${f}"`))), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
 
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !DETAIL.effects, powerPreference: 'high-performance' }); }
+try { // the engine would ask for a see-through canvas, which the browser then has to blend with the page behind it
+  const canvas = $('view'), context = canvas.getContext('webgl2', { alpha: false, antialias: !DETAIL.effects, powerPreference: 'high-performance' }) ?? undefined; renderer = new THREE.WebGLRenderer({ canvas, context, antialias: !DETAIL.effects, powerPreference: 'high-performance' });
+}
 catch { throw Object.assign(new Error('WebGL is not available'), { shown: 'This game needs WebGL, which this browser has turned off.' }); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
@@ -67,14 +69,15 @@ function turf(x, z, n, power = 1) {
 }
 
 let mode = 'menu'; // menu | game | paused | over
-const gone = []; let lost = false, warming = 0, spare = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
+const gone = []; let lost = false, warming = 0, cardAt = 0, spare = 0, sim, players = [], yaw = 0, shake = 0, roll = 0, excitement = 0, clock = 0, bannerTimer = 0;
 async function setGame(g) {
   if (g === 'football') await loadKit(g); // not in the menu for now, so only fetched when asked for
   game = g; if (S.game !== g) pick(g);
   setBall(); stadium.setGame(g); document.body.dataset.game = g;
   $('tagline').firstChild.textContent = g === 'football' ? 'You are the ball, and it is not round. Get over the goal line without getting booted.' : 'You are the ball. Get yourself into the goal before somebody boots you back up the pitch.';
 }
-// The ball you roll as.
+// The ball you roll as. pickBall: a new one from the shelf, painted in the background, or by load() if a match starts first.
+async function pickBall() { await paintLook(myBall()); if (mode === 'menu' && ball.id !== myBall()) setBall(); }
 function setBall() {
   const id = myBall(); if (ball) { scene.remove(ball.mesh); ball.mesh.material.dispose(); } ball = createBall(game, id); ball.id = id; scene.add(ball.mesh);
 }
@@ -84,12 +87,12 @@ const eye = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Ve
 const swaps = []; const sharper = () => { const s = swaps.shift(); if (s) { for (const t of s.swap()) renderer.initTexture(t); s.done(); } };
 let plays = 0; // goes up with every match started
 function load(i) {
-  plays++; spare = 0; sharper(); tape.clear(); again.on = again.done = false; intro = 0; delete document.body.dataset.film;
+  plays++; spare = 0; sharper(); if (game === 'soccer' && ball.id !== myBall()) setBall(); tape.clear(); again.on = again.done = false; intro = 0; delete document.body.dataset.film;
   S.level = i; plan = S.lesson ? LESSON : S.arcade ? arcadeRound(round, game) : S.levels[i]; sim = new Sim(plan, Math.random, game);
   // Anyone who looks the same as last time stays, so trying again starts at once. The rest are thrown away
   // after the next picture, so that new players can take over their shaders.
   const were = players; players = sim.defenders.map((d, n) => {
-    const like = `${game} ${d.role} ${d.spell} ${!!d.sprint} ${d.boss}`, old = were[n]; if (old?.like === like) { were[n] = null; old.view.reset(); old.ring.visible = false; return old; }
+    const like = `${game} ${d.role} ${d.spell} ${!!d.sprint} ${d.boss} ${d.gk}`, old = were[n]; if (old?.like === like) { were[n] = null; old.view.reset(); old.ring.visible = false; return old; }
     const view = createFootballer(d, n, game), ring = new THREE.Group();
     ring.add(...(d.role === 'ref' ? [new THREE.Mesh(zoneGeo, zoneMats[d.spell][0]), new THREE.Mesh(discGeo, zoneMats[d.spell][1])] : [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)])); ring.position.y = 0.03; ring.visible = false;
     scene.add(view.group, ring); return { view, ring, like };
@@ -113,7 +116,7 @@ function skip() { if (intro > 0) { kickOffNow(); snap(); return true; } if (agai
 
 function startReplay() {
   again.on = true; again.at = FROM; again.shown = 0; again.hit = false; again.cam = pickCam(); document.body.dataset.film = 'replay'; rolling(0);
-  for (const { view } of players) view.reset(); for (let i = 12; i > 0; i--) { tape.show(sim, FROM - i / 60); sim.defenders.forEach((d, n) => players[n].view.update(d, 1 / 60, camera, null, sim.ball)); } // so that everyone is in full stride from the first picture
+  for (const { view } of players) view.reset(); for (let i = 12; i > 0; i--) { tape.show(sim, FROM - i / 60); sim.defenders.forEach((d, n) => players[n].view.update(d, 1 / 60, camera, null, sim.ball, i > 1)); } // so that everyone is in full stride from the first picture
 }
 function endReplay() { again.on = false; again.done = true; tape.restore(sim); delete document.body.dataset.film; for (const { view } of players) view.reset(); snap(); }
 
@@ -148,7 +151,7 @@ function pose() {
   });
 }
 function card(title, text, primary, action, got = -1, figures = []) {
-  mode = 'over'; document.body.dataset.mode = 'over'; releaseAll();
+  mode = 'over'; cardAt = clock; document.body.dataset.mode = 'over'; releaseAll();
   $('cardStars').hidden = got < 0; $('cardStars').innerHTML = got < 0 ? '' : starRow(got); $('cardTrophies').innerHTML = news().map((t) => `<div>${icon(t)}<b>${t.name}</b><span>${t.how}</span></div>`).join(''); $('cardTitle').textContent = title; $('cardText').textContent = text; $('primary').textContent = primary; $('primary').onclick = action;
   $('retry').hidden = action === retry; $('primary').focus({ preventScroll: true }); resize(); tally($('cardFigures'), figures, $('cardStars'), still);
 }
@@ -318,13 +321,11 @@ function sweep() {
 const CAMS = [[1, 0], [-1, 0], [1, 1], [-1, 1]], stand = (cam, t, b, to) => (cam[1] ? to.set(cam[0] * (2.2 - t * 0.6), 1.5, GOAL.z - GOAL.depth - 3.2) : to.set(cam[0] * (GOAL.halfW + 5.2 - t), 2.1 - t * 0.5, GOAL.z + 5.4 - t * 1.2));
 // The one with the fewest players in the way. When it makes no odds, they take turns.
 function pickCam() {
-  let best = CAMS[0], least = Infinity; const b = sim.ball;
-  CAMS.forEach((cam, i) => {
-    let blocked = ((i + plays) % 4) * 0.4 + cam[1] * 0.5;
-    for (let at = FROM + 0.1; at < TO; at += 0.1) { tape.show(sim, at); stand(cam, (at - FROM) / (TO - FROM), b, eye); for (const d of sim.defenders) { const x = b.x - eye.x, z = b.z - eye.z, k = ((d.x - eye.x) * x + (d.z - eye.z) * z) / (x * x + z * z); if (k > -0.1 && k < 0.97 && length2(eye.x + x * k - d.x, eye.z + z * k - d.z) < 0.6 * d.size) blocked += at > -0.4 ? 2 : 1; } }
-    if (blocked < least) { least = blocked; best = cam; }
-  });
-  return best;
+  const b = sim.ball, blocked = CAMS.map((cam, i) => ((i + plays) % 4) * 0.4 + cam[1] * 0.5);
+  for (let at = FROM + 0.1; at < TO; at += 0.1) {
+    tape.show(sim, at); CAMS.forEach((cam, i) => { stand(cam, (at - FROM) / (TO - FROM), b, eye); for (const d of sim.defenders) { const x = b.x - eye.x, z = b.z - eye.z, k = ((d.x - eye.x) * x + (d.z - eye.z) * z) / (x * x + z * z); if (k > -0.1 && k < 0.97 && length2(eye.x + x * k - d.x, eye.z + z * k - d.z) < 0.6 * d.size) blocked[i] += at > -0.4 ? 2 : 1; } });
+  }
+  return CAMS[blocked.indexOf(Math.min(...blocked))];
 }
 function filmGoal() {
   const b = sim.ball, t = (again.at - FROM) / (TO - FROM); stand(again.cam, t, b, eye);
@@ -344,7 +345,7 @@ function follow(dt) {
   // Tipping the camera one way looks just like tipping the stadium the other.
   const sx = sim.slope.x, sz = sim.slope.z, side = sx * Math.cos(yaw) - sz * Math.sin(yaw), back = sx * Math.sin(yaw) + sz * Math.cos(yaw);
   if (sim.tilting) { roll += (side * 0.036 - roll) * (1 - Math.exp(-5 * dt)); if (!calm) { camera.rotateZ(roll); camera.rotateX(back * 0.012); }
-    $('slopeDot').style.transform = `translate(${side * 4.4}px,${back * 4.4}px)`; }
+    say('slope', `translate(${(side * 4.4).toFixed(1)}px,${(back * 4.4).toFixed(1)}px)`, (v) => { H.slopeDot.style.transform = v; }); }
   const fov = (camera.aspect < 0.8 ? 74 : 62) + (rushing() ? 15 : 0) - (mode !== 'menu' && sim.phase === 'goal' && game === 'soccer' ? 9 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-(rushing() ? 11 : 7) * dt)); camera.updateProjectionMatrix(); }
 }
@@ -412,7 +413,7 @@ function burst(x, y, n, far) {
   for (let i = 0; i < n; i++) { const el = starShape.cloneNode(true), a = (i + Math.random()) / n * 6.283, r = far * (0.6 + Math.random() * 0.6); $('sparks').append(el); el.animate([{ transform: `translate(${x}px,${y}px) scale(.5)`, opacity: 1 }, { transform: `translate(${x + Math.cos(a) * r}px,${y + Math.sin(a) * r}px) scale(.12) rotate(200deg)`, opacity: 1 }], { duration: 380 + Math.random() * 180, easing: 'cubic-bezier(.1,.7,.3,1)', fill: 'both' }).onfinish = () => el.remove(); }
 }
 // The page is only touched when what it says has changed.
-const said = new Map(), H = Object.fromEntries(['kicks', 'distance', 'unit', 'time', 'boostFill', 'boost', 'curse', 'curseName', 'curseFill', 'power', 'powerFill', 'shield'].map((k) => [k, $(k)])), say = (key, v, fn) => { if (said.get(key) !== v) { said.set(key, v); fn(v); } };
+const said = new Map(), H = Object.fromEntries(['kicks', 'distance', 'unit', 'time', 'boostFill', 'boost', 'curse', 'curseName', 'curseFill', 'power', 'powerFill', 'shield', 'slopeDot'].map((k) => [k, $(k)])), say = (key, v, fn) => { if (said.get(key) !== v) { said.set(key, v); fn(v); } };
 function hud(dt = 0) {
   charge = Math.max(0, charge - dt * 0.9); fill = Math.max(0, fill - dt); // the bar starts filling as the sparks land
   shownBoost = sim.boost < shownBoost ? sim.boost : fill > 0 ? shownBoost : shownBoost + (sim.boost - shownBoost) * (1 - Math.exp(-11 * dt));
@@ -420,8 +421,8 @@ function hud(dt = 0) {
   say('distance', Math.max(0, Math.round(game === 'football' ? (sim.ball.z - TD_LINE) / 0.87 : sim.ball.z - GOAL.z)), (v) => { H.distance.textContent = v; }); say('unit', game === 'football' ? 'yards to go' : 'm to goal', (v) => { H.unit.textContent = v; }); say('time', Math.round(sim.time * 10), (v) => { H.time.textContent = (v / 10).toFixed(1); });
   say('fill', Math.round(shownBoost * 500), (v) => { H.boostFill.style.transform = `scaleX(${v / 500})`; }); say('winded', !!(sim.winded || sim.spell?.kind === 'heavy'), (v) => H.boost.classList.toggle('winded', v));
   const s = sim.spell; say('curse', !s, (v) => { H.curse.hidden = v; });
-  if (s) { say('spell', s.kind, (k) => { H.curse.style.setProperty('--c', SPELLS[k].color); H.curseName.textContent = SPELLS[k].name; }); H.curseFill.style.transform = `scaleX(${Math.max(0, s.t / s.secs)})`; }
-  const w = sim.power; say('power', w?.kind ?? '', (k) => { H.power.hidden = !k; if (k) { H.power.firstElementChild.innerHTML = powerIcon(k); H.power.style.setProperty('--c', POWERS[k].color); } }); if (w) H.powerFill.style.transform = `scaleX(${Math.max(0, w.t / w.secs)})`; say('shield', sim.shield, (v) => { H.shield.hidden = !v; });
+  if (s) { say('spell', s.kind, (k) => { H.curse.style.setProperty('--c', SPELLS[k].color); H.curseName.textContent = SPELLS[k].name; }); say('curseFill', Math.round(Math.max(0, s.t / s.secs) * 500), (v) => { H.curseFill.style.transform = `scaleX(${v / 500})`; }); }
+  const w = sim.power; say('power', w?.kind ?? '', (k) => { H.power.hidden = !k; if (k) { H.power.firstElementChild.innerHTML = powerIcon(k); H.power.style.setProperty('--c', POWERS[k].color); } }); if (w) say('powerFill', Math.round(Math.max(0, w.t / w.secs) * 500), (v) => { H.powerFill.style.transform = `scaleX(${v / 500})`; }); say('shield', sim.shield, (v) => { H.shield.hidden = !v; });
   const iron = w?.kind === 'iron'; say('iron', `${iron} ${ball.id}`, () => { const q = ball.mesh.material; q.userData.was ??= { c: q.color.clone(), m: q.metalness, r: q.roughness }; const o = q.userData.was; if (iron) { q.color.set('#b4bdca'); q.metalness = 0.72; q.roughness = 0.3; } else { q.color.copy(o.c); q.metalness = o.m; q.roughness = o.r; } });
   const m = ball.mesh.material; if (w && !s) { m.emissive.set(POWERS[w.kind].color); m.emissiveIntensity = w.kind === 'iron' ? 0.03 : 0.5; } else if (s) { m.emissive.set(SPELLS[s.kind].color); m.emissiveIntensity = 0.55; } else { m.emissive.set('#fff'); m.emissiveIntensity = ball.glow || (sim.dark ? 0.2 : 0); if (charge > 0) { m.emissive.set('#39d353'); m.emissiveIntensity = Math.max(ball.glow, charge * 1.1); } }
 }
@@ -475,7 +476,7 @@ const plinth = createStand(renderer, scene, $('stand'), still);
 const between = createBetween(), STEP = 1 / 120; let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  if (mode === 'menu' && now - last < 9.5) return; // the title does not need more than 90 pictures a second, and phones stay cooler
+  if ((mode === 'menu' || (mode === 'over' && clock - cardAt > 1)) && now - last < 9.5) return; // the title and the result card do not need more than 90 pictures a second, and phones stay cooler
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
   // Nothing to draw while paused or behind the solid menus.
   const screen = document.body.dataset.screen, idle = mode === 'paused' || (mode === 'menu' && (screen === 'shop' || screen === 'options' || screen === 'trophies'));
@@ -541,14 +542,17 @@ async function warmUp() {
   // Last, one picture with nothing left out for being out of sight. It sends every shape to the graphics card and
   // builds the shadow shaders, which otherwise happens when you first get near the goal.
   await new Promise((r) => setTimeout(r, 700)); if (mode !== 'menu' || mine !== warming || lost) return;
+  // Everybody close up and far off as well, as nobody has been either yet. A shape is sent whole however little of it is drawn.
+  const model = players[0]?.view.mesh, others = !model ? [] : allShapes(game).map((g) => { const m = model.clone(false); m.geometry = g; m.customDepthMaterial = model.customDepthMaterial; g.setDrawRange(0, 3); model.parent.add(m); return m; }); if (model) for (const m of [new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(discGeo, discMat)]) { m.scale.setScalar(0.001); scene.add(m); others.push(m); }
   const out = []; scene.traverse((o) => { if (o.frustumCulled) { out.push(o); o.frustumCulled = false; } });
-  lens.render(scene, camera, clock); for (const o of out) o.frustumCulled = true; pace.rest = Math.max(pace.rest, 0.5);
+  try { lens.render(scene, camera, clock); } finally { for (const o of out) o.frustumCulled = true; for (const m of others) { m.removeFromParent(); m.geometry.setDrawRange(0, Infinity); } }
+  lens.render(scene, camera, clock); pace.rest = Math.max(pace.rest, 0.5);
 }
 const idle = setInterval(() => { if (mode !== 'game' && !lost) sharper(); }, 250);
 
 setGame(S.game); await breathe(); lay(); resize(); await breathe(); await lens.prepare(scene, camera, breathe);
 await breathe(); await lens.built(shades(), scene); await lens.rehearse(scene, camera, () => !lost, waiting);
-requestAnimationFrame((t) => { frame(t); ready({ show, start: () => start(), arcade: () => { S.arcade = true; start(); }, lesson: () => { S.arcade = false; warmUpFirst(Object.assign(() => show('options'), { label: 'Back' })); }, ball: setBall, stand: (id, drop) => plinth.set(id, drop), option: setOption }); warmUp(); });
+requestAnimationFrame((t) => { frame(t); ready({ show, start: () => start(), arcade: () => { S.arcade = true; start(); }, lesson: () => { S.arcade = false; warmUpFirst(Object.assign(() => show('options'), { label: 'Back' })); }, ball: pickBall, stand: (id, drop) => plinth.set(id, drop), option: setOption }); warmUp(); });
 sharpen((swap) => new Promise((done) => swaps.push({ swap, done }))).then(() => clearInterval(idle));
 
 // Handy in the browser console: looseBall.sim, looseBall.play(2).

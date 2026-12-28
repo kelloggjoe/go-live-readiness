@@ -20,7 +20,6 @@
 // mowers:  as [x0, z0, x1, z1, speed]. They drive back and forth between the ends.
 // added:   when the match joined the season (1, 2...), if it was not there at the start. Football skips
 //          these, and saved stars and times find their new places by it. See main.js.
-// last:    the end of a chapter that has no boss.
 // boss:    one giant, as [kind, x, z, speed, windup, spell]. Kinds are in sim.js.
 // hunter:  a mower that comes after you, as [x, z, speed, size].
 // sprinklers: as [x, z]. They come on in turn and leave the grass slick.
@@ -39,6 +38,21 @@ const black = { top: '#050914', horizon: '#142040', sun: '#9fb8f0', sunPower: 1.
 const line = (xs, z, rx, rz, opens) => xs.map((x) => ({ x, z, rx, rz, ...(opens ? { opens } : {}) }));
 const ring = (n, r, x, z, rx, rz, gaps = []) => Array.from({ length: n }, (_, i) => i).filter((i) => !gaps.includes(i)).map((i) => ({ x: x + Math.sin((i / n) * Math.PI * 2) * r, z: z + Math.cos((i / n) * Math.PI * 2) * r, rx, rz }));
 
+// The order the season is played in, a list for each chapter. Nothing turns up before the chapter that is about it,
+// and every chapter starts with its gentlest match. How hard a match may be at each point is EASE in levels.js.
+export const SEASON = [
+  ['Jumpers for goalposts', 'Back garden', 'Lunch break', 'School sports day', 'New gloves', 'Evening fives', 'Park rules', 'Village green', 'Kickabout', 'Works league', 'Midweek fixture', 'Evening kick-off', 'Muddy knees', 'Under the lights', 'Friendly abroad', 'First fast one', 'Testimonial'],
+  ['Sunday league', 'Bank holiday', 'Cup replay', 'Local derby', 'Pre-season tour', 'Relegation battle', 'Transfer window', 'Promotion push', 'Semi-final', 'Extra time', 'Cup final', 'Away day', 'Big Norman'],
+  ['Soft ground', 'Sinkhole', 'Tightrope', 'Potholes', 'Subsidence', 'Doughnut', 'Zigzag', 'Countdown', 'Trapdoor', 'Crumble zone', 'Swiss cheese', 'The moat', "No man's land", 'Stepping stones', 'Mind the gap', 'Fault lines', 'Thunderfoot'],
+  ['Trainee referee', 'Card happy', 'Wrong way round', 'The corridor', 'Dark arts', 'Black ice', 'Seance', 'Cursed corners', 'Extra officials', 'Bent officials', 'The coven', 'Dead weight', 'Thin ice', 'The head referee'],
+  ['Gentle lean', 'Seasick', 'Home slope', 'Ridge run', 'Bagatelle', 'Rolling boil', 'Slippery slope', 'Uphill battle', 'Avalanche', 'Landslide', 'Crosswind', 'Total collapse', 'Heavyweight'],
+  ['Sunday mowing', 'Lawn order', 'Fresh cut', 'Crossfire', 'Stripes', 'Off the line', 'Harvest time', 'Buzz cut', 'Carousel', 'Garden hose', 'Sprinklers on', 'Morning dew', 'Water break', 'Car wash', 'Slip road', 'Tip over', 'Union rules', 'The motorway', 'Gridlock', 'Cutting it fine', 'Flash flood', 'Rush hour', 'Wet weather', 'The groundsman'],
+  ['Top of the table', 'Title decider', 'Group stage', 'Quarter-final', 'European night', 'World final', 'Pitch invasion'],
+  ['Bouncy mat', 'Springboard', 'Hopscotch', 'Boing', 'Crash mat', 'Bouncy castle', 'Moon landing', 'Air mail', 'Rebound', 'Island hopping', 'Scenic route', 'Long jump', 'Bounce house', 'Leap of faith', 'Skyscraper'],
+  ['Lights out', 'Power cut', 'Pitch black', 'Dead of night', 'Cat burglar', 'Night shift', 'Tiptoe', 'Prowlers', 'Shadow play', 'Witching hour', 'Sleepwalk', 'Stakeout', 'Search party', 'Last light', 'The lighthouse'],
+];
+
+// The matches themselves, in no order that matters to the season. Football plays the ones without 'added' in this order.
 export const PLANS = [
   {
     name: 'Jumpers for goalposts', tip: 'One defender, one goal. Roll round him.', sky: day, added: 5,
@@ -131,7 +145,7 @@ export const PLANS = [
     rows: [['chase', -20, [6]], ['hold', -31, [-14, 0, 14]], ['hold', -42, [-7, 7]]],
   },
   {
-    name: 'Testimonial', tip: 'A proper crowd. Give them a goal.', sky: night, added: 5, last: true,
+    name: 'Testimonial', tip: 'A proper crowd. Give them a goal.', sky: night, added: 5,
     ball: { x: 0, z: 0 }, press: 1, sprint: 1, speed: 5.5, windup: 0.52, keeper: 2.4,
     rows: [['chase', -20, [-6, 6]], ['hold', -31, [-14, 0, 14]], ['hold', -42, [-6, 6]]],
   },
@@ -166,7 +180,7 @@ export const PLANS = [
     rows: [['chase', -16, [-7, 6], [1]], ['hold', -27, [-17, -6, 6, 17]], ['hold', -41, [-15, -5, 5, 15], [2]]],
   },
   {
-    name: 'Bank holiday', tip: 'Two slide now. Watch who crouches.', sky: gold, added: 5,
+    name: 'Bank holiday', tip: 'Watch who crouches. He is about to slide.', sky: gold, added: 5,
     ball: { x: 4, z: 3 }, press: 1, sprint: 2, speed: 5.86, windup: 0.465, keeper: 2.75,
     rows: [['chase', -16, [-6, 7]], ['hold', -27, [-17, -6, 6, 17], [1]], ['hold', -41, [-12, -4, 4, 12], [2]]],
   },
@@ -252,7 +266,7 @@ export const PLANS = [
   },
   {
     name: 'Big Norman', added: 3, tip: 'He fills the whole goal. Look at the gap between his legs.', sky: gold,
-    ball: { x: 0, z: 12 }, press: 1, sprint: 1, speed: 6, windup: 0.46, boss: ['wall', 0, -51, 2.1, 0.66],
+    ball: { x: 0, z: 12 }, press: 1, sprint: 1, speed: 6, windup: 0.46, boss: ['wall', 0, -51, 1.8, 0.72],
     rows: [['chase', -10, [-9, 9]], ['hold', -21, [-15, 0, 15]], ['hold', -34, [-10, 10]]],
   },
 
@@ -369,7 +383,7 @@ export const PLANS = [
   },
   {
     name: 'Dark arts', tip: 'Stay in a referee\'s circle too long and you are cursed.', sky: dusk,
-    ball: { x: 0, z: 8 }, press: 2, sprint: 2, speed: 6.0, windup: 0.45, keeper: 3.0,
+    ball: { x: 0, z: 8 }, press: 1, sprint: 0, speed: 6.0, windup: 0.45, keeper: 3.0,
     refs: [['heavy', -7, -8], ['ice', 9, -24]],
     rows: [['chase', -4, [-12, 12], [0]], ['hold', -18, [-17, -5, 5, 17]], ['hold', -32, [-10, 2, 13]], ['hold', -42, [-14, -5, 5, 14], [1]]],
   },
@@ -407,14 +421,14 @@ export const PLANS = [
   },
   {
     name: 'Dead weight', added: 2, tip: 'A lead ball cannot hop. Shake the curse off before you reach the crack.', sky: gold,
-    ball: { x: 0, z: 14 }, press: 1, sprint: 1, speed: 6.0, windup: 0.46, keeper: 3.1,
+    ball: { x: 0, z: 14 }, press: 1, sprint: 0, speed: 5.6, windup: 0.46, keeper: 3.1,
     refs: [['heavy', -12, 3], ['heavy', 11, -11], ['heavy', -10, -24]],
     holes: [{ x: 0, z: -5, rx: 60, rz: 1.3 }, { x: 5, z: -32, rx: 60, rz: 1.3 }],
     rows: [['chase', 5, [4, 16]], ['hold', -13, [-15, -2], [1]], ['hold', -25, [2, 14]], ['hold', -42, [-14, -5, 5, 14], [2]]],
   },
   {
     name: 'Thin ice', added: 2, tip: 'Blue circles next to big holes. Slide past, not in.', sky: day,
-    ball: { x: 4, z: 12 }, press: 2, sprint: 1, speed: 6.0, windup: 0.45, keeper: 3.1,
+    ball: { x: 4, z: 12 }, press: 1, sprint: 0, speed: 5.4, windup: 0.45, keeper: 3.1,
     refs: [['ice', 0, 0], ['ice', -13, -20], ['ice', 13, -24]],
     holes: [{ x: -12, z: -4, rx: 5, rz: 3.5 }, { x: 13, z: -7, rx: 6, rz: 3.5 }, { x: 0, z: -19, rx: 6, rz: 3.5 }, { x: -20, z: -31, rx: 6, rz: 3 }, { x: 18, z: -34, rx: 6, rz: 3 }],
     rows: [['chase', 2, [-14, 14]], ['hold', -11, [-4, 4], [1]], ['hold', -26, [-8, 6]], ['hold', -42, [-14, -5, 5, 14], [1]]],
@@ -427,7 +441,7 @@ export const PLANS = [
   },
   {
     name: 'Extra officials', added: 2, tip: 'One behind each goal, they said. There are six.', sky: dusk,
-    ball: { x: -8, z: 20 }, press: 2, sprint: 2, speed: 6.2, windup: 0.44, keeper: 3.3,
+    ball: { x: -8, z: 20 }, press: 1, sprint: 0, speed: 6.2, windup: 0.44, keeper: 3.3,
     refs: [['ice', -4, 7], ['heavy', 15, 4], ['reverse', -16, -10], ['ice', 4, -13], ['heavy', -7, -29], ['reverse', 15, -29]],
     rows: [['chase', 8, [-16, 6], [0]], ['hold', -4, [-20, -6, 7, 20], [2]], ['hold', -20, [-14, 0, 13]], ['hold', -34, [-14, 4]], ['hold', -42, [-15, -5, 5, 15], [1]]],
   },
@@ -539,7 +553,7 @@ export const PLANS = [
 
   // Trampolines.
   {
-    name: 'Springboard', added: 2, tip: 'A wall of nine. Roll onto a trampoline and clear the lot.', sky: gold,
+    name: 'Springboard', added: 2, tip: 'A long wall of them. Roll onto a trampoline and clear the lot.', sky: gold,
     ball: { x: 0, z: 4 }, press: 1, sprint: 1, speed: 5.85, windup: 0.47, keeper: 2.9,
     pads: [[-10, -12], [0, -12], [10, -12]],
     rows: [['chase', -6, [-16, 16]], ['hold', -20, [-16, -12, -8, -4, 0, 4, 8, 12, 16]], ['hold', -42, [-11, 0, 11], [1]]],
@@ -564,48 +578,48 @@ export const PLANS = [
   },
   {
     name: 'Air mail', added: 2, tip: 'Nobody can curse what they cannot reach. Fly over the circles.', sky: dusk,
-    ball: { x: 0, z: 16 }, press: 2, sprint: 1, speed: 6.05, windup: 0.45, keeper: 3.2,
+    ball: { x: 0, z: 16 }, press: 1, sprint: 0, speed: 6.05, windup: 0.45, keeper: 3.2,
     refs: [['heavy', 0, -1], ['reverse', -12, -20], ['ice', 12, -20]], pads: [[0, 9], [-11, 6], [11, 6], [-9, -10], [9, -10], [0, -29]],
     rows: [['chase', 4, [-16, 16]], ['hold', -7, [-14, -4, 4, 14], [1]], ['hold', -19, [-3, 4]], ['hold', -33, [-12, -5, 5, 12]], ['hold', -42, [-13, -4, 5, 14], [2]]],
   },
   {
     name: 'Long jump', tip: 'Far too wide to hop. Hit a trampoline at full speed.', sky: gold,
-    ball: { x: 0, z: 14 }, press: 1, sprint: 1, speed: 5.9, windup: 0.46, keeper: 3.0,
+    ball: { x: 0, z: 14 }, press: 1, sprint: 0, speed: 5.5, windup: 0.46, keeper: 3.0,
     holes: [{ x: 0, z: -9.5, rx: 60, rz: 2.6 }, { x: 3, z: -31.5, rx: 60, rz: 2.6 }],
     pads: [[-15, -4], [0, -4], [15, -4], [-10, -26], [10, -26]],
     rows: [['chase', 1, [-8, 8]], ['hold', -19, [-20, -7, 7, 20]], ['hold', -42, [-15, -5, 5, 15], [1]]],
   },
   {
     name: 'Island hopping', added: 2, tip: 'Three big gaps. There is a trampoline on every island.', sky: day,
-    ball: { x: 0, z: 25 }, press: 1, sprint: 0, speed: 5.9, windup: 0.47, keeper: 3.0,
+    ball: { x: 0, z: 25 }, press: 1, sprint: 0, speed: 5.6, windup: 0.47, keeper: 3.0,
     holes: [{ x: 0, z: 6, rx: 60, rz: 2.1 }, { x: 3, z: -13, rx: 60, rz: 2.1 }, { x: -3, z: -32, rx: 60, rz: 2.1 }],
     pads: [[-6, 11], [6, 11], [-15, -8], [0, -8], [15, -8], [-7, -27], [7, -27]],
     rows: [['chase', 14, [-16, 16]], ['hold', -3, [-9, 9]], ['hold', -21, [-15, 0, 15], [1]], ['hold', -42, [-13, -4, 5, 14], [1]]],
   },
   {
     name: 'Scenic route', added: 2, tip: 'The short way is a hole. The bouncy way is round the outside.', sky: gold,
-    ball: { x: 0, z: 16 }, press: 2, sprint: 1, speed: 6.0, windup: 0.45, keeper: 3.1,
+    ball: { x: 0, z: 16 }, press: 1, sprint: 1, speed: 6.0, windup: 0.45, keeper: 3.1,
     holes: [{ x: 0, z: 0, rx: 15, rz: 5 }, { x: 0, z: -24, rx: 15, rz: 5 }],
     pads: [[-6, 8], [6, 8], [-24, 4], [24, 4], [-6, -15], [6, -15], [-24, -19], [24, -19]],
     rows: [['chase', 9, [-14, 14]], ['hold', -9, [-22, -8, 8, 22], [1]], ['hold', -27, [-22, 22]], ['hold', -34, [-9, 0, 9]], ['hold', -42, [-13, -4, 5, 14], [2]]],
   },
   {
     name: 'Leap of faith', added: 2, tip: 'One enormous hole, two trampolines. Burst before you hit one.', sky: night,
-    ball: { x: 0, z: 18 }, press: 2, sprint: 1, speed: 6.0, windup: 0.45, keeper: 3.2,
-    holes: [{ x: 0, z: -7, rx: 60, rz: 3.7 }],
+    ball: { x: 0, z: 18 }, press: 1, sprint: 0, speed: 5.2, windup: 0.52, keeper: 3.2,
+    holes: [{ x: 0, z: -7, rx: 60, rz: 3.2 }],
     pads: [[-19, 0], [19, 0]],
     rows: [['chase', 9, [-9, 9], [0]], ['hold', 4, [-14, 0, 14]], ['hold', -17, [-22, -8, 8, 22], [1]], ['hold', -29, [-13, 0, 13]], ['hold', -42, [-14, -5, 5, 14], [1]]],
   },
   {
     name: 'Rebound', added: 2, tip: 'The pitch tips under the trampolines. Fly the way it leans.', sky: dusk,
-    ball: { x: 4, z: 18 }, press: 2, sprint: 1, speed: 6.1, windup: 0.44, keeper: 3.3, tilt: { power: 5, period: 3.6 },
+    ball: { x: 4, z: 18 }, press: 1, sprint: 1, speed: 6.1, windup: 0.44, keeper: 3.3, tilt: { power: 5, period: 3.6 },
     holes: [{ x: -13, z: -3, rx: 8, rz: 3.4 }, { x: 13, z: -5, rx: 8, rz: 3.4 }, { x: 0, z: -24, rx: 11, rz: 3.6 }],
     pads: [[-10, 5], [11, 4], [0, -5], [-8, -16], [8, -16]],
     rows: [['chase', 8, [-6, 16]], ['hold', -11, [-18, 0, 18], [1]], ['hold', -20, [-14, 14]], ['hold', -32, [-10, 0, 10]], ['hold', -42, [-14, -5, 5, 14], [1, 2]]],
   },
   {
     name: 'Moon landing', added: 2, tip: 'Craters all over. One small hop will not do it.', sky: night,
-    ball: { x: 0, z: 26 }, press: 2, sprint: 1, speed: 6.2, windup: 0.44, keeper: 3.4,
+    ball: { x: 0, z: 26 }, press: 1, sprint: 1, speed: 6.2, windup: 0.44, keeper: 3.4,
     holes: [{ x: 0, z: 9, rx: 60, rz: 2.5 }, ...line([-20, 0, 20], -7, 6.5, 3.6), { x: 2, z: -26, rx: 60, rz: 2.5 }],
     pads: [[-13, 14.5], [13, 14.5], [-10, 1], [10, 1], [-15, -20.5], [0, -20.5], [15, -20.5]],
     rows: [['chase', 18, [-10, 10]], ['hold', -1, [-22, 0, 22]], ['hold', -14, [-12, 0, 12], [1]], ['hold', -34, [-13, 0, 13], [0]], ['hold', -42, [-14, -5, 5, 14], [1, 2]]],
@@ -708,7 +722,7 @@ export const PLANS = [
   },
   {
     name: 'Harvest time', added: 2, tip: 'Eight of them, flat out. Do not be the wheat.', sky: night,
-    ball: { x: 0, z: 24 }, press: 2, sprint: 1, speed: 6.2, windup: 0.44, keeper: 3.4,
+    ball: { x: 0, z: 24 }, press: 1, sprint: 1, speed: 6.2, windup: 0.44, keeper: 3.4,
     mowers: [[-31, 15, 31, 15, 11], [31, 11, -31, 11, 10], [-20, 6, -20, -18, 8], [20, -18, 20, 6, 8], [-31, -8, 31, -23, 11], [31, -8, -31, -23, 11], [-31, -29, 31, -29, 12], [31, -35, -31, -35, 10]],
     rows: [['chase', 6, [-9, 0, 9], [1]], ['hold', -5, [-12, 0, 12]], ['hold', -15, [-8, 8], [0]], ['hold', -25, [-15, 0, 15]], ['hold', -42, [-14, -5, 5, 14], [1, 2]]],
   },

@@ -44,6 +44,9 @@ function dress(def, index, game) {
   };
 }
 
+// The shapes of everybody who might turn up, near and far.
+export const allShapes = (game) => [...Array.from({ length: 7 }, (_, i) => [{ role: 'hold' }, i]), ...Array.from({ length: 7 }, (_, i) => [{ role: 'keeper' }, i]), ...Array.from({ length: 7 }, (_, i) => [{ role: 'ref', spell: Object.keys(SPELLS)[0] }, i])].flatMap(([d, i]) => { const { K, face, pieces } = dress(d, i, game); return [0, 1, 2].map((lod) => K.geometry(face, pieces, lod)); });
+
 export function createFootballer(def, index, game = 'soccer') {
   const { K, face, pieces, look } = dress(def, index, game), ref = def.role === 'ref', mat = personMaterial(K, look), U = mat.userData.u;
   const S = skeleton(K, face), B = S.bones, size = def.boss ? BOSSES[def.boss].size : 1 + (((index * 37) % 9) - 4) * 0.008, group = new THREE.Group();
@@ -81,7 +84,7 @@ export function createFootballer(def, index, game = 'soccer') {
   const settle = (p) => turn.setFromEuler(tip.set(p.tilt, p.py, p.sway + p.roll)).invert();
 
   // view: { sees(sphere), x, z }, where x and z are the middle of the shadow map.
-  function update(d, dt, camera, view, ball) {
+  function update(d, dt, camera, view, ball, unseen) { // unseen: only move the pose along, as nobody will look at this one
     body3.center.set(d.x, (d.y || 0) + (def.boss ? size : 1), d.z); group.visible = !(d.y < -7.5) && (!view || length2(d.x - view.x, d.z - view.z) < 24 || view.sees(body3));
     if (!group.visible) { group.position.set(d.x, d.y || 0, d.z); if (last) { last.vx = d.vx; last.vz = d.vz; last.heading = d.heading; } push.x = push.z = plant = 0; since = 1; before = d.state; return; }
     // How the body is really moving, in its own frame: along, sideways, turning, speeding up.
@@ -172,6 +175,7 @@ export function createFootballer(def, index, game = 'soccer') {
     blend(pose, pose, p, k);
 
     group.position.set(d.x, d.y || 0, d.z); group.rotation.y = d.heading;
+    if (unseen) return;
     const planted = Math.max(-reach(pose.lh, pose.lk, pose.lf), -reach(pose.rh, pose.rk, pose.rf)) + S.drop + pose.lift + 0.012;
     const { py, cy, roll, sway } = pose, level = -(py + cy);
     B.hips.position.set(pose.x, planted * (1 - pose.air) + (S.rest + pose.low) * pose.air, pose.z); B.hips.rotation.set(pose.tilt, py, sway + roll);
@@ -190,7 +194,7 @@ export function createFootballer(def, index, game = 'soccer') {
     place.call(group, true); S.solve(); S.place('anL', group.matrixWorld); S.place('anR', group.matrixWorld);
   }
   return {
-    group, update, reset, cycle: () => { const v = length2(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
+    group, mesh, update, reset, cycle: () => { const v = length2(last.vx, last.vz) / size; return (strideLength(v) * mine.stride) / Math.max(0.5, v); }, feet: [B.anL, B.anR],
     act(m, wait = 0) { mood = m; moodAt = -wait; },
     // See-through when standing between the camera and the ball.
     setFrost(k) { U.uFrost.value = k; }, setFire(k) { U.uFire.value = k; }, size, setGhost(on) { U.uGhost.value = on ? 0.8 : 0; },

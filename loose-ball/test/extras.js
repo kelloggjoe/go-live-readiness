@@ -1,6 +1,7 @@
 // Checks the bosses, the arcade power-ups, the warm-up and the trophies. Run with: node test/extras.js
 import { Sim, POWERS, BOSSES } from '../src/sim.js';
-import { LEVELS, LESSON, isBoss, arcadeRound } from '../src/levels.js';
+import { LEVELS, CHAPTER_ENDS, LESSON, isBoss, arcadeRound } from '../src/levels.js';
+import { PLANS } from '../src/plans.js';
 import { SHAPES } from '../src/powers.js';
 
 const kept = {}; globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }; globalThis.matchMedia = () => ({ matches: false }); globalThis.document = { querySelector: () => null };
@@ -11,6 +12,15 @@ const STAY = { x: 0, z: 0, boost: false, hop: false }, UP = { ...STAY, z: -1 };
 const run = (sim, secs, input = STAY, each) => { const all = []; for (let i = 0; i < secs * 120; i++) { sim.step(1 / 120, typeof input === 'function' ? input(sim) : input); all.push(...sim.events); each?.(sim, sim.events); sim.events.length = 0; } return all; };
 const of = (all, type) => all.filter((e) => e.type === type);
 const by = (name) => LEVELS.find((l) => l.name === name), dice = (q) => () => ((q = (q * 16807) % 2147483647) / 2147483647);
+
+// The season: everything is new once, in the chapter that is about it, and nothing gets hard in a hurry.
+{
+  const first = (test) => LEVELS.findIndex(test), start = CHAPTER_ENDS.map((_, c) => (c ? CHAPTER_ENDS[c - 1] + 1 : 0)), names = new Set(LEVELS.map((l) => l.name));
+  check('every match has a place in the season', LEVELS.length === PLANS.length && names.size === PLANS.length && !names.has(undefined));
+  for (const [what, test, c] of [['holes', (l) => l.holes?.length, 2], ['referees', (l) => l.defenders.some((d) => d.role === 'ref'), 3], ['slopes', (l) => l.tilt, 4], ['trampolines', (l) => l.pads?.length, 7], ['mowers', (l) => l.mowers?.length, 5], ['darkness', (l) => l.dark, 8]]) check(`${what} wait for their chapter, and open it`, first(test) === start[c], `${first(test)} not ${start[c]}`);
+  check('sprinklers come after mowers', first((l) => l.sprinklers?.length) > start[5]); check('no slides in the first ten', first((l) => l.defenders.some((d) => d.slide)) >= 10); check('no green boots in the first fifteen', first((l) => l.defenders.some((d) => d.sprint)) >= 15);
+  const top = (l) => Math.max(...l.defenders.filter((d) => d.role === 'hold' || d.role === 'chase').map((d) => d.speed)); for (const [n, v, many] of [[10, 5, 6], [30, 5.65, 9], [60, 5.85, 12]]) check(`gentle up to match ${n}`, LEVELS.slice(0, n).every((l) => top(l) <= v && l.defenders.filter((d) => !d.boss && d.role !== 'keeper' && d.role !== 'ref').length <= many), Math.max(...LEVELS.slice(0, n).map(top)));
+}
 
 // Bosses
 const bosses = LEVELS.filter(isBoss); check('seven bosses in 135 matches', bosses.length === 7 && LEVELS.length === 135, `${bosses.length} of ${LEVELS.length}`); check('the season ends with one', isBoss(LEVELS.at(-1)));

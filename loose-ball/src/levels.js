@@ -1,7 +1,7 @@
 // Turns the plans into matches: places the team, picks sprinters, puts the stars out, and makes
 // the football and arcade versions.
 import { SPRINT, PAD, BOSSES, inOutline } from './sim.js';
-import { PLANS, LESSON, day, gold, dusk, night } from './plans.js';
+import { PLANS, SEASON, LESSON, day, gold, dusk, night } from './plans.js';
 
 // Spreads the sprinters evenly through the team, leaving out the sliders.
 function pickSprinters(team, count, speed = SPRINT.speed) {
@@ -11,16 +11,45 @@ function pickSprinters(team, count, speed = SPRINT.speed) {
 }
 
 const KEEPERS = ['', 'line', 'rush', 'dive']; // the season and arcade take them in turn. '' is an ordinary one
-const EARLY = PLANS.findIndex((l) => l.name === 'Local derby'); // before this one they are all ordinary
-const SOCCER = PLANS.map(({ rows, speed, windup, keeper, sprint = 0, refs = [], boss, gk, ...level }, i) => ({
-  ...level,
+const ORDER = SEASON.flat(), when = (name) => ORDER.indexOf(name), EARLY = when('Local derby'); // before this one they are all ordinary
+// How hard a match may be, by its place in the season: the plans say what they would like, and get no more than this.
+// at: how many matches came before. In between, speed, windup and players run in a straight line from row to row.
+const EASE = [
+  { at: 0, speed: 4.5, windup: 0.7, players: 4, press: 1, slides: 0, sprints: 0 },
+  { at: 10, speed: 5, windup: 0.57, players: 6, press: 1, slides: 0, sprints: 0 },
+  { at: when('Muddy knees'), speed: 5.1, windup: 0.56, players: 6, press: 1, slides: 1, sprints: 0 },
+  { at: when('First fast one'), speed: 5.25, windup: 0.54, players: 7, press: 1, slides: 1, sprints: 1 },
+  { at: when('Relegation battle'), speed: 5.4, windup: 0.51, players: 8, press: 2, slides: 2, sprints: 1 },
+  { at: when('Soft ground'), speed: 5.6, windup: 0.49, players: 9, press: 2, slides: 2, sprints: 1 },
+  { at: when('Gentle lean'), speed: 5.8, windup: 0.465, players: 12, press: 2, slides: 3, sprints: 1 },
+  { at: when('Sunday mowing'), speed: 5.9, windup: 0.455, players: 14, press: 2, slides: 4, sprints: 1 },
+  { at: when('Top of the table'), speed: 6.1, windup: 0.44, players: 16, press: 2, slides: 5, sprints: 3 },
+  { at: when('Pitch invasion'), speed: 6.25, windup: 0.42, players: 25, press: 2, slides: 5, sprints: 3 },
+  { at: when('Bouncy mat'), speed: 5.95, windup: 0.45, players: 14, press: 2, slides: 3, sprints: 1 }, // fewer of them, as getting about is harder
+  { at: when('Lights out'), speed: 6.3, windup: 0.42, players: 27, press: 3, slides: 10, sprints: 4 },
+  { at: ORDER.length - 1, speed: 6.6, windup: 0.41, players: 27, press: 3, slides: 10, sprints: 4 },
+];
+// Something new is enough to be getting on with, so the first matches of each chapter after the first ease off again.
+const NEW = 5, OFF = { speed: 0.2, windup: 0.03 };
+function ease(name) {
+  const i = when(name), k = Math.max(0, EASE.findLastIndex((e) => e.at <= i)), a = EASE[k], b = EASE[k + 1] ?? a, f = b === a ? 0 : (i - a.at) / (b.at - a.at), mix = (q) => a[q] + (b[q] - a[q]) * f;
+  const c = SEASON.findIndex((names) => names.includes(name)), fresh = c > 0 ? Math.max(0, 1 - SEASON[c].indexOf(name) / NEW) : 0;
+  return { ...a, press: fresh > 0.5 ? 1 : a.press, speed: mix('speed') - OFF.speed * fresh, windup: mix('windup') + OFF.windup * fresh, players: Math.round(mix('players')) };
+}
+// Sends some of them home, evenly from every line but never one who hunts you, and asks some of the sliders to stay on their feet.
+function thin(team, { players, slides }) {
+  const rest = team.filter((d) => d.role !== 'chase'), n = Math.max(0, Math.min(rest.length, players - (team.length - rest.length))), stay = new Set(Array.from({ length: n }, (_, k) => rest[Math.floor(((k + 0.5) * rest.length) / n)])), out = team.filter((d) => d.role === 'chase' || stay.has(d)); let left = slides;
+  return out.map((d) => (d.slide && left-- <= 0 ? { ...d, slide: false } : d));
+}
+const made = PLANS.map(({ rows, speed: fast, windup: warn, keeper, sprint = 0, refs = [], boss, gk, ...level }) => { const i = when(level.name), most = ease(level.name), speed = Math.min(fast, most.speed), windup = Math.max(warn, most.windup); return {
+  ...level, press: Math.min(level.press, most.press),
   defenders: [
-    ...pickSprinters(rows.flatMap(([role, z, xs, slide = []]) => xs.map((x, i) => ({ role, x, z, speed: speed - (i % 3) * 0.1, windup, slide: slide.includes(i) }))), sprint),
+    ...pickSprinters(thin(rows.flatMap(([role, z, xs, slide = []]) => xs.map((x, i) => ({ role, x, z, speed: speed - (i % 3) * 0.1, windup, slide: slide.includes(i) }))), most), Math.min(sprint, most.sprints)),
     ...refs.map(([spell, x, z]) => ({ role: 'ref', spell, x, z, speed: 2.2, windup: 1 })),
     ...(boss ? [{ role: BOSSES[boss[0]].role, boss: boss[0], x: boss[1], z: boss[2], speed: boss[3], windup: boss[4], ...(boss[5] ? { spell: boss[5] } : {}) }] : []),
     ...(keeper ? [{ role: 'keeper', x: 0, z: -51.6, speed: keeper, windup: windup - 0.08, gk: gk ?? (i < EARLY || boss || level.hunter ? '' : KEEPERS[i % 4]) }] : []),
   ],
-}));
+}; });
 
 // The football game plays the same levels with its own names, no keeper, and a
 // line of defenders along the goal line, since you can score anywhere on it.
@@ -37,13 +66,14 @@ const FOOTBALL_TEXT = {
   9: ['Field storm', 'The whole roster is on. Good luck.'],
   16: ['Bent officials', 'Purple reverses your steering. Leave the circle to break the spell.'],
 };
-const GRIDIRON = SOCCER.filter((l) => !l.added).map((level, i) => {
+const CHASE = 1.07; // an oval ball rolls faster, so football's sprinters have to
+const GRIDIRON = made.filter((l) => !l.added).map((level, i) => {
   const [name, tip] = FOOTBALL_TEXT[i] ?? [level.name, level.tip], field = level.defenders.filter((d) => d.role !== 'keeper' && d.z > -39), { speed, windup } = level.defenders[0];
   const thin = level.dark || level.mowers || i % 10 < 5, n = thin ? 5 : 7, line = Array.from({ length: n }, (_, k) => ({ role: 'hold', x: ((k + 0.5) / n - 0.5) * 60, z: -40.5, speed, windup, slide: k % 3 === 1 }));
   // The ball is a handful, so everyone is a touch slower and easier to read.
   const ease = { speed: 0.88, windup: 0.06, sprint: Math.ceil(field.filter((d) => d.sprint).length / 2), extra: [], ...level.football };
   const extra = ease.extra.map(([x, z]) => ({ role: 'hold', x, z, speed, windup, slide: false }));
-  const eased = [...field, ...extra, ...line].map(({ sprint, ...d }) => (d.role === 'ref' ? d : { ...d, speed: d.speed * ease.speed, windup: d.windup + ease.windup })), defenders = pickSprinters(eased, ease.sprint, SPRINT.speed * 0.95);
+  const eased = [...field, ...extra, ...line].map(({ sprint, ...d }) => (d.role === 'ref' ? d : { ...d, speed: d.speed * ease.speed, windup: d.windup + ease.windup })), defenders = pickSprinters(eased, ease.sprint, SPRINT.speed * CHASE);
   return { ...level, name, tip, defenders, press: Math.max(1, level.press - 1) };
 });
 
@@ -58,16 +88,20 @@ function placeStars(level, i, last) {
     const x0 = Math.max(-31, Math.min(31, ball.x * (1 - f) + across)), z0 = ball.z + (last - ball.z) * f;
     search: for (let r = 0; r < 40; r += 0.5) for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, x = x0 + Math.sin(a) * r, z = z0 + Math.cos(a) * r; if (ok(x, z)) { out.push([x, z]); break search; } }
   }
-  return { ...level, stars: out };
+  return out;
 }
+// Worked out the first time a match is asked for, as nobody plays them all in one go.
+function withStars(level, i, last) { let stars; return Object.defineProperty({ ...level }, 'stars', { enumerable: true, get: () => (stars ??= placeStars(level, i, last)) }); }
 // i only varies the pattern. The eased matches take numbers after everyone else's, so adding them moved no other star.
 const JOINED = [3, 4, 5]; // 1 and 2 count as one group, in the order they are played
-const regular = SOCCER.filter((l) => !l.added), spare = SOCCER.filter((l) => l.added).sort((p, q) => JOINED.indexOf(p.added) - JOINED.indexOf(q.added)); // each group takes its places after the one before
+const regular = made.filter((l) => !l.added), spare = made.filter((l) => l.added).sort((p, q) => JOINED.indexOf(p.added) - JOINED.indexOf(q.added)); // each group takes its places after the one before
 export { LESSON };
 export const keeperTip = (l) => ({ line: 'The keeper stays on his line', rush: 'The keeper rushes out', dive: 'The keeper dives early' })[l.defenders.find((d) => d.role === 'keeper')?.gk];
 export const isBoss = (l) => !!l.hunter || l.defenders.some((d) => d.boss);
-export const LEVELS = SOCCER.map((l) => placeStars(l, l.added ? regular.length + spare.indexOf(l) : regular.indexOf(l), -46));
-export const FOOTBALL = GRIDIRON.map((l, i) => placeStars(l, i, -38));
+const starred = made.map((l) => withStars(l, l.added ? regular.length + spare.indexOf(l) : regular.indexOf(l), -46));
+export const LEVELS = ORDER.map((name) => starred.find((l) => l.name === name)), JOINING = starred; // JOINING: as they were before the season had its own order
+export const CHAPTER_ENDS = SEASON.map((names) => when(names.at(-1)));
+export const FOOTBALL = GRIDIRON.map((l, i) => withStars(l, i, -38));
 
 // Arcade: round 1 is one on one, and every round after it has one more defender. The same
 // players keep their places from round to round, and they all get a little quicker. Past
@@ -78,7 +112,7 @@ export function arcadeRound(n, game) {
   const defenders = Array.from({ length: Math.min(n, FULL) }, (_, k) => {
     if (k === 3 && !football) return { role: 'keeper', x: 0, z: -51.6, speed: Math.min(3.7, 2.4 + n * 0.06), windup: windup - 0.08, gk: KEEPERS[n % 4] };
     const d = { role: k % 5 === 0 && k < 20 ? 'chase' : 'hold', x: (((k * 0.618034 + 0.5) % 1) - 0.5) * 46, z: LINES[k % LINES.length], speed: speed - (k % 3) * 0.1, windup, slide: k % 5 === 4 };
-    if (k % 6 === 5 && !d.slide) d.sprint = SPRINT.speed * (football ? 0.95 : 1); return d;
+    if (k % 6 === 5 && !d.slide) d.sprint = SPRINT.speed * (football ? CHASE : 1); return d;
   });
   return { name: `Round ${n}`, tip: '', sky: [day, gold, dusk, night][Math.floor((n - 1) / 4) % 4], ball: { x: 0, z: 2 }, press: Math.min(3, 1 + Math.floor(n / 7)), defenders, drops: !football };
 }

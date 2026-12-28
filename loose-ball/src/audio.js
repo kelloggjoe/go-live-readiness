@@ -22,10 +22,11 @@ function voices(rate, secs, people, cheer) {
 }
 
 export function startAudio() {
+  if (muted) return; // nothing is made at all until somebody wants to hear it
   if (ctx) { ctx.resume().catch(() => {}); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)(); const R = ctx.sampleRate;
-    master = ctx.createGain(); master.gain.value = muted ? 0 : LOUD; const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.attack.value = 0.002; limit.release.value = 0.16; master.connect(limit).connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = LOUD; const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.attack.value = 0.002; limit.release.value = 0.16; master.connect(limit).connect(ctx.destination);
     noise = ctx.createBuffer(1, R * 2, R); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     dry = ctx.createGain(); dry.connect(master); wet = ctx.createConvolver(); const back = ctx.createGain(), dull = ctx.createBiquadFilter(); back.gain.value = 0.5; dull.type = 'lowpass'; dull.frequency.value = 2600; dry.connect(dull).connect(wet).connect(back).connect(master);
     const echo = ctx.createBuffer(2, Math.round(R * 1.5), R); for (let k = 0; k < 2; k++) { const e = echo.getChannelData(k), slaps = k ? [0.071, 0.128, 0.216] : [0.083, 0.119, 0.231]; let fade = 0.27; const less = Math.exp(-5.2 / R); for (let i = Math.round(R * 0.05); i < e.length; i++) e[i] = (Math.random() * 2 - 1) * (fade *= less); for (const q of slaps) for (let i = Math.round((q - 0.012) * R); i < (q + 0.012) * R; i++) e[i] *= 1 + 4.6 * Math.exp(-(((i / R - q) / 0.006) ** 2)); } wet.buffer = echo;
@@ -38,8 +39,9 @@ export function startAudio() {
   } catch { ctx = null; }
 }
 // The crowd falls silent while the game is out of sight, which also lets the sound hardware rest.
-document.addEventListener('visibilitychange', () => { if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); });
-export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : LOUD, ctx.currentTime, 0.02); }
+document.addEventListener('visibilitychange', () => { if (ctx) (document.hidden || muted ? ctx.suspend() : ctx.resume()).catch(() => {}); });
+let rest = 0; // silent means resting too, once everything already under way has run out, or it would carry on when woken
+export function setMuted(m) { muted = m; clearTimeout(rest); if (!ctx) return; master.gain.setTargetAtTime(m ? 0 : LOUD, ctx.currentTime, 0.02); if (m) rest = setTimeout(() => muted && ctx.suspend().catch(() => {}), 5000); else ctx.resume().catch(() => {}); }
 
 // Where the sound being made comes from: pan from -1 to 1, near from 0 to 1.
 let pan = 0, near = 1;
@@ -123,8 +125,9 @@ const SOUNDS = {
   goal: () => { roar(1.1, 2.6, 0.85); whistle(0.45, 0.2); whistle(0.74, 0.65); },
   lost: () => { groan(0.4); whistle(0.2, 0.2); whistle(0.5, 0.2); whistle(0.8, 0.9); },
 };
-export function sound(name, e = {}, from = 0, close = 1) { if (ctx && SOUNDS[name]) { pan = Math.max(-0.8, Math.min(0.8, from)); near = close; SOUNDS[name](e); pan = 0; near = 1; } }
+export function sound(name, e = {}, from = 0, close = 1) { if (ctx && !muted && SOUNDS[name]) { pan = Math.max(-0.8, Math.min(0.8, from)); near = close; SOUNDS[name](e); pan = 0; near = 1; } }
 // A boot landing in the grass. force goes up with how fast they run.
-export function step(from, close, force) { if (!ctx) return; pan = from; near = close * force; tone('sine', 105, 48, 0.07, 0.42); hiss(480 + Math.random() * 260, 0.06, 0.3, { q: 0.7 }); pan = 0; near = 1; }
+export function step(from, close, force) { if (!ctx || muted) return; pan = from; near = close * force; tone('sine', 105, 48, 0.07, 0.42); hiss(480 + Math.random() * 260, 0.06, 0.3, { q: 0.7 }); pan = 0; near = 1; }
 // The ball brushing through the grass, louder and brighter the faster it goes.
-export function rolling(speed) { if (!ctx) return; const t = ctx.currentTime, k = Math.min(1, speed / 13); roll.v.gain.setTargetAtTime(k * k * 0.2, t, 0.05); roll.f.frequency.setTargetAtTime(190 + 330 * k, t, 0.08); }
+let rolls = -1;
+export function rolling(speed) { if (!ctx) return; const t = ctx.currentTime, k = Math.min(1, speed / 13); if (k ? Math.abs(k - rolls) < 0.01 : rolls === 0) return; rolls = k; roll.v.gain.setTargetAtTime(k * k * 0.2, t, 0.05); roll.f.frequency.setTargetAtTime(190 + 330 * k, t, 0.08); }

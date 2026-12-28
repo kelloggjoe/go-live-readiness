@@ -77,7 +77,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && document.body.dataset.mode === 'menu' && document.body.dataset.screen !== 'title') { go('title', true); e.stopImmediatePropagation(); }
   const way = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 }[e.code];
   if (way && document.body.dataset.mode === 'menu' && document.body.dataset.screen === 'season') { choose(S.level + way); if (document.activeElement?.closest('#levels')) $('level' + S.level).focus({ preventScroll: true }); e.preventDefault(); }
-  if (e.code === 'KeyM') setOption('sound', options.sound === 'on' ? 'off' : 'on');
+  if (e.code === 'KeyM') { setOption('sound', options.sound === 'on' ? 'off' : 'on'); startAudio(); }
 });
 
 // Options, kept between visits.
@@ -87,7 +87,7 @@ function setOption(key, v) {
   game?.option(key); for (const b of document.querySelectorAll(`[data-opt=${key}] button`)) b.setAttribute('aria-pressed', b.dataset.v === v);
 }
 for (const [k, v] of Object.entries(options)) setOption(k, v);
-$('options').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { startAudio(); setOption(b.parentElement.dataset.opt, b.dataset.v); } });
+$('options').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) { setOption(b.parentElement.dataset.opt, b.dataset.v); startAudio(); } });
 
 // The match to offer first, and the screen to open on. d: where you were, when a new version of the page is published.
 function open(d) {

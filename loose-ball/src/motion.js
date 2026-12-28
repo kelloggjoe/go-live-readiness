@@ -4,7 +4,10 @@
 const $ = (id) => document.getElementById(id), box = $('wipe'), discs = [...box.querySelectorAll('b')], ball = box.querySelector('svg');
 let at = [innerWidth / 2, innerHeight / 2], when = -1e4, busy = false, end = 0;
 addEventListener('pointerdown', (e) => { at = [e.clientX, e.clientY]; when = performance.now(); }, true);
-if (matchMedia('(hover:hover)').matches) addEventListener('pointermove', (e) => { if (document.body.dataset.mode !== 'menu') return; document.body.style.setProperty('--px', (e.clientX / innerWidth * 2 - 1).toFixed(2)); document.body.style.setProperty('--py', (e.clientY / innerHeight * 2 - 1).toFixed(2)); });
+if (matchMedia('(hover:hover)').matches) { // the title and its poster lean a little towards the mouse
+  let x = '', y = '', due = 0; const lean = [...document.querySelectorAll('.stack,.poster')], shown = () => { due = 0; for (const el of lean) { el.style.setProperty('--px', x); el.style.setProperty('--py', y); } };
+  addEventListener('pointermove', (e) => { if (document.body.dataset.mode !== 'menu' || document.body.dataset.screen === 'season') return; const px = (e.clientX / innerWidth * 2 - 1).toFixed(2), py = (e.clientY / innerHeight * 2 - 1).toFixed(2); if (px === x && py === y) return; x = px; y = py; due ||= requestAnimationFrame(shown); });
+}
 
 function origin() {
   if (performance.now() - when < 700) return at;

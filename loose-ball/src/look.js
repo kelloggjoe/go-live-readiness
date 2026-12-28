@@ -38,7 +38,7 @@ export function createSky(scene, renderer) {
         gl_FragColor = vec4(c, 1.);
       }`,
   }));
-  const box = new THREE.Scene(); box.add(dome);   const seen = new THREE.WebGLCubeRenderTarget(DETAIL.sky, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), eye = new THREE.CubeCamera(0.1, 100, seen), pm = new THREE.PMREMGenerator(renderer); const light = skyLight(renderer); let last = null; const envs = new Map(); // the light from each sky is kept, as there are only a handful
+  const box = new THREE.Scene(); box.add(dome);   const cube = () => { const c = new THREE.WebGLCubeRenderTarget(DETAIL.sky, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); if (renderer.extensions.has('EXT_color_buffer_float')) { c.texture.format = THREE.RGBFormat; c.texture.internalFormat = 'R11F_G11F_B10F'; } return c; }; let seen = cube(); const eye = new THREE.CubeCamera(0.1, 100, seen), pm = new THREE.PMREMGenerator(renderer); const light = skyLight(renderer); let last = null; const SKIES = 4, skies = new Map([[null, seen]]), envs = new Map(); // the last few skies are kept, with the one used longest ago first. The light from each sky is kept, as there are only a handful
   // Set going now, so that it is ready by the time the first sky is painted.
   renderer.setRenderTarget(seen); renderer.compile(box, eye.children[0]); renderer.setRenderTarget(null);
   // Drawn last and at the very back, so only the sky you can see is ever worked out.
@@ -49,10 +49,12 @@ export function createSky(scene, renderer) {
     set(s) {
       if (last === s) return; last = s; const el = THREE.MathUtils.degToRad(s.sunHeight), az = s.sunTurn;
       u.top.value.set(s.top); u.low.value.set(s.horizon); u.sun.value.set(s.sun); u.dir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)); u.clouds.value = s.clouds; u.stars.value = s.night ? 1 : 0; u.disc.value = s.night ? 0 : 1; u.lamps.value = s.lamps ? 1 : 0;
-      u.forLight.value = 0; eye.update(renderer, box); let env = envs.get(s); if (!env) { u.forLight.value = 1; envs.set(s, env = pm.fromScene(box, 0, 0.1, 100)); }
+      seen = skies.get(s); if (seen) skies.delete(s);
+      else { const spare = skies.has(null) || skies.size === SKIES; if (spare) { const old = skies.keys().next().value; seen = skies.get(old); skies.delete(old); } else seen = cube(); u.forLight.value = 0; eye.renderTarget = seen; eye.update(renderer, box); }
+      skies.set(s, seen); back.material.uniforms.sky.value = seen.texture; let env = envs.get(s); if (!env) { u.forLight.value = 1; envs.set(s, env = pm.fromScene(box, 0, 0.1, 100)); }
       back.material.uniforms.power.value = s.night ? 1 : 1.15; scene.environment = env.texture; scene.environmentIntensity = s.ambient; light(env.texture); SKY.uSkyPower.value = s.ambient;
     },
-    forget() { last = null; for (const e of envs.values()) e.dispose(); envs.clear(); }, // the graphics card has lost everything painted so far
+    forget() { last = null; for (const c of skies.values()) if (c !== seen) c.dispose(); skies.clear(); skies.set(null, seen); for (const e of envs.values()) e.dispose(); envs.clear(); }, // the graphics card has lost everything painted so far
     dir: u.dir.value,
   };
 }
