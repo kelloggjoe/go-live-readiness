@@ -54,7 +54,7 @@ function begin() {
   acc = 0; overT = 0; big = 0; for (const k in shown) delete shown[k]; $('drill').hidden = !prac; for (const t of [0, 1]) $('hint' + t).hidden = true; $('pops').innerHTML = ''; show('play'); mark();
 }
 let callT;
-function call(text, small, tint = '') { const c = $('call'); c.className = 'call' + (small ? ' small' : ''); c.style.setProperty('--c', tint || 'var(--jet)'); c.textContent = text; if (text) { void c.offsetWidth; c.classList.add('on'); clearTimeout(callT); callT = setTimeout(() => c.classList.remove('on'), 1300); } }
+function call(text, small, tint = '') { const c = $('call'); c.className = 'call' + (small ? ' small' : ''); c.style.setProperty('--c', tint || 'var(--jet)'); c.style.setProperty('--w', Math.max(7, text.length * .53 + 2) + 'em'); c.textContent = text; if (text) { void c.offsetWidth; c.classList.add('on'); clearTimeout(callT); callT = setTimeout(() => c.classList.remove('on'), 1300); } }
 
 const mine = tm => M.humans[tm], paintOf = t => LOOK[M.teams[t]].dark ? '#9fabc0' : '#' + LOOK[M.teams[t]].ui.toString(16).padStart(6, '0');
 // A word over the player's head: how good that touch was
@@ -86,7 +86,7 @@ const shown = {}, text = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id
 const ASK = { dig: 'pass', set: 'pass', jump: 'hit', block: 'hit', serve: 'hit', swing: 'hit' }, SAYS = { dig: 'Pass', set: 'Set', jump: 'Jump', block: 'Block', serve: 'Throw it up', swing: 'Hit' };
 function hints() {
   const [bx, by] = view.point(M.ball.x, M.ball.y, M.ball.z), seen = shown['board.see'] ? 14 : 0; cls('board', 'see', M.phase === 'play' && !tape.on && by < 104 + seen && by > -30 && Math.abs(bx - innerWidth / 2) < 178 + seen); // a high ball shows through the scoreboard
-  for (const t of [0, 1]) { const c = mine(t) && opt.hints === 'on' && !tape.on && intro <= 0 ? M.cue(t) : null, k = c && !c.pressed && !(c.kind === 'block' && c.up) && ASK[c.kind], on = !!k && !(c.kind !== 'serve' && c.left > .75); hide('hint' + t, !on); if (!on) continue; const full = c.kind === 'jump' && c.full, b = full ? 'dive' : k; text('hintK' + t, input.label(b, two(), t)); text('hintS' + t, c.out ? "Out, leave it" : full ? 'Skyline Spike' : SAYS[c.kind]); cls('hint' + t, 'go', c.left !== undefined && Math.abs(c.left) < .1); cls('hint' + t, 'no', !!c.out); cls('hint' + t, 'big', full); cls('hint' + t, 'dot', /[,.]/.test(input.label(b, two(), t))); cls('hint' + t, 'word', input.label(b, two(), t).length > 2);
+  for (const t of [0, 1]) { const c = mine(t) && opt.hints === 'on' && !tape.on && intro <= 0 ? M.cue(t) : null, k = c && !c.pressed && !(c.kind === 'block' && c.up) && ASK[c.kind], on = !!k && !(c.kind !== 'serve' && c.left > .75); hide('hint' + t, !on); if (!on) continue; const full = c.kind === 'jump' && c.full, b = full ? 'dive' : k; text('hintK' + t, input.label(b, two(), t)); text('hintS' + t, c.out ? "Out, leave it" : full ? 'Skyline Spike' : SAYS[c.kind]); cls('hint' + t, 'ripe', c.left !== undefined && Math.abs(c.left) < .1); cls('hint' + t, 'no', !!c.out); cls('hint' + t, 'big', full); cls('hint' + t, 'dot', /[,.]/.test(input.label(b, two(), t))); cls('hint' + t, 'word', input.label(b, two(), t).length > 2);
     const p = c.p, [x, y] = view.point(p.x, p.h + 2.95 + (p.captain ? .35 : 0), p.z), e = $('hint' + t), back = c.kind === 'swing' ? (bx < x ? 1 : -1) * 62 * Math.min(1, p.h / .7) : 0; e.style.transform = `translate(${(x + back).toFixed(1)}px,${Math.max(96, y).toFixed(1)}px)`; }
 }
 function hud() {
