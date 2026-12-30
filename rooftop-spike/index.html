@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rooftop Spike</title>
+<meta name="claude:search" content="A three-a-side beach volleyball game set on a city rooftop at night, with raccoons playing pigeons. You time each pass, set, spike and block as a ring closes on the ball, against the computer or a friend on the same keyboard. There is a six-stop campaign, a practice mode and four difficulty levels. It is a 3D cartoon with ink outlines, a crowd and a vending machine for a referee, a volleyball version of Rooftop Ruckus.">
+<meta name="description" content="Three-a-side volleyball on a city rooftop. Raccoons against pigeons, playable in the browser.">
+<meta name="theme-color" content="#090b10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Ccircle cx='40' cy='40' r='38' fill='%23fff'/%3E%3Cpath d='M40 40C30 26 30 12 38 2A38 38 0 0 1 74 24C60 22 48 28 40 40Z' fill='%23ffd014'/%3E%3Cpath d='M40 40c17-2 29 5 34 16A38 38 0 0 1 38 78C44 65 45 52 40 40Z' fill='%23175cff'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/ruckus.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Ruckus;src:url(fonts/ruckus.woff2) format("woff2");font-display:block}
+@font-face{font-family:Grandstander;src:url(fonts/grandstander-700.woff2) format("woff2");font-weight:600 700;font-display:swap}
+@font-face{font-family:"Ruckus Small";src:url(fonts/ruckus-small.woff2) format("woff2");font-display:block}
+:root{color-scheme:dark;--blue:#175cff;--red:#f52232;--navy:#101d45;--white:#fff;--green:#39d353;--cyan:#00d8ff;--graphite:#292d35;--jet:#090b10;--soft:#c9d3ea;--ink:var(--white);--fat:Ruckus,"Arial Black",Impact,sans-serif;--fit:"Ruckus Small",Ruckus,"Arial Black",Impact,sans-serif;--txt:Grandstander,"Trebuchet MS",system-ui,sans-serif;--spring:cubic-bezier(.3,1.7,.5,1);--out:cubic-bezier(.12,1,.3,1)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--jet);overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body{color:var(--ink);font:600 18px/1.4 var(--txt);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+button,a,.veil{touch-action:manipulation}
+body.live,body.live #hud,body.live .pad *{touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+[hidden]{display:none!important}
+:focus-visible{outline:4px solid var(--cyan);outline-offset:4px}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+/* scoreboard: the clock is a ball, the scores tuck in behind it */
+.board{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;font:30px/1 var(--fit);transition:opacity .14s}.board.see{opacity:.25}
+.board div{display:flex;align-items:center;justify-content:space-between;gap:14px;width:150px;height:52px;padding:0 48px 0 20px;border-radius:26px;background:var(--a,var(--red));color:var(--ta,#fff)}.board .p{flex-direction:row-reverse;padding:0 20px 0 48px;background:var(--b,var(--blue));color:var(--tb,#fff)}
+.board small{font-size:17px;letter-spacing:.04em}
+.board time{position:relative;z-index:1;width:84px;height:84px;margin:0 -34px;border-radius:50%;display:grid;place-items:center;background:#fff;color:var(--jet);border:7px solid var(--jet);font-size:20px;letter-spacing:.03em}
+.board time.ot{background:var(--jet);color:#fff;border-color:#fff;font-size:14px;line-height:1.05;text-align:center}.board time.rally{font-size:32px}
+.board span.up{animation:up .5s var(--spring)}@keyframes up{30%{transform:scale(2) rotate(-14deg)}}
+/* the Skyline meter hangs under each score */
+.sky{position:absolute;top:58px;width:118px;height:14px;border-radius:7px;background:var(--jet);overflow:hidden}.board .sky.l{left:8px}.board .sky.t{right:8px}
+.sky::before{content:"";position:absolute;inset:3px;border-radius:4px;background:var(--c);transform:scaleX(var(--v,0));transition:transform .25s var(--out)}.sky.l::before{transform-origin:0 50%}.sky.t::before{transform-origin:100% 50%}
+.sky.full{box-shadow:0 0 0 3px #fff;animation:beat 1s ease-in-out infinite}.sky.full::before{background:repeating-linear-gradient(115deg,var(--c) 0 9px,#fff 9px 15px);background-size:200% 100%;animation:slide 1.2s linear infinite}@keyframes slide{to{background-position:-34px 0}}
+.board .r::before,.board .p::before{content:"";width:13px;height:13px;border-radius:50%;background:#fff;margin:0 -8px;scale:0;transition:scale .25s var(--spring)}.board .serve::before{scale:1}
+/* what to press, over the player who should press it */
+.hint{position:fixed;left:0;top:0;z-index:1;pointer-events:none;will-change:transform}.hint>span{position:absolute;left:0;bottom:0;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:5px 14px 5px 5px;border-radius:24px;background:var(--jet);color:#fff;white-space:nowrap;font:17px/1 var(--fit);letter-spacing:.02em}
+.hint kbd{display:grid;place-items:center;min-width:34px;height:34px;border-radius:17px;background:#fff;color:var(--jet);font:19px/1 var(--fit);padding:2px 0 0}.hint.word kbd{display:none}.hint.word>span{padding-left:14px;min-height:40px}.hint.word.go>span{background:var(--green);color:var(--jet)}.hint.go kbd{background:var(--green);scale:1.16}.hint.no>span{background:var(--red)}.hint.no kbd{display:none}.hint.no>span{padding-left:14px;min-height:44px}.hint.big>span{background:var(--blue)}.hint.dot kbd{font:700 40px/20px Arial,sans-serif;padding:0 0 13px}
+#drillC{display:block}
+body:not(.live) :is(.hint,#pops){display:none}
+#pops b{position:fixed;z-index:2;translate:-50% -100%;font:400 30px/1 var(--fit);letter-spacing:.02em;color:#fff;-webkit-text-stroke:.2em var(--jet);paint-order:stroke fill;pointer-events:none;animation:rise2 .8s var(--out) both}#pops .q2{color:var(--green);font-size:38px}#pops .q0{color:#ff8a94;font-size:26px}@keyframes rise2{0%{opacity:0;transform:translateY(16px) scale(.4) rotate(-8deg)}18%{opacity:1;transform:translateY(-4px) scale(1.12) rotate(2deg)}30%{transform:translateY(-8px)}75%{opacity:1}100%{opacity:0;transform:translateY(-34px)}}
+.sys{position:fixed;z-index:2;top:max(16px,env(safe-area-inset-top));right:18px;display:flex;gap:8px}
+.sys button{width:52px;height:52px;border-radius:50%;background:var(--jet);display:grid;place-items:center}.sys button:hover{background:var(--blue)}.sys svg{width:22px;height:22px}
+/* the only big text in a match: aces, blocks and the end */
+.call{position:fixed;top:11%;left:0;right:0;height:78%;display:grid;place-items:center;font:clamp(76px,19vw,280px)/1 var(--fat);color:#fff;pointer-events:none;opacity:0;isolation:isolate;-webkit-text-stroke:.09em var(--jet);paint-order:stroke fill;text-align:center}
+.call::before{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:-1;width:min(54vh,54vw);height:min(54vh,54vw);border-radius:50%;background:var(--c,var(--jet));box-shadow:0 0 0 14px #fff,0 0 0 34px var(--c,var(--jet))}
+.call.on{animation:boing 1.4s linear both}
+.call.small{top:0;font-size:clamp(26px,4.4vw,58px);height:44%;-webkit-text-stroke:0}.call.small::before{width:min(94vw,var(--w,7em));height:1.800em;border-radius:1em;box-shadow:0 0 0 8px #fff}
+@keyframes boing{0%{opacity:1;transform:scale(0) rotate(-30deg)}11%{transform:scale(1.14) rotate(4deg)}18%{transform:scale(.95) rotate(-2deg)}25%,86%{opacity:1;transform:none}100%{opacity:1;transform:scale(0) rotate(20deg)}}
+/* campaign map: the world fills the screen, one card says where you are */
+.chart{position:fixed;inset:0;pointer-events:none}.chart>*{pointer-events:auto}
+.chart header{position:absolute;left:max(20px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));display:grid;gap:12px;justify-items:start;animation:drop1 .6s var(--spring) calc(var(--d) + .1s) backwards}
+.chart h2{margin:0;padding:12px 26px 8px;border-radius:34px;background:var(--jet);font-size:clamp(28px,3.4vw,46px)}
+.chart .row{margin:0;padding:6px;border-radius:30px;background:var(--jet)}.chart .row legend{display:none}
+.spot{position:absolute;left:0;right:0;margin:0 auto;bottom:max(22px,env(safe-area-inset-bottom));width:min(880px,calc(100vw - 32px));display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:4px 16px;padding:14px 22px 14px 14px;border-radius:56px;background:var(--jet);animation:rise .6s var(--spring) calc(var(--d) + .2s) backwards}@keyframes rise{from{translate:0 150%}}
+.spot .num{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;padding-top:5px;background:var(--c,var(--navy));color:var(--t,#fff);border:7px solid #fff;font:400 38px/1 var(--fat);transition:background .25s}
+.spot b{display:block;font:400 28px/1.1 var(--fit);letter-spacing:.02em}.spot p{margin:3px 0 0;font-size:17px;line-height:1.25;color:var(--soft)}
+.spot .go{margin:0 6px 0 0;padding-left:24px}.steps{display:flex;gap:8px}.steps button{width:52px;height:52px;border-radius:50%;background:var(--navy);display:grid;place-items:center;transition:transform .2s var(--spring),background .15s}.steps button:hover{background:var(--blue)}.steps button:active{transform:scale(.88)}.steps button:disabled{opacity:.3;cursor:default;background:var(--navy)}.steps svg{width:22px;height:22px}.steps .hot{background:var(--blue);animation:beat 1.5s ease-in-out infinite}
+.chart .leave{position:absolute;right:86px;top:max(16px,env(safe-area-inset-top));min-height:52px;margin:0;background:var(--jet)}.chart .leave:hover{background:var(--blue)}
+/* menus sit inside a giant ball, with the match showing round the edge */
+.veil{--R:max(45vw,64vh);position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;overflow:auto;padding:max(24px,env(safe-area-inset-top)) clamp(20px,5vw,80px);background:radial-gradient(circle at 9vw 50vh,var(--jet) var(--R),#fff calc(var(--R) + 1px) calc(var(--R) + 14px),transparent calc(var(--R) + 15px) calc(var(--R) + 26px),var(--red) calc(var(--R) + 27px) calc(var(--R) + 62px),transparent calc(var(--R) + 63px))}
+.veil.solid{background:radial-gradient(circle at 100% 100%,var(--blue) calc(var(--k)*24vh),var(--jet) calc(var(--k)*24vh + 1px) calc(var(--k)*29vh),var(--red) calc(var(--k)*29vh + 1px) calc(var(--k)*41vh),var(--jet) calc(var(--k)*41vh + 1px) calc(var(--k)*46vh),#fff calc(var(--k)*46vh + 1px) calc(var(--k)*48vh),transparent calc(var(--k)*48vh + 1px)),var(--jet)}
+.menu{position:relative;max-width:560px}
+.logo{margin:0 0 20px;font:400 clamp(50px,6.7vw,98px)/.93 var(--fat);width:max-content;max-width:100%}
+.logo span{display:block;white-space:nowrap}.logo i{display:inline-block;font-style:normal}.logo i:nth-child(odd){transform:rotate(-5deg) translateY(.02em)}.logo i:nth-child(even){transform:rotate(4deg) translateY(-.03em)}.logo .two{color:var(--red);margin-left:.18em;margin-top:.05em}
+.logo svg{width:.72em;height:.72em;vertical-align:-.012em;margin:0 .02em}
+h2{font:400 clamp(38px,5vw,66px)/1 var(--fat);margin:0 0 22px;max-width:100%}
+.menu p{margin:0 0 22px;font-size:19px;color:var(--soft);max-width:36ch}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;border:0;padding:0}.row legend{float:left;width:108px;color:var(--soft);padding:0}
+.row button{min-height:46px;min-width:46px;padding:2px 17px 0;border-radius:23px;background:var(--navy);font:17px/1 var(--fit);letter-spacing:.035em;transition:transform .2s var(--spring)}.row button:hover{background:var(--graphite)}
+.row button:active{transform:scale(.92)}.row button[aria-pressed=true]{background:var(--blue)}.row button.r[aria-pressed=true]{background:var(--red)}
+.go,.alt{position:relative;min-height:62px;border-radius:31px;font:24px/1 var(--fit);letter-spacing:.02em;margin:12px 12px 0 0;transition:transform .22s var(--spring)}
+.go{padding:2px 92px 0 28px;background:var(--red)}.alt{padding:2px 26px 0;background:var(--navy);font-size:20px}.alt:hover{background:var(--blue)}
+.go::after{content:"";position:absolute;right:-6px;top:-6px;width:74px;height:74px;border-radius:50%;border:6px solid var(--jet);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M16 12.500 27 20 16 27.500z' fill='%23090b10' stroke='%23090b10' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E");transition:transform .3s var(--spring)}
+.go:hover::after{transform:scale(1.12)}.go:active,.alt:active,.list button:active{transform:scale(.95)}
+.list{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;width:min(450px,100%);margin:4px 0 14px}
+.list .big{position:relative;display:grid;align-content:center;gap:3px;min-height:72px;padding:4px 24px 0 104px;border-radius:36px;text-align:left;font:27px/1 var(--fit);letter-spacing:.02em;background:var(--c);color:var(--t,#fff);transition:transform .25s var(--spring)}
+.list .big span{font:600 16px/1.15 var(--txt);letter-spacing:0}.list .big:hover,.list .big:focus-visible{transform:scale(1.035)}
+.list .big svg{position:absolute;left:-7px;top:-7px;width:86px;height:86px;border-radius:50%;border:7px solid var(--jet);background:#fff;transition:transform .55s var(--spring)}.list .big:hover svg,.list .big:focus-visible svg{transform:rotate(360deg)}
+.pair{display:flex;gap:12px}.pair .alt{flex:1;margin:0;min-height:56px;padding:2px 10px 0;font-size:18px}
+.poster{position:fixed;right:1.5vw;bottom:0;height:min(90vh,46vw);width:auto;pointer-events:none}
+.how{max-width:800px}.how table{border-collapse:separate;border-spacing:0 4px;width:100%;margin-bottom:16px}.how th{text-align:left;color:var(--soft);font-weight:600}.how td,.how th{padding:3px 14px 3px 0;vertical-align:top}
+.how kbd{font:700 16px/1 var(--txt);background:#fff;color:var(--jet);padding:7px 11px 6px;min-width:30px;text-align:center;border-radius:16px;display:inline-block;white-space:nowrap}
+.how ul{margin:0 0 10px;padding-left:20px;color:var(--soft)}.how li{margin-bottom:5px}.how li::marker{color:var(--red);font-size:1.4em}.how b{color:#fff}
+#setup{--R:max(45vw,64vh,540px)}
+#squadBox{margin:14px 0 4px}#squadBox table{border-collapse:collapse}#squadBox th{font-weight:600;text-align:left;padding:4px 16px 4px 0}#squadBox thead th{color:var(--soft);padding-bottom:0}#squadBox th small{color:var(--soft);font-size:15px}#squadBox td{padding:4px 16px 4px 0}
+#squadBox th button{min-height:36px;min-width:128px;text-align:left;border-radius:18px;padding:3px 14px 0;background:var(--navy)}#squadBox th button:hover{background:var(--blue)}#squadBox th button small{display:block;line-height:.9}#squadBox .out button{background:none;color:var(--soft);box-shadow:inset 0 0 0 2px var(--navy)}#squadBox .out td{opacity:.35}#squadBox .still tr,#squadBox .still td i{animation:none}#squadBox td i{display:block;width:80px;height:16px;background:linear-gradient(90deg,var(--cyan) var(--v),#2c3b66 var(--v));-webkit-mask:radial-gradient(circle,#000 6.500px,transparent 7px) 0 0/16px 16px;mask:radial-gradient(circle,#000 6.500px,transparent 7px) 0 0/16px 16px}
+#settings .row legend{width:150px}
+#scorers{margin-top:-8px}
+.drill{position:fixed;top:104px;left:50%;transform:translateX(-50%);width:min(580px,92vw);text-align:center;background:var(--jet);border-radius:36px;padding:16px 30px;font-size:18px}.drill b{display:block;font:400 25px/1.2 var(--fit)}.drill em{font-style:normal;color:var(--green);margin-left:8px}
+.tag{position:fixed;left:26px;bottom:max(24px,env(safe-area-inset-bottom));font:24px/1 var(--fit);padding:16px 24px 13px;border-radius:30px;background:var(--red)}
+.end table{border-collapse:collapse;margin-bottom:10px;font-size:19px}.end td,.end th{padding:6px 26px 6px 0;text-align:left}.end td{font:21px/1 var(--fit)}.end th{color:var(--soft);font-weight:600}.end td.top{color:var(--green)}
+.back{display:inline-block;margin:10px 0 0 4px;color:var(--soft);padding:8px 0}
+.pad{position:fixed;inset:auto 0 0;height:min(100vh - 58px,max(62vh,272px),420px);touch-action:none;pointer-events:none}.zl,.zr{position:absolute;inset:0 50% 0 0;touch-action:none;pointer-events:auto}.zr{inset:0 0 0 50%}
+.stick{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(26px,env(safe-area-inset-bottom));width:140px;height:140px;border-radius:50%;background:rgb(9 11 16/.4);border:5px solid rgb(255 255 255/.55);display:grid;place-items:center;pointer-events:none}.stick.on{background:rgb(9 11 16/.6)}
+.stick i{width:62px;height:62px;border-radius:50%;background:#fff;opacity:.94}.stick i.fast{background:var(--red)}
+.pad button{--r:max(14px,env(safe-area-inset-right));--b:max(18px,env(safe-area-inset-bottom));position:absolute;width:74px;height:74px;border-radius:50%;background:rgb(9 11 16/.66);font:16px/1 var(--fit);letter-spacing:.02em;touch-action:none;pointer-events:none}.pad button.on{background:#fff;color:var(--jet);transform:scale(.93)}
+.pad .s{right:var(--r);bottom:calc(var(--b) + 62px);width:92px;height:92px;background:rgb(245 34 50/.92);font-size:19px}.pad .q{right:calc(var(--r) + 88px);bottom:var(--b);width:82px;height:82px;background:rgb(23 92 255/.92)}.pad .h{right:calc(var(--r) + 102px);bottom:calc(var(--b) + 94px)}
+/* motion: everything arrives in turn, --n sets its place and --d waits for the screen change to clear */
+@property --R{syntax:"<length>";inherits:false;initial-value:0px}
+@property --k{syntax:"<number>";inherits:false;initial-value:1}
+@property --v{syntax:"<percentage>";inherits:true;initial-value:0%}
+@property --h{syntax:"<length>";inherits:false;initial-value:0px}
+:root{--d:0s;--px:0;--py:0}
+#wipe{position:fixed;inset:0;z-index:6;overflow:hidden;pointer-events:none;contain:strict}
+#wipe b,#wipe svg{position:absolute;left:0;top:0;width:60vmax;height:60vmax;border-radius:50%;transform:scale(0);will-change:transform}
+#wipe b:nth-child(1){background:var(--red)}#wipe b:nth-child(2){background:#fff}#wipe b:nth-child(3){background:var(--jet)}
+.bye{z-index:3;pointer-events:none}
+body>u{position:fixed;z-index:7;width:14px;height:14px;border-radius:50%;pointer-events:none}
+.veil{animation:grow .8s var(--out) var(--d) backwards}@keyframes grow{from{--R:0px}}
+.veil.solid{--k:1;animation:swell .9s var(--spring) calc(var(--d) + .1s) backwards}@keyframes swell{from{--k:0}}
+.menu{animation:none}
+.menu>*{animation:up .55s var(--spring) calc(var(--d) + .07s + var(--n,0)*.055s) backwards}@keyframes up{from{opacity:0;transform:translateY(46px) scale(.9)}}
+.menu>.logo,.menu>h2,.menu>.list,.menu>table,.menu>#squadBox,.menu>ul{animation:none}
+h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-style:normal;animation:land .6s var(--spring) calc(var(--d) + var(--i)*.032s) backwards}
+@keyframes land{0%{opacity:0;transform:translateY(-1.1em) rotate(-28deg) scale(.5)}55%{opacity:1;transform:translateY(.05em) rotate(4deg) scale(1.1,.84)}100%{transform:none}}
+.logo i{animation:land2 .7s var(--spring) calc(var(--d) + var(--i)*.045s) backwards,hop 7s ease-in-out calc(3s + var(--i)*.07s) infinite}
+@keyframes land2{from{opacity:0;translate:0 -1.6em;scale:.4}60%{scale:1.16 .82}}
+@keyframes hop{0%,7%,100%{translate:0 0;scale:1}2.2%{translate:0 -.2em;scale:.94 1.08}5%{translate:0 0;scale:1.08 .9}}
+.logo svg{animation:turn 7s cubic-bezier(.5,0,.2,1) 3s infinite}@keyframes turn{0%{rotate:0deg}12%,100%{rotate:360deg}}
+/* title: the balls roll in and pull their buttons out behind them */
+.list>*{animation:pull .7s var(--out) calc(var(--d) + .16s + var(--n)*.08s) backwards}@keyframes pull{from{clip-path:inset(-20px 92% -20px -20px round 60px);transform:translateX(-70vw)}45%{clip-path:inset(-20px 78% -20px -20px round 60px);transform:none}to{clip-path:inset(-20px -20px -20px -20px round 60px);transform:none}}
+.list .big svg{animation:roll .8s var(--out) calc(var(--d) + .16s + var(--n)*.08s) backwards}@keyframes roll{from{rotate:-560deg}}
+.list .big::before{content:"";position:absolute;inset:0;border-radius:inherit;--h:0px;background:radial-gradient(circle at 36px 50%,rgb(255 255 255/.24) var(--h),transparent calc(var(--h) + 1px));transition:--h .45s var(--out)}.list .big:hover::before,.list .big:focus-visible::before{--h:480px}
+.list .big{transition:transform .25s var(--spring),padding .3s var(--spring)}.list .big:hover,.list .big:focus-visible{padding-left:114px}
+.poster{animation:poster .85s var(--spring) calc(var(--d) + .12s) backwards,sway 6.5s ease-in-out infinite alternate;translate:calc(var(--px)*-16px) calc(var(--py)*-10px);transition:translate .5s var(--out);transform-origin:50% 90%}
+@keyframes poster{from{transform:translateY(75%) rotate(38deg) scale(.4)}}@keyframes sway{from{rotate:-1.6deg}to{rotate:1.8deg}}
+.menu{translate:calc(var(--px)*5px) calc(var(--py)*4px);transition:translate .5s var(--out)}
+/* choices */
+.row{position:relative;isolation:isolate}.row button{position:relative;background:none;animation:pip .42s var(--spring) calc(var(--d) + .14s + var(--n,0)*.05s + var(--b,0)*.045s) backwards}@keyframes pip{from{opacity:0;scale:.2}}
+.row button:nth-of-type(2){--b:1}.row button:nth-of-type(3){--b:2}.row button:nth-of-type(4){--b:3}
+.row button::before{content:"";position:absolute;inset:0;border-radius:23px;background:var(--navy);transition:background .15s}.row button:hover::before{background:var(--graphite)}.row button span{position:relative;z-index:2;display:block}
+.row button[aria-pressed=true],.row button.r[aria-pressed=true]{background:none}.row button[aria-pressed=true]{z-index:2}.row button[aria-pressed=true]::before,.row button[aria-pressed=true]:hover::before{background:none}
+.blob{position:absolute;z-index:1;border-radius:23px;pointer-events:none;transition:background .3s;animation:pip .42s var(--spring) calc(var(--d) + .2s + var(--n,0)*.05s) backwards}
+.menu>.row{animation:none}.menu>.row legend{animation:side .4s var(--out) calc(var(--d) + .1s + var(--n)*.05s) backwards}@keyframes side{from{opacity:0;transform:translateX(-30px)}}
+#squadBox tr{animation:side .45s var(--out) calc(var(--d) + .34s + var(--n,0)*.06s) backwards}#squadBox tbody tr:nth-child(1){--n:1}#squadBox tbody tr:nth-child(2){--n:2}#squadBox tbody tr:nth-child(3){--n:3}#squadBox tbody tr:nth-child(4){--n:4}
+#squadBox td i{animation:fill .75s cubic-bezier(.2,.7,.2,1) calc(var(--d) + .42s + var(--n,0)*.07s) backwards}@keyframes fill{from{--v:0%}}
+.go::after{animation:spinin .7s var(--spring) calc(var(--d) + .3s + var(--n,0)*.05s) backwards}@keyframes spinin{from{transform:translateX(-90px) rotate(-420deg) scale(.4)}}
+.go{animation:up .55s var(--spring) calc(var(--d) + .07s + var(--n,0)*.055s) backwards}#play::after{animation:spinin .7s var(--spring) calc(var(--d) + .4s) backwards,beat 1.9s ease-in-out 2s infinite}@keyframes beat{0%,70%,100%{scale:1}80%{scale:1.13}90%{scale:.97}}
+/* tables and lists */
+.how tr,.end tr{animation:side .42s var(--out) calc(var(--d) + .12s + var(--n,0)*.05s) backwards}
+.how tr:nth-child(2),.end tr:nth-child(2){--n:1}.how tr:nth-child(3),.end tr:nth-child(3){--n:2}.how tr:nth-child(4),.end tr:nth-child(4){--n:3}.how tr:nth-child(5),.end tr:nth-child(5){--n:4}.how tr:nth-child(6),.end tr:nth-child(6){--n:5}.how tr:nth-child(n+7),.end tr:nth-child(n+7){--n:6}
+.how li{animation:side .45s var(--out) calc(var(--d) + .3s + var(--n)*.05s) backwards}.how kbd{animation:pip .4s var(--spring) calc(var(--d) + .24s + var(--n,0)*.05s) backwards}
+/* match furniture drops in after the ball has flown past */
+.board{animation:drop1 .6s var(--spring) calc(var(--d) + .25s) backwards}@keyframes drop1{from{translate:0 -140%}}
+.board .r{animation:wing .5s var(--out) calc(var(--d) + .5s) backwards}.board .p{animation:wing2 .5s var(--out) calc(var(--d) + .5s) backwards}@keyframes wing{from{transform:translateX(105px)}}@keyframes wing2{from{transform:translateX(-105px)}}
+.board time{animation:tumble .8s var(--spring) calc(var(--d) + .25s) backwards}@keyframes tumble{from{rotate:-540deg;scale:.3}}
+.pad button,.stick{animation:pip .45s var(--spring) calc(var(--d) + .3s) backwards}.pad .q{animation-delay:calc(var(--d) + .35s)}.pad .s{animation-delay:calc(var(--d) + .4s)}.pad .h{animation-delay:calc(var(--d) + .45s)}
+.pad button.now{box-shadow:0 0 0 6px var(--green)}.pad button.hot{background:var(--blue);box-shadow:0 0 0 5px #fff}
+.sys button{transition:transform .25s var(--spring),background .15s}.sys button:hover{transform:scale(1.1)}.sys button:active{transform:scale(.88)}
+.tag{animation:pip .4s var(--spring) backwards}.drill{animation:drop1 .6s var(--spring) calc(var(--d) + .4s) backwards}
+@media (max-width:760px),(max-height:480px){.sky{top:46px;width:80px;height:12px}.board{font-size:23px}.board div{width:106px;height:42px;padding:0 36px 0 14px;gap:6px}.board .p{padding:0 14px 0 36px}.board small{font-size:13px}.board time{width:66px;height:66px;margin:0 -26px;border-width:5px;font-size:15px}.sys button{width:46px;height:46px}.drill{top:134px;font-size:16px;padding:12px 20px}.drill b{font-size:20px}
+.row legend{width:88px}#settings .row legend{width:124px}.row button{padding:2px 13px 0;font-size:15px}.veil,.veil.solid{align-items:start;background:radial-gradient(circle at 100% 100%,var(--blue) 15vmin,var(--jet) calc(15vmin + 1px) 18vmin,var(--red) calc(18vmin + 1px) 26vmin,transparent calc(26vmin + 1px)),rgb(9 11 16/.95)}#setup{align-items:end;background:linear-gradient(0deg,rgb(9 11 16/.97) 82%,rgb(9 11 16/.15) 98%)}.menu p{font-size:17px;margin-bottom:18px}.how{font-size:16px}.poster{display:none}.go{font-size:21px}.alt{font-size:17px;padding:2px 20px 0}.pair .alt{font-size:15px}.list .big{font-size:23px}.logo{font-size:min(60px,14vw)}}
+@media (max-width:760px){.spot{grid-template-columns:auto minmax(0,1fr);border-radius:40px;padding:14px 18px 16px 14px;gap:10px 12px}.spot .num{width:62px;height:62px;border-width:5px;font-size:28px}.spot b{font-size:23px}.spot p{font-size:16px}.spot .go{grid-column:2;grid-row:2;justify-self:end;font-size:18px;min-height:52px;padding:2px 70px 0 20px}.spot .go::after{width:62px;height:62px}.steps{grid-column:1/3;grid-row:2;gap:6px}.steps button{width:48px;height:48px}.chart .leave{right:78px;min-height:46px}}
+@media (max-height:480px){.chart h2{font-size:24px;padding:9px 18px 6px}.chart header{grid-auto-flow:column;align-items:center}.spot{grid-template-columns:auto minmax(0,1fr) auto auto;border-radius:40px;width:min(700px,calc(100vw - 32px));padding:8px 16px 8px 8px;bottom:max(10px,env(safe-area-inset-bottom))}.spot .num{width:60px;height:60px;font-size:26px;border-width:5px}.spot b{font-size:22px}.spot p{font-size:15px}.chart header{gap:8px}.spot .go,.steps{grid-column:auto;grid-row:auto}}
+@media (max-width:480px){.board .r::before,.board .p::before{display:none}.board .serve span{text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:3px}.board{left:12px;transform:none}.board small{display:none}.board div{width:84px;justify-content:center;padding:0 24px 0 0}.board .p{padding:0 0 0 24px}#squadBox td i{width:40px;height:8px;-webkit-mask-size:8px 8px;mask-size:8px 8px;-webkit-mask-image:radial-gradient(circle,#000 3.200px,transparent 3.700px);mask-image:radial-gradient(circle,#000 3.200px,transparent 3.700px)}#squadBox td,#squadBox th{padding-right:8px}#squadBox thead th{font-size:14px}#squadBox th button{min-width:104px;padding:3px 10px 0;font-size:16px}.end td,.end th{padding-right:16px}}
+@media (max-width:400px) and (orientation:portrait){.zl{right:60%}.zr{left:40%}}
+@media (max-width:380px){.stick{left:6px;width:116px;height:116px}.pad .q{width:76px;height:76px}}
+@media (max-height:480px){.call::before{width:46vh;height:46vh}.logo{font-size:44px}.drill{top:84px}#squadBox{display:none}#setup h2{font-size:28px;margin:0 0 4px}#setup .row{margin:0 0 4px}#setup .go,#setup .alt{margin-top:4px}#setup .menu{padding-top:12px;padding-bottom:12px}#setup{align-items:start;background:radial-gradient(circle at 0 50vh,var(--jet) 66vw,#fff calc(66vw + 1px) calc(66vw + 8px),transparent calc(66vw + 9px))}}
+@media (pointer:coarse){.tag{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 126px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#wipe{display:none}.poster,.menu{translate:none}.menu,.poster,.board span.up{animation:none}.go,.alt,.list .big,.list .big svg,.go::after,.row button{transition:none}.list .big:hover svg,.list .big:focus-visible svg{transform:none}.call.on{animation:still 1.4s step-end both!important}@keyframes still{0%{opacity:1}100%{opacity:0}}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Rooftop volleyball match"></canvas>
+<div id="hud" hidden>
+  <div class="board" id="board" aria-live="off"><div class="r" id="b0"><small id="n0">RAC</small><span id="s0">0</span></div><time id="clock">to 11</time><div class="p" id="b1"><small id="n1">PIG</small><span id="s1">0</span></div><i class="sky l" id="m0" style="--c:var(--ga)"></i><i class="sky t" id="m1" style="--c:var(--gb)"></i></div>
+  <div id="pops"></div><div class="hint" id="hint0" hidden><span><kbd id="hintK0"></kbd><b id="hintS0"></b></span></div><div class="hint" id="hint1" hidden><span><kbd id="hintK1"></kbd><b id="hintS1"></b></span></div>
+  <div class="drill" id="drill" hidden><b id="drillN"></b><span id="drillS"></span><em id="drillC"></em></div>
+  <div class="tag" id="tag" hidden>Replay</div>
+  <div class="pad" id="pad" hidden><div class="zl"><div class="stick"><i></i></div></div><div class="zr"><button class="q" id="padPass" data-k="pass">Pass</button><button class="s" id="padHit" data-k="hit">Hit</button><button class="h" id="padDive" data-k="dive">Dive</button></div></div>
+</div>
+<div class="call" id="call" role="status"></div>
+<div class="sys"><button id="mute" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 3V5L6 8z"/><path id="waves" d="M13 7.5a4 4 0 010 5M15.5 5a8 8 0 010 10"/></svg></button><button id="pause" aria-label="Pause" hidden><svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z"/></svg></button></div>
+
+<div id="wipe" hidden aria-hidden="true"><b></b><b></b><b></b><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="39" fill="#fff"/><path d="M40 40C29 27 28 12 36 1A39 39 0 0 1 76 26C61 23 49 28 40 40Z" fill="#ffd014"/><path d="M40 40c17-3 31 5 37 14A39 39 0 0 1 34 79C43 66 45 52 40 40Z" fill="#175cff"/><path d="M40 40C35 56 22 64 6 60A39 39 0 0 1 14 11C17 26 26 36 40 40Z" fill="#fff"/><path d="M40 40C29 27 28 12 36 1M40 40C49 28 61 23 76 26M40 40c17-3 31 5 37 14M40 40c5 12 3 26-6 39M40 40C35 56 22 64 6 60M40 40C26 36 17 26 14 11M53 3c-9 8-14 19-13 37M63 9C51 15 43 26 40 40M70 65c-5-13-15-22-30-25M55 76c1-15-5-28-15-36M2 46c14 2 28-1 38-6M5 24c9 10 20 15 35 16" fill="none" stroke="#1a2242" stroke-width="2.400" stroke-linecap="round"/><circle cx="40" cy="40" r="37.500" fill="none" stroke="#090b10" stroke-width="5"/></svg></div>
+
+<section class="veil" id="title"><img class="poster" src="poster.webp" alt=""><div class="menu">
+  <h1 class="logo" aria-label="Rooftop Spike"><span aria-hidden="true"><i style="--i:0">R</i><i style="--i:1">O</i><i style="--i:2"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="39" fill="#fff"/><path d="M40 40C29 27 28 12 36 1A39 39 0 0 1 76 26C61 23 49 28 40 40Z" fill="#ffd014"/><path d="M40 40c17-3 31 5 37 14A39 39 0 0 1 34 79C43 66 45 52 40 40Z" fill="#175cff"/><path d="M40 40C35 56 22 64 6 60A39 39 0 0 1 14 11C17 26 26 36 40 40Z" fill="#fff"/><path d="M40 40C29 27 28 12 36 1M40 40C49 28 61 23 76 26M40 40c17-3 31 5 37 14M40 40c5 12 3 26-6 39M40 40C35 56 22 64 6 60M40 40C26 36 17 26 14 11M53 3c-9 8-14 19-13 37M63 9C51 15 43 26 40 40M70 65c-5-13-15-22-30-25M55 76c1-15-5-28-15-36M2 46c14 2 28-1 38-6M5 24c9 10 20 15 35 16" fill="none" stroke="#1a2242" stroke-width="2.400" stroke-linecap="round"/><circle cx="40" cy="40" r="37.500" fill="none" stroke="#090b10" stroke-width="5"/></svg></i><i style="--i:3">F</i><i style="--i:4">T</i><i style="--i:5">O</i><i style="--i:6">P</i></span><span class="two" aria-hidden="true"><i style="--i:7">S</i><i style="--i:8">P</i><i style="--i:9">I</i><i style="--i:10">K</i><i style="--i:11">E</i></span></h1>
+  <p>Three-a-side volleyball. Somebody hauled a truckload of sand up to the roof, and the raccoons and the pigeons both want it.</p>
+  <div class="list">
+    <button class="big" style="--n:0;--c:var(--red)" data-go="match"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="39" fill="#fff"/><path d="M40 40C29 27 28 12 36 1A39 39 0 0 1 76 26C61 23 49 28 40 40Z" fill="#ffd014"/><path d="M40 40c17-3 31 5 37 14A39 39 0 0 1 34 79C43 66 45 52 40 40Z" fill="#175cff"/><path d="M40 40C35 56 22 64 6 60A39 39 0 0 1 14 11C17 26 26 36 40 40Z" fill="#fff"/><path d="M40 40C29 27 28 12 36 1M40 40C49 28 61 23 76 26M40 40c17-3 31 5 37 14M40 40c5 12 3 26-6 39M40 40C35 56 22 64 6 60M40 40C26 36 17 26 14 11M53 3c-9 8-14 19-13 37M63 9C51 15 43 26 40 40M70 65c-5-13-15-22-30-25M55 76c1-15-5-28-15-36M2 46c14 2 28-1 38-6M5 24c9 10 20 15 35 16" fill="none" stroke="#1a2242" stroke-width="2.400" stroke-linecap="round"/><circle cx="40" cy="40" r="37.500" fill="none" stroke="#090b10" stroke-width="5"/></svg>Match <span>One game, your rules</span></button>
+    <button class="big" style="--n:1;--c:var(--green);--t:var(--jet)" id="campBtn"><svg viewBox="0 0 80 80" aria-hidden="true"><path d="M20 58c12 3 14-5 11-12s3-12 11-9 11-1 11-5" fill="none" stroke="#090b10" stroke-width="6" stroke-linecap="round" stroke-dasharray=".1 9.500"/><circle cx="20" cy="58" r="8" fill="#f52232"/><path d="M52 32V15l14 6-14 6" fill="#175cff" stroke="#175cff" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/></svg>Campaign <span id="campLine"></span></button>
+    <button class="big" style="--n:2;--c:var(--blue)" data-go="practice"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="25" fill="none" stroke="#175cff" stroke-width="7"/><circle cx="40" cy="40" r="10" fill="#f52232"/></svg>Practice <span id="pracLine">Eight short drills</span></button>
+    <div class="pair" style="--n:3"><button class="alt" id="howBtn">How to play</button><button class="alt" id="setBtn">Settings</button></div>
+  </div>
+</div></section>
+
+<section class="chart" id="map" hidden aria-label="Campaign map">
+  <header><h2>Campaign</h2><fieldset class="row" data-opt="side"><legend>Play as</legend><button class="r" data-v="0">Raccoons</button><button class="p" data-v="1">Pigeons</button></fieldset></header>
+  <button class="alt leave" id="leave">Back</button>
+  <div class="spot" id="spot"><div class="num" id="stopN">1</div><div aria-live="polite"><b id="stopH"></b><p id="stopP"></p></div><div class="steps"><button id="prev" aria-label="Previous rooftop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.500 4 6.500 10l6 6"/></svg></button><button id="next" aria-label="Next rooftop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M7.500 4l6 6-6 6"/></svg></button></div><button class="go" id="enter">Play</button></div>
+</section>
+
+<section class="veil" id="setup" hidden><div class="menu">
+  <h2 id="setupH">Match</h2>
+  <p id="setupP" hidden></p>
+  <fieldset class="row" data-opt="mode"><legend>Play as</legend><button class="r" data-v="0">Raccoons</button><button class="p" data-v="1">Pigeons</button><button data-v="3">Owls</button><button data-v="2">Two players</button></fieldset>
+  <fieldset class="row" data-opt="level"><legend>Opponent</legend><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button><button data-v="expert">Expert</button></fieldset>
+  <fieldset class="row" data-opt="points"><legend>First to</legend><button data-v="7">7</button><button data-v="11">11</button><button data-v="15">15</button></fieldset>
+  <fieldset class="row" data-opt="roof"><legend>Rooftop</legend><button data-v="dusk">Dusk</button><button data-v="rain">Night rain</button><button data-v="dawn">Sunrise</button></fieldset>
+  <div id="squadBox"><table><thead><tr><th></th><th>Speed</th><th>Power</th><th>Jump</th><th>Touch</th><th>Block</th></tr></thead><tbody id="squad"></tbody></table></div>
+  <button class="go" id="play">Play</button><button class="alt close">Back</button>
+</div></section>
+
+<section class="veil solid" id="settings" hidden><div class="menu">
+  <h2>Settings</h2>
+  <fieldset class="row" data-opt="music"><legend>Music</legend><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">High</button></fieldset>
+  <fieldset class="row" data-opt="fx"><legend>Sound effects</legend><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">High</button></fieldset>
+  <fieldset class="row" data-opt="replays"><legend>Replays</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
+  <fieldset class="row" data-opt="hints"><legend>Button hints</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
+  <fieldset class="row" data-opt="assist"><legend>Run for me</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
+  <fieldset class="row" data-opt="shake"><legend>Camera shake</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
+  <fieldset class="row" data-opt="rumble"><legend>Vibration</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
+  <fieldset class="row" data-opt="quality"><legend>Picture</legend><button data-v="auto">Auto</button><button data-v="high">Sharp</button><button data-v="low">Fast</button></fieldset>
+  <button class="go close">Done</button>
+</div></section>
+
+<section class="veil solid" id="how" hidden><div class="menu how">
+  <h2>How to play</h2>
+  <table id="keys"></table>
+  <ul>
+    <li><b>Timing.</b> A ring closes on every ball. Press as it gets there. Green is perfect.</li>
+    <li><b>Three touches.</b> Pass, set, hit. You play whoever is next to touch it, and they run there on their own. Push toward the ball to get there quicker.</li>
+    <li><b>Aiming.</b> The stick points your hit, and on a set it picks the hitter. Move it around. They remember where you've been hitting.</li>
+    <li><b>Blocking.</b> Slide in front of the hitter and jump as the ring closes.</li>
+    <li><b>Skyline Spike.</b> Good touches fill the meter under your score. When it's full, press dive instead of jumping. A perfect one counts for two.</li>
+    <li><b>Red cross.</b> It's landing out. Leave it alone.</li>
+  </ul>
+  <button class="go close">Got it</button>
+</div></section>
+<section class="veil solid" id="paused" hidden><div class="menu"><h2>Paused</h2><button class="go" id="resume">Resume</button><button class="alt" id="pauseHow">How to play</button> <button class="alt" id="pauseSet">Settings</button> <button class="alt" id="quit">End match</button></div></section>
+<section class="veil" id="over" hidden><div class="menu end"><h2 id="overH"></h2><p id="overP" hidden></p><p id="scorers"></p><table id="overT"></table><button class="go" id="again">Play again</button><button class="alt" id="toMenu">Main menu</button></div></section>
+<section class="veil solid" id="nogl" hidden><div class="menu"><h2>This needs WebGL</h2><p>Your browser couldn't start 3D graphics. Try turning on hardware acceleration, or open the page in another browser.</p></div></section>
+<script type="module" src="app.js"></script>
+</body>
+</html>
