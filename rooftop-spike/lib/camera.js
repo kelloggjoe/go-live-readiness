@@ -14,10 +14,11 @@ export class Camera {
     if (shot === 'lineup') { const s = Math.sin(t * .25) * .4; this.fov(tall ? 50 : 32); if (tall) { this.pos.set(17, 2.4, s * .4); this.look.set(6, -1.9, 0); } else { this.pos.set(20.5, 2.6, 1.2 + s); this.look.set(6, 1.75, 4.15); } this.snap = true; return this.apply(dt); }
     if (shot === 'intro' && !this.calm && this.st < 2.75) { this.walkOn(M, this.st, tall); this.snap = true; return this.apply(dt); }
     if (shot === 'replay') return this.replay(M, dt, tall);
+    if (shot === 'win') return this.win(M, dt, t, tall);
     this.play(M, dt, tall);
   }
   // From behind your own baseline, for upright phones. Up on the stick is over the net.
-  long(M, P, K) { const b = M.ball, e = this.side; P.set(-e * 18.6, 10.6, clamp(b.z, -4, 4) * .22); K.set(-e * 3.6, -.9 + clamp(b.y - 4, 0, 5) * .2, clamp(b.z, -4, 4) * .3); return 58; }
+  long(M, P, K) { const b = M.ball, e = this.side; P.set(-e * 20.4, 11.6, clamp(b.z, -4, 4) * .12); K.set(-e * 3.4, -1.1 + clamp(b.y - 4, 0, 5) * .2, clamp(b.z, -4, 4) * .14); return 60; }
   // Sideline view, a little behind your own team. It leans with the ball and never turns, so the stick always means the same thing.
   play(M, dt, tall) {
     const b = M.ball, P = this.P, K = this.K, e = this.side; let k = 3.2, fov = this.base, cut = false; const live = M.phase === 'play' || M.phase === 'serve' || M.phase === 'ready', bx = clamp(b.x, -HX, HX), high = clamp(b.y - 5, 0, 5);
@@ -26,23 +27,27 @@ export class Camera {
     const F = M.flight, lp = M.players.find(p => p.state === 'leap'); this.push = (this.push || 0) + ((lp && !this.calm ? 1 : 0) - (this.push || 0)) * (1 - Math.exp(-dt * 7));
     if (this.push > .01) { const c = lp || this.lp; this.lp = c; if (c) { const u = this.push * .72; K.lerp(this.v1.set(c.x * .8, 3, c.z * .6), u); P.lerp(this.v2.set(c.x * .5 - e * 3, 6, 15), u); k = 7; } }
     else if (live && F && F.kind === 'super') k = 5;
-    if (M.phase === 'point' && M.hero && M.phaseT < 1.55 && M.phaseT > .6 && !this.calm) { const p = M.hero; k = 2.6; K.lerp(this.v1.set(p.x, 1.7, p.z), .55); P.lerp(this.v2.set(p.x - (e || (p.x < 0 ? 1 : -1)) * 2, 5.5, p.z + 14), .4); }
+    // whoever won it gets a moment, close enough to see them enjoy it
+    const on = M.phase === 'point' && M.hero && M.phaseT > .45 && !this.calm && !this.upright; if (on && !this.hug) this.star = { x: M.hero.x, z: M.hero.z }; this.hug = clamp((this.hug || 0) + (on ? dt / .5 : -dt / .5), 0, 1);
+    if (this.hug > 0) { const p = this.star, u = ease(this.hug); k = 3.2 + 2 * u; K.lerp(this.v1.set(p.x * .9, 2.2, p.z), .92 * u); P.lerp(this.v2.set(p.x * .85, 3.6, p.z + 10.5), .85 * u); }
     this.go(P, K, dt, k, cut, fov);
   }
   v1 = new T.Vector3(); v2 = new T.Vector3();
   go(P, K, dt, k, cut, fov) { const e = cut || this.snap ? 1 : 1 - Math.exp(-dt * k); this.pos.lerp(P, e); this.look.lerp(K, this.snap ? 1 : Math.min(1, e * 1.15)); this.punch *= Math.exp(-dt * 8); this.fov((this.snap ? fov : this.cur + (fov - this.cur) * (1 - Math.exp(-dt * 4))) - this.punch); this.cur = this.cam.fov + this.punch; this.snap = false; this.apply(dt); }
+  // Round the winners, kept to the right of the menu
+  win(M, dt, t, tall) { const s = M.wonBy ? 1 : -1, L = M.players.filter(p => p.team === M.wonBy), x = L.reduce((a, p) => a + p.x, 0) / 3, z = L.reduce((a, p) => a + p.z, 0) / 3, w = this.calm ? 0 : Math.sin(t * .3) * .8; if (tall) { this.P.set(x + w, 5, z + 19); this.K.set(x, -3.4, z); } else { this.P.set(x - 4.4 + w, 3.4, z + 14.5); this.K.set(x - 4.1, 1.7, z); } void s; this.go(this.P, this.K, dt, 2.2, false, tall ? 52 : 33); }
   // A sweep over the net, then each captain.
   walkOn(M, s, tall) {
     this.fov(this.base); this.cur = this.base; if (s < 1.15) { const u = s / 1.15; this.pos.set(-13 + u * 5, 9 - u * 3.5, 15 - u * 2); this.look.set(-2 + u * 3, 1.6, -3); return; }
-    const second = s > 1.95, p = M.players[second ? 3 : 0], u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6.4) - u * .6, a = f + (second ? -1 : 1) * (.85 + u * .14);
-    this.pos.set(p.x + Math.cos(a) * r, 1.5, p.z + Math.sin(a) * r); this.look.set(p.x, 1.6, p.z);
+    const second = s > 1.95, p = M.players.find(q => q.captain && q.team === +second) || M.players[second ? 3 : 0], u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6) - u * .6, a = f + (second ? -1 : 1) * (1.02 + u * .14);
+    this.pos.set(p.x + Math.cos(a) * r, 1.9, p.z + Math.sin(a) * r); this.look.set(p.x, 1.5, p.z);
   }
   replay(M, dt, tall) {
-    const B = M.ball, b = { x: clamp(B.x, -HX, HX), y: Math.min(B.y, 6), z: clamp(B.z, -5, 5) }, R = M.replay, s = R.side, P = this.P, K = this.K, kind = R.kind % 3; let k = 7;
-    if (kind === 1) { P.set(-s * 6.5 + b.x * .25, 2.6, 9.6); K.set(b.x * .6, 1.9 + b.y * .22, b.z * .5); } // low at the net post
-    else if (kind === 2) { P.set(s * 15.5, 3.1, 3.4 + b.z * .2); K.set(b.x * .5, 1.3 + b.y * .35, b.z * .6); } // from behind whoever got beaten
-    else { P.set(b.x * .3 - s * 8, 7.5, 13); K.set(b.x * .55, 1 + b.y * .35, b.z * .6); }
-    this.go(P, K, dt, k, false, this.base + (tall ? 0 : 6));
+    // Placed for where the ball comes down, and always from above the heads, so you see the hit and the landing.
+    const B = M.ball, b = { x: clamp(B.x, -HX - 2, HX + 2), y: Math.min(B.y, 6), z: clamp(B.z, -5.5, 5.5) }, R = M.replay, L = R.land, s = Math.sign(L.x) || 1, lx = clamp(L.x, -HX, HX), P = this.P, K = this.K; let k = 9;
+    if (R.kind % 2) { P.set(lx * .55 + s * 1.5, 4.6, 14.5); K.set(b.x * .8 + lx * .1, .9 + b.y * .42, b.z * .5 + L.z * .15); } // level with the landing, across the court
+    else { P.set(s * (HX + 7.5), 5.4, clamp(L.z, -3, 3) * .4 + 5); K.set(b.x * .75 + lx * .1, .7 + b.y * .42, b.z * .65 + L.z * .1); } // from behind whoever got beaten
+    this.go(P, K, dt, k, false, this.base + (tall ? 0 : 1));
   }
   apply(dt) { this.shake *= Math.exp(-dt * 8); const j = () => (Math.random() - .5) * this.shake; this.cam.position.set(this.pos.x + j(), Math.max(.6, this.pos.y + j()), this.pos.z); this.cam.lookAt(this.look); }
 }

@@ -74,7 +74,8 @@ export function play(e, M) {
     case 'whistle': tone(2300, 2250, .22, 'square', .07); tone(2380, 2330, .22, 'square', .05); break;
     case 'whoosh': hiss(500, .22, .16); hiss(1500, .16, .1, t + .07); tone(150, 420, .2, 'sine', .12); break;
     case 'roll': hiss(300, .4, .25); hiss(1100, .35, .2, t + .28); tone(70, 260, .42, 'triangle', .3); tone(420, 90, .4, 'sine', .22, t + .5); break;
-    case 'early': tone(190, 150, .06, 'sine', .18); break;
+    case 'grade': if (!M?.humans[e.p.team]) break; if (e.q) { tone(e.q > 1 ? 1180 : 760, e.q > 1 ? 1320 : 760, .035, 'triangle', .13); hiss(3000, .018, .12); } else tone(200, 130, .09, 'square', .07); break;
+    case 'soon': tone(150, 120, .05, 'sine', .2); break;
     case 'ui': tone(700, 880, .05, 'triangle', .16); break;
     case 'win': brass([[64, 67, 71], [67, 71, 74], [69, 72, 76], [71, 76, 79]], .15, .13); roar(.16, 2); break;
     case 'lose': brass([[64, 67, 71], [62, 66, 69], [59, 62, 67], [57, 60, 64]], .24, .2, .08); break;

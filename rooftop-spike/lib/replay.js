@@ -12,8 +12,8 @@ export class Replay {
   // Builds a stand-in match that the renderer can draw exactly like the real one.
   start(M, seconds) {
     // from a run-up before the ball lands to a beat after
-    let f = this.n - 1; while (f > 0 && !this.at(f).ev.some(e => e.type === 'floor')) f--; if (f < 30) return false; let i = f, t = 0; while (i > 0 && t < seconds) t += this.at(--i).dt; this.end = f; t = 0; while (this.end < this.n - 1 && t < .5) t += this.at(++this.end).dt;
-    this.i = i; this.acc = 0; this.on = true; this.side = M.wonBy ? -1 : 1; this.kind = (this.kind || 0) + 1; this.fresh = [];
+    let f = this.n - 1; while (f > 0 && !this.at(f).ev.some(e => e.type === 'floor')) f--; if (f < 30) return false; let i = f, t = 0; while (i > 0 && t < seconds) t += this.at(--i).dt; this.end = f; t = 0; while (this.end < this.n - 1 && t < .42) t += this.at(++this.end).dt;
+    this.i = i; this.acc = 0; this.on = true; this.side = M.wonBy ? -1 : 1; const e = this.at(f).ev.find(e => e.type === 'floor'); this.land = { x: e.x, z: e.z }; this.kind = (this.kind || 0) + 1; this.fresh = [];
     this.M = { players: M.players.map(p => ({ id: p.id, team: p.team, idx: p.idx, kind: p.kind, captain: p.captain })), ball: {}, flight: null, phase: 'play', phaseT: 0, meter: [0, 0], aim: [null, null], stop: 0, timeScale: 1, active: M.active, humans: [false, false], score: M.score, replay: this }; this.load(); return true;
   }
   at(i) { return this.ring[(this.head - this.n + i + N * 2) % N]; }
