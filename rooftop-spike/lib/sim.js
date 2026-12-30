@@ -1,0 +1,333 @@
+// Rooftop Spike: the match engine. Three-a-side volleyball on a rooftop. No DOM and no rendering, so it runs in Node for tests.
+// Court: x runs end to end with the net at 0, z runs across, y is up. Team 0 plays from -x and attacks +x.
+//
+// How a rally works: every time the ball is struck the whole flight is known, so `flight` says who should play it next, where, and
+// exactly when (`tc`). Being in the right place is enough to keep the ball alive. Pressing on the beat is what makes a touch good.
+
+export const HX = 9, HZ = 5, NET = 2.75, NET_LOW = 1.6, BR = .34, RAIL_X = HX + 5, RAIL_Z = HZ + 3.6;
+const G = 20;                                   // gravity for a passed ball. Struck balls carry topspin and fall faster.
+export const DIG_H = .95, SET_H = 2.5, REACH = 2.45; // height the ball is met at: forearms, fingertips, and a swinging hand before the jump is added
+export const JUMP_T = .42, JUMP_H = 1.6, BLOCK_T = .33, BLOCK_H = 1.15, BLOCK_REACH = 2.62;
+export const LATE = .06;                        // you can still press this long after the beat
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, hyp = Math.hypot, lerp = (a, b, u) => a + (b - a) * u, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const dist = (a, b) => hyp(a.x - b.x, a.z - b.z);
+
+// speed: running. power: how hard they hit. jump: how high. touch: how forgiving their timing is. block: how wide they are at the net.
+const S = (speed, power, jump, touch, block) => ({ speed, power, jump, touch, block });
+export const TEAMS = [
+  { name: 'Alley Raccoons', short: 'RAC', names: ['Duchess', 'Zip', 'Marlowe', 'Dumpling'], stats: [S(7.3, 1, 1.02, .95, 1), S(8.4, .82, .98, 1.05, .85), S(7.6, .84, .98, 1.25, .92), S(6.9, .95, .97, .88, 1.25)] },
+  { name: 'Ledge Pigeons', short: 'PIG', names: ['Big Coo', 'Dart', 'Professor', 'Girder'], stats: [S(7.1, 1, 1.05, .95, 1.05), S(8.3, .82, 1.03, 1, .85), S(7.5, .82, 1, 1.25, .92), S(6.8, .97, .97, .88, 1.25)] },
+  { name: 'Boiler Rats', short: 'RAT', names: ['Gasket', 'Rivet', 'Soot', 'Clank'], stats: [S(7.7, .95, .99, .9, .95), S(8.7, .8, .97, .98, .8), S(8, .82, .97, 1.1, .9), S(7.2, .95, .95, .85, 1.15)] },
+  { name: 'Laundry Cats', short: 'CAT', names: ['Velvet', 'Socks', 'Lint', 'Bleach'], stats: [S(7.8, .9, 1.1, 1.05, .9), S(8.6, .78, 1.08, 1.05, .8), S(7.8, .84, 1.05, 1.25, .88), S(7.2, .94, 1.04, .95, 1.1)] },
+  { name: 'Tank Frogs', short: 'FRG', names: ['Bigmouth', 'Skip', 'Moss', 'Puddle'], stats: [S(7, 1, 1.18, .92, 1), S(7.9, .85, 1.16, 1, .85), S(7.2, .86, 1.12, 1.2, .95), S(6.6, 1, 1.1, .88, 1.3)] },
+  { name: 'Harbor Gulls', short: 'GUL', names: ['Commodore', 'Chip', 'Salty', 'Anchor'], stats: [S(7.2, 1.08, 1.05, .95, 1), S(8.1, .92, 1.03, .98, .85), S(7.4, .94, 1.02, 1.15, .92), S(6.9, 1.08, .98, .88, 1.2)] },
+  { name: 'Midnight Owls', short: 'OWL', names: ['Midnight', 'Tick', 'Tock', 'Gong'], stats: [S(7.6, 1.05, 1.1, 1.1, 1.05), S(8.5, .88, 1.08, 1.1, .9), S(7.8, .9, 1.06, 1.3, 1), S(7.2, 1.04, 1.02, 1, 1.28)] },
+];
+
+// err is how far off the beat they press, late how long they take to see where a ball is going, miss how often they don't time it at all,
+// read how often they go to the right hitter at the net, aim how well they find the empty part of the court, tip how often they drop it short, block how often they go up.
+export const LEVELS = {
+  easy:   { err: .20, late: .44, miss: .58, read: .30, aim: .10, tip: .06, block: .25, speed: .70, power: .60, super: .15 },
+  normal: { err: .115, late: .22, miss: .20, read: .60, aim: .50, tip: .14, block: .66, speed: .95, power: .93, super: .6 },
+  hard:   { err: .066, late: .14, miss: .09, read: .85, aim: .85, tip: .20, block: .86, speed: 1.03, power: 1, super: .9 },
+};
+// How close to the beat counts, for a player with an average touch. Easy opponents come with a wider beat for you too.
+export const BEAT = { perfect: .05, good: .13 };
+export const blankInput = () => ({ x: 0, z: 0, pass: false, hit: false, dive: false });
+
+function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+export class Match {
+  // teams: two places in TEAMS. squads: which three of the four play. humans: which sides a person plays.
+  constructor({ teams = [0, 1], squads = [[0, 1, 2], [0, 1, 2]], level = 'normal', levels = null, humans = [true, false], points = 11, seed = Math.random() * 1e9 | 0, autorun = true, wide = 1, practice = false } = {}) {
+    this.r = rng(seed); this.teams = teams; this.humans = humans; this.points = points; this.autorun = autorun; this.wide = wide; this.practice = practice;
+    this.lv = (levels || [level, level]).map(l => typeof l === 'string' ? LEVELS[l] : l);
+    this.input = [blankInput(), blankInput()]; this.was = [blankInput(), blankInput()]; this.idle = [0, 0];
+    this.t = 0; this.score = [0, 0]; this.meter = [0, 0]; this.events = []; this.timeScale = 1; this.stop = 0; this.phase = 'ready'; this.phaseT = 0;
+    this.stats = [0, 1].map(() => ({ kills: 0, blocks: 0, aces: 0, digs: 0, perfect: 0, supers: 0 })); this.longest = 0; this.crossings = 0; this.streak = [0, 0];
+    this.players = []; for (let tm = 0; tm < 2; tm++) for (let i = 0; i < 3; i++) { const k = squads[tm][i], Q = TEAMS[teams[tm]]; this.players.push({ id: tm * 3 + i, team: tm, idx: i, kind: k, captain: k === 0, name: Q.names[k], st: Q.stats[k], x: 0, z: 0, vx: 0, vz: 0, face: tm ? Math.PI : 0, state: 'run', T: 0, h: 0, hv: 0, pg: 20, act: '', actT: 9, actQ: 0, role: 'back', cool: 0 }); }
+    this.ball = { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, g: G, holder: null, trail: 0, spin: 0 };
+    this.flight = null; this.active = [0, 3]; this.serving = this.r() < .5 ? 0 : 1; if (humans[0] !== humans[1]) this.serving = humans[0] ? 0 : 1; this.server = [0, 0]; this.aim = [null, null]; this.pick = [null, null];
+    this.roles(); this.place(); this.setServe();
+  }
+  side(tm) { return tm ? 1 : -1; }               // which half they stand in
+  mates(tm) { return this.players.slice(tm * 3, tm * 3 + 3); }
+  emit(type, o = {}) { o.type = type; this.events.push(o); }
+  drain() { const e = this.events; this.events = []; return e; }
+  gauss() { return (this.r() + this.r() + this.r() + this.r() - 2) * .87; }
+  isHuman(p) { return this.humans[p.team] && this.active[p.team] === p.id; }
+  get heat() { return clamp((this.crossings - 2) / 9, 0, 1); } // a long rally gets faster
+
+  // ---------- where people stand
+  roles() { for (const tm of [0, 1]) { const L = this.mates(tm), b = L.slice().sort((a, c) => c.st.block - a.st.block)[0]; let k = -1; for (const p of L) { p.role = p === b ? 'net' : 'back'; p.lane = p === b ? 0 : k; if (p !== b) k = 1; } } }
+  home(p) { const s = this.side(p.team); return p.role === 'net' ? [s * 1.0, 0] : [s * 5.6, p.lane * 2.5]; }
+  place() { for (const p of this.players) { const [x, z] = this.home(p); Object.assign(p, { x, z, vx: 0, vz: 0 }); } }
+  setServe() {
+    const tm = this.serving, s = this.side(tm), p = this.mates(tm)[this.server[tm] % 3]; this.phase = 'ready'; this.phaseT = 1.0; this.sv = { p, tm, st: 'walk', t: 0, press: null, z: (this.r() - .5) * 3 }; this.flight = null; this.lastHit = null; this.crossings = 0; this.touches = 0; this.last = null; this.lastTeam = tm;
+    for (const q of this.players) { q.cover = null; q.plan = null; } this.active[tm] = p.id; if (this.humans[1 - tm]) this.active[1 - tm] = this.mates(1 - tm).find(q => q.role === 'back').id;
+    Object.assign(this.ball, { holder: p, vx: 0, vy: 0, vz: 0, g: G, trail: 0, spin: 0, dead: false }); void s;
+  }
+
+  // ---------- flight
+  at(t) { const b = this.ball; return { x: b.x + b.vx * t, y: b.y + b.vy * t - .5 * b.g * t * t, z: b.z + b.vz * t }; }
+  // Seconds until the ball comes down to height h, or -1
+  falls(h) { const b = this.ball, d = b.vy * b.vy + 2 * b.g * (b.y - h); return d < 0 ? -1 : (b.vy + Math.sqrt(d)) / b.g; }
+  // Strikes the ball so it reaches (x, y, z) after T seconds
+  send(x, y, z, T, g = G) { const b = this.ball; b.g = g; b.vx = (x - b.x) / T; b.vz = (z - b.z) / T; b.vy = (y - b.y + .5 * g * T * T) / T; b.holder = null; }
+  // How high the ball is as it passes over the net
+  overNet() { const b = this.ball; if (b.vx * b.x >= 0) return null; const t = -b.x / b.vx; return { t, y: this.at(t).y, z: b.z + b.vz * t }; }
+  // Called after every strike: works out who plays the ball next, and when.
+  plan(kind, o = {}) {
+    const b = this.ball, net = this.overNet(), hits = net && net.y < NET + BR * .55 && net.y > NET_LOW - BR && this.falls(BR) > net.t, under = net && !hits && net.y <= NET_LOW - BR && this.falls(BR) > net.t; // under the net is a fault
+    const floor = this.falls(BR), L = this.at(floor), tm = hits || under ? (b.x < 0 ? 0 : 1) : (L.x < 0 ? 0 : 1), F = this.flight = { kind, team: tm, t0: this.t, net: hits ? this.t + Math.max(.001, net.t - (BR + .04) / Math.abs(b.vx)) : 0, // the moment its skin meets the mesh
+      press: null, done: false, pow: 0, q: 1, byHuman: false, ...o };
+    if (tm !== this.lastTeam && !hits) { this.touches = 0; this.crossings++; }
+    this.aim = [null, null]; for (const p of this.mates(tm)) if (this.touches !== 2) p.lz = p.z; F.touch = this.touches + 1; F.land = { x: L.x, z: L.z, t: this.t + floor }; F.out = Math.abs(L.x) > HX + BR * .5 || Math.abs(L.z) > HZ + BR * .5;
+    for (const p of this.players) p.plan = null; if (under) F.fault = true; if (hits || under || F.touch > 3) { if (!hits) { F.who = null; F.tc = 1e9; F.x = L.x; F.z = L.z; return F; } F.who = null; F.tc = 1e9; F.x = 0; F.z = net.z; return F; }
+    F.h = F.touch === 1 ? DIG_H : F.touch === 2 ? SET_H : REACH + JUMP_H * .97; if (F.touch === 3 && F.hitter) F.h = REACH + JUMP_H * F.hitter.st.jump * .97;
+    let c = this.falls(F.h); if (F.touch === 1 && kind !== 'spike' && kind !== 'serve' && kind !== 'super' && kind !== 'stuff') { F.h = 1.15; c = this.falls(F.h); } if (c < 0) { F.h = Math.max(BR + .1, Math.min(F.h, b.y + b.vy * b.vy / (2 * b.g) - .05)); c = Math.max(.02, this.falls(F.h)); }
+    const C = this.at(c), sp = hyp(b.vx, b.vz) || 1, back = F.touch === 1 ? .78 : .3; F.tc = this.t + c; F.x = C.x; F.z = C.z;
+    // where to stand: a step behind the ball, so the arms meet it in front
+    F.sx = F.touch === 1 ? C.x + b.vx / sp * back : C.x + (tm ? 1 : -1) * back; F.sz = F.touch === 1 ? C.z + b.vz / sp * back : C.z;
+    F.who = F.hitter && F.touch === 3 ? F.hitter : this.chase(tm, F); this.assign(F); return F;
+  }
+  // Whoever can get there soonest. Nobody touches it twice running, and the best setter gets first call on a second touch.
+  chase(tm, F) { let best = null, bt = 1e9; for (const p of this.mates(tm)) { if (p === this.last && !F.fresh) continue; let c = Math.max(0, dist(p, F) - .5) / p.st.speed; if (p.state === 'down') c += p.T + .3; if (p.state === 'recover' || p.state === 'dive') c += p.T; if (p.h > 0) c += .35; if (F.touch === 2) c -= (p.st.touch - 1) * 1.1; if (c < bt) { bt = c; best = p; } } return best; }
+  assign(F) {
+    const tm = F.team; if (F.by && ['spike', 'super', 'tip', 'serve', 'stuff', 'free'].includes(F.kind)) this.lastHit = F; if (F.who) this.active[tm] = F.who.id; this.idle[tm] = 0; F.auto = this.humans[tm] ? .1 : this.lv[tm].late * (F.kind === 'spike' || F.kind === 'serve' ? 1 : .6);
+    const lv = this.lv[tm]; if (!this.humans[tm]) { F.ai = { err: this.gauss() * lv.err * 1.4, miss: this.r() < lv.miss * (F.touch === 1 ? 1 : .6), tip: this.r() < lv.tip, dump: F.touch === 2 && this.r() < lv.tip * .5, jump: this.gauss() * lv.err * .7, sup: this.r() < lv.super, dive: this.r() < lv.read * .85, leave: F.out && Math.max(Math.abs(F.land.x) - HX, Math.abs(F.land.z) - HZ) > .35 + this.gauss() * (1.1 - lv.read) }; }
+    // the other side gets ready: someone at the net, two behind
+    const o = 1 - tm; if (this.humans[o]) this.active[o] = this.mates(o).find(q => q.role === 'net').id; for (const p of this.mates(o)) p.plan = null;
+    if (F.touch === 3 && F.hitter) { const n = this.mates(o).find(q => q.role === 'net'), l = this.lv[o]; n.plan = { go: this.r() < l.block, at: F.tc - BLOCK_T + .06 + this.gauss() * l.err * .9, z: this.r() < l.read ? F.z : -F.z * .4, wait: this.t + l.late * .8 }; }
+  }
+  // Practice: a ball tossed in from the far side, or put straight up for a hitter
+  feed(tm, x, z, T = 1.5) { const s = this.side(tm), b = this.ball; Object.assign(b, { x: -s * 4.5, y: 1.6, z: z * .3, dead: false, trail: 0, spin: 0, holder: null }); this.phase = 'play'; this.sv = null; this.lastTeam = 1 - tm; this.last = null; this.touches = 0; this.crossings = 0; this.send(s * x, BR, z, T); this.lift(); this.flush(); this.plan('free', { pow: .1 }); }
+  toss(tm, i, q = 1) { const s = this.side(tm), b = this.ball, h = this.mates(tm)[i]; Object.assign(b, { x: s * 2.6, y: 1.8, z: -h.lane * .5, dead: false, trail: 0, spin: 0, holder: null }); this.phase = 'play'; this.sv = null; this.lastTeam = tm; this.last = this.mates(tm).find(p => p !== h && p.role === 'net') || null; this.touches = 2; this.crossings = 0; this.flush(); this.send(s * 1.2, REACH + JUMP_H * h.st.jump * .97, (h.lane || 1) * 2.8, 1.25); this.plan('set', { q, hitter: h, set: q }); }
+  // ---------- touches
+  grade(p, e) { const tm = p.team, w = p.st.touch * this.wide * (this.humans[tm] ? 1 : .8) * (1 - .35 * this.heat), a = Math.abs(e); // the beat tightens as a rally drags on
+    return a <= BEAT.perfect * w ? 2 : a <= BEAT.good * w ? 1 : 0; }
+  mark(p, act, q, e) { p.act = act; p.actT = 0; p.actQ = q; if (q === 2) { this.stats[p.team].perfect++; } if (e !== undefined) this.emit('grade', { p, q, e }); }
+  gain(tm, v) { const m = this.meter[tm]; this.meter[tm] = Math.min(1, m + v); if (m < 1 && this.meter[tm] >= 1) this.emit('full', { team: tm }); }
+  note(p) { this.last = p; this.lastTeam = p.team; this.touches = this.touches + 1; }
+
+  dig(p, q, e) {
+    const b = this.ball, F = this.flight, s = this.side(p.team), pow = F.pow, dove = p.state === 'dive' || p.state === 'recover', hard = pow >= .5; if (dove && q === 1) q = 1; this.note(p); this.mark(p, dove ? 'pancake' : 'dig', q, e);
+    let r = [1.3, .8, .25][q] + pow * [2.3, 1.0, .1][q], T = [1.18, 1.1, 1.02][q] + (dove ? .12 : 0), x = s * 1.7, z = clamp(b.z * .2, -1.5, 1.5);
+    if (pow >= 1.8 && q < 2) { p.state = 'blown'; p.T = 1.1; const v = hyp(b.vx, b.vz) || 1; p.vx = b.vx / v * 9; p.vz = b.vz / v * 9; r = 6; T = 1.35; x = s * 7; this.emit('blown', { p }); }
+    else if (hard && this.r() < (q === 0 ? (this.humans[p.team] && !this.humans[1 - p.team] ? .2 : .34) + pow * .5 : q === 1 && pow > .9 ? .3 : 0) + (q < 2 ? .3 * this.heat : 0)) { r = 3.2; T = 1.3; x = s * 5.5; } // shanked
+    const a = this.r() * 6.283, k = Math.sqrt(this.r()) * r; x += Math.cos(a) * k; z += Math.sin(a) * k; if (q > 0) x = s * Math.max(.8, x * s); z = clamp(z, -RAIL_Z + .8, RAIL_Z - .8); x = clamp(x, -RAIL_X + 1, RAIL_X - 1);
+    this.send(x, SET_H, z, T); b.spin = 0; b.trail = 0; if (hard) { this.stats[p.team].digs++; this.gain(p.team, [.02, .045, .09][q]); if (q === 2) this.stop = .05; } else if (q === 2) this.gain(p.team, .03);
+    this.emit('dig', { p, q, hard, dove, x: b.x, y: b.y, z: b.z }); this.plan('dig', { q });
+  }
+  // The two who could hit next, ordered up the screen to down
+  hitters(tm, setter) { return this.mates(tm).filter(p => p !== setter && p.state !== 'blown').sort((a, b) => (a.lz ?? a.z) - (b.lz ?? b.z)); }
+  set(p, q, e) {
+    const F = this.flight, tm = p.team, s = this.side(tm), b = this.ball, prev = F.q, L = this.hitters(tm, p); let i = 0;
+    if (this.humans[tm]) { const z = this.input[tm].z; i = Math.abs(z) > .3 ? (z < 0 ? 0 : 1) : this.auto2(tm, L); } else { const n = this.mates(1 - tm).find(o => o.role === 'net'); i = this.r() < this.lv[tm].aim ? (n.z > 0 ? 0 : 1) : this.r() * 2 | 0; }
+    i = Math.min(i, L.length - 1); const h = L[i]; if (!h) return this.lob(p, 0); this.note(p); this.mark(p, 'set', q, e);
+    const lane = L.length < 2 ? Math.sign(h.z || 1) : i ? 1 : -1, off = [1.1, .35, 0][q], x = s * (1.15 + this.r() * off * 1.2), z = clamp(lane * 2.9 + this.gauss() * off, -4.2, 4.2), y = REACH + JUMP_H * h.st.jump * .97;
+    const need = Math.max(0, hyp(h.x - x - s * 1.2, h.z - z) - .3) / (h.st.speed * 1.12) + (h.state !== 'run' ? h.T : 0) + .3, T = Math.max([1.2, 1.02, .84][q], Math.min(1.45, need)); // a perfect set is a quick one
+    this.send(x, y, z, T); b.spin = 0; b.trail = q === 2 ? 1 : 0; if (q === 2) this.gain(tm, .035); this.emit('set', { p, q, h, x: b.x, y: b.y, z: b.z }); this.plan('set', { q, hitter: h, set: q + (prev === 2 ? .5 : 0) });
+  }
+  auto2(tm, L) { const n = this.mates(1 - tm).find(o => o.role === 'net'); let bi = 0, bv = -9; L.forEach((h, i) => { const v = h.st.power * 2 + Math.abs(n.z - (i ? 2.9 : -2.9)) * .3 - (h.state !== 'run' ? 2 : 0); if (v > bv) { bv = v; bi = i; } }); return bi; }
+  // Where the stick points on the far side. Forward is deep, back is short.
+  target(tm, kind) {
+    const s = -this.side(tm), I = this.input[tm], f = I.x * s, m = hyp(I.x, I.z) || 1, z = I.z / Math.max(1, m), d = f / Math.max(1, m); if (kind === 'tip') return { x: s * (2.2 + clamp(d, 0, 1) * 2.2), z: z * 3.7 };
+    if (kind === 'serve') return { x: s * (6.3 + d * 2.0), z: z * 4.2 }; return { x: s * (d < 0 ? lerp(6.2, 3.3, -d) : lerp(6.2, 8.35, d)), z: z * 4.35 };
+  }
+  // The emptiest spot, seen as well as this level sees it
+  gap(tm, kind) {
+    const s = -this.side(tm), foes = this.mates(1 - tm), lv = this.lv[tm]; let best = null, bv = -9; const X = kind === 'tip' ? [2, 3] : kind === 'serve' ? [5.5, 7.8] : [3.8, 6, 8];
+    for (const x of X) for (const z of [-4, -2, 0, 2, 4]) { const o = { x: s * x, z }; let v = Math.min(...foes.map(p => dist(p, o) + (p.h > 0 ? 1.5 : 0))) * lv.aim + this.r() * (1.3 - lv.aim) * 4 - (Math.abs(z) > 3.5 ? .3 : 0); if (v > bv) { bv = v; best = o; } } return best;
+  }
+  attack(p, q, e, tip) {
+    const b = this.ball, F = this.flight, tm = p.team, s = -this.side(tm), hum = this.humans[tm], top = clamp(p.h / (JUMP_H * p.st.jump), 0, 1), lv = this.lv[tm], sup = p.state === 'leap'; this.note(p);
+    if (!hum && lv.power < 1 && q === 2 && this.r() > lv.power) q = 1; const A = hum ? this.target(tm, tip ? 'tip' : 'spike') : this.gap(tm, tip ? 'tip' : 'spike'); let { x, z } = A;
+    if (tip) { this.mark(p, 'tip', q, e); const o = [.9, .4, .1][q]; x += this.gauss() * o; z = clamp(z + this.gauss() * o, -4.7, 4.7); this.send(x, BR, z, .78 + Math.abs(x) * .03); this.lift(); b.trail = 0; b.spin = 0; this.emit('tip', { p, q, x: b.x, y: b.y, z: b.z }); this.plan('tip', { by: p, pow: .1, q }); return; }
+    const good = [0, .55, 1][q], sc = clamp(.5 * good + .35 * top + .1 * Math.min(2, F.set || 0) / 2 + .05, 0, 1), perfect = q === 2 && top > .8, off = [1.25, .5, .05][q] + (1 - top) * .5; this.mark(p, sup ? 'super' : 'spike', q, e);
+    x += this.gauss() * off; z += this.gauss() * off + (q === 0 && e ? Math.sign(e) * .4 : 0); let v = (15 + 9.5 * sc) * (.8 + .2 * p.st.power) * (1 + .2 * this.heat) * (hum ? 1 : lerp(.93, 1, lv.power)); if (sup) v = q === 2 ? 27 : 22;
+    const D = hyp(x - b.x, z - b.z); let T = D / v; const g = sup ? 14 : 24; this.send(x, BR, z, T, g); let n = this.overNet(), i = 0; const want = NET + BR + (sup ? .3 : .08), dumped = !sup && q === 0 && top < .7 && this.r() < .55; while (!dumped && n && n.y < want && i++ < 30) { T *= 1.05; this.send(x, BR, z, T, g); n = this.overNet(); } // brought up just enough to clear the tape
+    b.spin = 1; b.trail = sup ? 4 : perfect ? 3 : q ? 2 : 1; const pow = sup ? (q === 2 ? 2.2 : 1.8) : perfect ? 1.25 : .55 + sc * .5; if (perfect) this.gain(tm, .07); this.stop = sup ? .2 : perfect ? .085 : q ? .05 : .025; if (sup) this.stats[tm].supers++;
+    this.emit(sup ? 'super' : 'spike', { p, q, perfect, v: D / T, x: b.x, y: b.y, z: b.z }); this.plan(sup ? 'super' : 'spike', { by: p, pow, q, pts: sup && q === 2 ? 2 : 1 });
+  }
+  lift() { let n = this.overNet(), i = 0; const b = this.ball; while (n && n.y < NET + BR + .18 && i++ < 40) { b.vy += .4; const T = this.falls(BR), L = this.at(T); void L; n = this.overNet(); } }
+  // Sent over with no attack behind it
+  lob(p, q, e) { const s = -this.side(p.team), b = this.ball, A = this.humans[p.team] ? this.target(p.team, 'spike') : this.gap(p.team, 'spike'); this.note(p); this.mark(p, b.y > 1.7 ? 'set' : 'dig', q, e); const x = A.x + this.gauss() * [1, .5, .2][q], z = clamp(A.z + this.gauss() * .7, -4.6, 4.6); this.send(x, BR, z, 1.25 + Math.abs(b.x) * .035); this.lift(); b.trail = 0; b.spin = 0; this.emit('lob', { p, q, x: b.x, y: b.y, z: b.z }); this.plan('free', { by: p, pow: .05, q }); void s; }
+  dump(p, q, e) { const b = this.ball, A = this.humans[p.team] ? this.target(p.team, 'tip') : this.gap(p.team, 'tip'); this.note(p); this.mark(p, 'dump', q, e); const o = [1, .5, .1][q]; this.send(A.x + this.gauss() * o, BR, clamp(A.z + this.gauss() * o, -4.7, 4.7), [1.0, .85, .74][q]); this.lift(); b.trail = q === 2 ? 1 : 0; b.spin = 0; this.emit('dump', { p, q, x: b.x, y: b.y, z: b.z }); this.plan('tip', { by: p, pow: .15, q }); }
+  jump(p, H, T, state) { p.state = state; p.pg = 2 * H / (T * T); p.hv = p.pg * T; p.h = .001; p.peak = this.t + T; p.top = H; p.T = T * 2; this.emit(state === 'block' ? 'blockjump' : 'jump', { p }); }
+
+  // ---------- one step
+  step(dt) {
+    if (this.stop > 0) { this.stop -= dt; this.edges(true); return; } // the world holds its breath on a big hit
+    const h = dt * this.timeScale; this.t += h; this.edges(false); this.timeScale = 1;
+    if (this.phase === 'ready') this.ready(h); else if (this.phase === 'serve') this.serveStep(h); else if (this.phase === 'play') this.rally(h); else if (this.phase === 'point') this.after(h); else if (this.phase === 'rest') this.formation(h, null);
+    for (const p of this.players) this.body(p, h); this.apart(); this.moveBall(h);
+  }
+  // Presses are noted the moment they go down, even while time is stopped
+  edges() { for (const tm of [0, 1]) { const I = this.input[tm], W = this.was[tm]; this.hits ||= [{}, {}]; for (const k of ['pass', 'hit', 'dive']) { if (I[k] && !W[k]) this.hits[tm][k] = true; W[k] = I[k]; } } }
+  took(tm, k) { const v = this.hits?.[tm][k]; if (v) this.hits[tm][k] = false; return !!v; }
+  flush() { this.hits = [{}, {}]; }
+
+  ready(h) {
+    this.phaseT -= h; const V = this.sv, p = V.p, s = this.side(V.tm), gx = s * (HX + 1.7), here = Math.abs(p.x - gx) + Math.abs(p.z - V.z) < .25; this.formation(h, p); this.seek(p, gx, V.z, 1.1, h); this.hold(p);
+    if (this.phaseT <= 0 && here) { this.phase = 'serve'; V.st = 'hold'; V.t = 0; V.wait = .35 + this.r() * .4; this.flush(); this.emit('whistle'); }
+  }
+  hold(p) { const b = this.ball; b.x = p.x + Math.cos(p.face) * .5; b.z = p.z + Math.sin(p.face) * .5; b.y = 1.0; b.vx = p.vx; b.vz = p.vz; b.vy = 0; }
+  // Hold the ball and aim, press once to throw it up, press again as it drops onto your hand
+  serveStep(h) {
+    const V = this.sv, p = V.p, tm = V.tm, s = this.side(tm), hum = this.humans[tm], b = this.ball; V.t += h; this.formation(h, p); p.wantFace = tm ? Math.PI : 0;
+    if (V.st === 'hold') {
+      p.vx *= .8; p.vz *= .8; this.hold(p); const A = hum ? this.target(tm, 'serve') : null; this.aim[tm] = A; const tossed = hum ? this.took(tm, 'hit') || V.t > 7 : V.t > V.wait, soft = hum ? this.took(tm, 'pass') : false;
+      if (soft) { this.launchServe(p, 1, 0, true); return; }
+      if (tossed) { V.st = 'toss'; V.t = 0; V.tc = this.t + .86; b.holder = null; b.g = G; const y = REACH + 1.35, T = .86, x = p.x - s * 2.3; // where the run-up will take them, plus an arm's length
+        b.vx = (x - b.x) / T; b.vz = (p.z - b.z) / T; b.vy = (y - b.y + .5 * G * T * T) / T; V.press = null; V.err = this.gauss() * this.lv[tm].err * 1.3; V.auto = hum && V.t > 7; this.flush(); p.act = 'toss'; p.actT = 0; this.emit('toss', { p }); }
+      return;
+    }
+    if (hum) this.aim[tm] = this.target(tm, 'serve'); const left = V.tc - this.t; if (p.state === 'run') { p.vx = -s * 2.4; p.vz = 0; if (left < .36) this.jump(p, 1.35, .36, 'jump'); } else p.vx = -s * 1.8;
+    if (hum && V.press === null && (this.took(tm, 'hit') || this.took(tm, 'pass')) && left < .45) V.press = this.t - V.tc; if (!hum && V.press === null && left <= V.err) V.press = V.err;
+    if (left <= 0 && V.press !== null) this.launchServe(p, this.grade(p, V.press), V.press, false); else if (left < -LATE) this.launchServe(p, 0, .2, false);
+  }
+  launchServe(p, q, e, soft) {
+    const tm = p.team, b = this.ball, A = this.humans[tm] ? this.target(tm, 'serve') : this.gap(tm, 'serve'); this.touches = 0; this.last = null; this.lastTeam = tm; this.phase = 'play'; this.phaseT = 0; this.aim[tm] = null; const off = soft ? .5 : [1.5, .55, .1][q]; let x = A.x + this.gauss() * off, z = A.z + this.gauss() * off;
+    if (soft) { b.y = 1.3; this.mark(p, 'dig', 0); this.send(x, BR, z, 1.45); this.lift(); b.trail = 0; this.emit('serve', { p, q: 0, soft: true, x: b.x, y: b.y, z: b.z }); this.plan('free', { by: p, pow: .15, serve: true }); }
+    else { this.mark(p, 'spike', q, e); const v = [12.5, 15.5, 18.5][q] * (.85 + .15 * p.st.power), D = hyp(x - b.x, z - b.z); let T = D / v, i = 0; this.send(x, BR, z, T, 17); let n = this.overNet(); while (n && n.y < NET + BR + .12 && i++ < 40) { T *= 1.04; this.send(x, BR, z, T, 17); n = this.overNet(); } b.trail = q === 2 ? 3 : q ? 2 : 1; b.spin = 1; if (q === 2) { this.stop = .06; this.gain(tm, .06); } this.emit('serve', { p, q, v: D / T, x: b.x, y: b.y, z: b.z }); this.plan('serve', { by: p, pow: [.35, .6, .95][q], q, serve: true }); }
+  }
+
+  rally(h) {
+    const F = this.flight, b = this.ball; if (!F) return; const tm = F.team, hum = this.humans[tm], left = F.tc - this.t, p = F.who;
+    // off the tape, or into the net
+    if (F.net && this.t >= F.net) { this.netHit(); return; }
+    this.think(F, h); this.blockers(h);
+    if (F.who) { if (F.touch === 3 && F.hitter) this.attackStep(F, p, left, hum, h); else this.touchStep(F, p, left, hum, h); }
+    if (this.flight === F && b.y <= BR + .02 && b.vy < 0) this.landed(F);
+  }
+  // first and second touches
+  touchStep(F, p, left, hum, h) {
+    if (this.passive === F.team) return;
+    const tm = F.team, b = this.ball; if (F.touch > 3) return;
+    if (hum) { if (F.press === null) { if (this.took(tm, 'pass')) { if (left < .42) { F.press = this.t - F.tc; F.btn = 'pass'; } } if (F.touch === 2 && this.took(tm, 'hit') && left < .42) { F.press = this.t - F.tc; F.btn = 'hit'; } if (F.touch === 1 && this.took(tm, 'hit') && left < .42) { F.press = this.t - F.tc; F.btn = 'pass'; } }
+      if (this.took(tm, 'dive') && p.state === 'run' && F.touch < 3) this.lunge(p, F); }
+    else if (F.ai && F.press === null && !F.ai.miss && left <= F.ai.err) { F.press = F.ai.err; F.btn = F.ai.dump && Math.abs(p.x) < 3 ? 'hit' : 'pass'; }
+    if ((F.touch === 2 || !hum && F.ai.dive) && p.state === 'run' && left < .3 && left > 0 && dist(p, F) > 1.25 + left * p.st.speed * .9 && dist(p, F) < 4) this.lunge(p, F);
+    if (this.t < F.tc) return; if (F.touch === 1 && F.out && (hum ? F.press === null : F.ai.leave)) return; let who = null; for (const q of this.mates(tm)) if (q !== this.last || F.fresh) { if (q.state === 'down' || q.state === 'blown' || q.h > .3) continue; const r = q.state === 'dive' || q.state === 'recover' && q.T > .25 ? 1.6 : (F.touch === 1 ? 1.7 : 1.5) - (F.touch === 1 ? Math.min(.6, F.pow * (hum && !this.humans[1 - tm] ? .33 : .52)) : 0); if (hyp(q.x - b.x, q.z - b.z) < r && b.y < (F.touch === 2 ? 2.75 : 1.5)) { who = q; if (q === p) break; } }
+    if (!who) return; if (F.press === null && this.t < F.tc + LATE && b.y > BR + .12) return;
+    const q = F.press === null ? 0 : this.grade(who, F.press), e = F.press === null ? .3 : F.press, low = who.state === 'dive' || who.state === 'recover' || b.y < 1.2;
+    if (F.touch === 1) this.dig(who, q, F.press === null ? undefined : e); else if (F.touch === 2) { if (F.btn === 'hit' && Math.abs(who.x) < 4.5 && !low) this.dump(who, q, e); else if (low && F.touch === 2) this.save(who, q); else this.set(who, q, F.press === null ? undefined : e); } else this.lob(who, q);
+  }
+  // second touch off the floor: up and playable, but no quick attack
+  save(p, q) { const s = this.side(p.team), L = this.hitters(p.team, p), h = L.sort((a, b) => dist(a, p) - dist(b, p))[0]; if (!h) return this.lob(p, 0); this.note(p); this.mark(p, 'pancake', q); const b = this.ball, x = s * (2.2 + this.r() * 1.4), z = clamp(h.z, -3, 3); this.send(x, REACH + JUMP_H * h.st.jump * .9, z, 1.4); b.trail = 0; this.emit('dig', { p, q, hard: false, dove: true, x: b.x, y: b.y, z: b.z }); this.plan('set', { q: 0, hitter: h, set: 0 }); }
+  // third touch: run up, jump, swing
+  attackStep(F, p, left, hum, h) {
+    const tm = F.team, s = this.side(tm), b = this.ball; F.jumpAt = F.jumpAt ?? F.tc - JUMP_T;
+    if (p.state === 'run') {
+      const until = F.jumpAt - this.t; let go = false; if (hum) { this.aim[tm] = this.target(tm, 'spike'); if (this.meter[tm] >= 1 && until > -.1 && this.took(tm, 'dive')) return this.leap(F, p); if (until < .42) { if (this.took(tm, 'hit')) go = true; } else if (this.hits?.[tm].hit) this.hits[tm].hit = false; if (this.took(tm, 'pass')) F.soft = true; }
+      else { if (this.meter[tm] >= 1 && F.ai.sup && until < .25) return this.leap(F, p); go = until <= F.ai.jump; }
+      if (go && left > .1) { const T = Math.max(.12, Math.min(left, JUMP_T)); this.jump(p, JUMP_H * p.st.jump, JUMP_T, 'jump'); const dx = F.x + s * .6 - p.x, dz = F.z - p.z, k = Math.min(1, 9.5 / (hyp(dx, dz) / T || 1)); p.vx = dx / T * k; p.vz = dz / T * k; F.jumped = this.t; F.je = this.t - F.jumpAt; this.meet(F, p); F.press = null; }
+      else if (b.y < 2.4 && b.vy < 0 && hyp(p.x - b.x, p.z - b.z) < 1.9) this.lob(p, F.soft ? 1 : 0); // never left the floor, so it just goes over
+      return;
+    }
+    if (p.state !== 'jump' && p.state !== 'leap') { if (b.y < 2.3 && b.vy < 0) { const o = this.mates(tm).find(q => q !== this.last && q.state === 'run' && hyp(q.x - b.x, q.z - b.z) < 1.3); if (o) this.lob(o, 0); } return; }
+    if (hum) { this.aim[tm] = this.target(tm, 'spike'); if (F.press === null) { const hit = this.took(tm, 'hit'), tip = this.took(tm, 'pass'); if ((hit || tip) && left < .4) { F.press = this.t - F.tc; F.tip = tip && !hit; } } } else if (F.press === null && left <= F.ai.err) { F.press = F.ai.err; F.tip = F.ai.tip && p.state === 'jump'; }
+    if (p.state === 'leap') this.timeScale = this.t < F.tc ? .5 : 1;
+    if (F.miss) { if (p.h <= 0) p.state = 'run'; return; } if (this.t < F.tc) return; const near = hyp(p.x - b.x, p.z - b.z) < 1.5; if (!near) return;
+    if (F.press !== null) this.attack(p, this.grade(p, F.press), F.press, F.tip); else if (this.t > F.tc + LATE) { if (p.state === 'leap') this.attack(p, 1, .1, false); else this.roll(p); }
+  }
+  // Up there with no swing: it's patted over
+  roll(p) { const b = this.ball, A = this.humans[p.team] ? this.target(p.team, 'spike') : this.gap(p.team, 'spike'); this.note(p); this.mark(p, 'tip', 0, .2); this.send(A.x * .85, BR, A.z * .8, 1.05); this.lift(); b.trail = 0; b.spin = 0; this.emit('lob', { p, q: 0, x: b.x, y: b.y, z: b.z }); this.plan('free', { by: p, pow: .15, q: 0 }); }
+  // When the falling ball and the rising hand will be at the same height
+  meet(F, p) { let t = 0, h = p.h, v = p.hv; const d = 1 / 240; while (t < 1.2) { t += d; h += v * d - .5 * p.pg * d * d; v -= p.pg * d; const b = this.at(t); if (h <= 0) { F.miss = false; F.tc = this.t + t; return; } if (b.y <= REACH + h && this.ball.vy - this.ball.g * t < 2.5) { F.tc = this.t + t; const c = b; F.x = c.x; F.z = c.z; return; } } }
+  // Skyline Spike: the meter's worth
+  leap(F, p) {
+    const tm = p.team, s = this.side(tm), b = this.ball, T = .66, H = 3.1; this.meter[tm] = 0; this.jump(p, H, T, 'leap'); p.lt = 0; const x = s * 1.5, z = clamp(F.z, -3, 3); p.vx = (x + s * .62 - p.x) / T; p.vz = (z - p.z) / T; this.send(x, REACH + H, z, T); F.tc = this.t + T; F.x = x; F.z = z; F.press = null; F.ai && (F.ai.err *= .6); F.jumped = this.t; b.trail = 1; this.emit('leap', { p });
+  }
+  lunge(p, F) { const b = this.ball, I = this.input[p.team]; let dx = F.x - p.x, dz = F.z - p.z; if (this.isHuman(p) && hyp(I.x, I.z) > .4 && F.touch === 1) { const a = Math.atan2(dz, dx), c = Math.atan2(I.z, I.x), w = wrap(c - a); if (Math.abs(w) > 1.1) { dx = I.x; dz = I.z; } } const d = hyp(dx, dz) || 1, v = clamp((d - .45) / Math.max(.14, F.tc - this.t) * 1.2, 3.2, 12.5); // just far enough to get the arms under it
+    p.state = 'dive'; p.T = .34; p.vx = dx / d * v; p.vz = dz / d * v; p.turn = Math.atan2(dz, dx); this.emit('dive', { p }); void b; }
+
+  // ---------- the net
+  blockers(h) {
+    const F = this.flight; if (!F || !F.team && F.team !== 0) return; const b = this.ball;
+    if (['spike', 'tip', 'super'].includes(F.kind) && !F.passed) { const nx = b.x + b.vx * h; if (b.x * nx <= 0) { F.passed = true; const y = b.y, z = b.z; for (const p of this.mates(F.team)) { if (p.state !== 'block' || p.h <= .15) continue; const dz = Math.abs(p.z - z), w = .92 * p.st.block, hands = BLOCK_REACH + p.h; if (dz > w || y > hands + .22) continue; if (F.kind === 'super') { p.state = 'blown'; p.T = 1.2; p.vx = -this.side(1 - p.team) * 7; p.vz = (p.z - z) * 3; this.emit('blown', { p }); continue; } this.blocked(p, dz / w, F); return; } } }
+  }
+  blocked(p, u, F) {
+    const b = this.ball, tm = p.team, s = this.side(tm), e = this.t - p.peak, a = Math.abs(e), clean = a < .1 * p.st.touch * this.wide + .015 && u < .72 && F.kind !== 'tip'; this.lastTeam = tm; this.last = null; this.touches = 0; p.act = 'stuff'; p.actT = 0; this.emit('grade', { p, q: clean ? 2 : 1, e });
+    if (clean) { this.stop = .1; b.x = s * .12; const x = -s * (1.8 + this.r() * 2.6), z = clamp(b.z + this.gauss() * 2.2, -4.5, 4.5); b.y = Math.min(b.y, NET + .55); const T = .34 + Math.abs(x) * .035; this.send(x, BR, z, T, 16); b.trail = 3; b.spin = 1; this.gain(tm, .2); this.emit('stuff', { p, x: b.x, y: b.y, z: b.z }); this.plan('stuff', { by: p, pow: .9, fresh: true, stuffed: true }); }
+    else { this.stop = .035; const x = s * (3.4 + this.r() * 4), z = clamp(b.z + this.gauss() * 1.9, -5.4, 5.4); b.x = s * .15; this.send(x, BR, z, 1.2); b.trail = 0; b.spin = 0; this.gain(tm, .05); this.emit('touch', { p, x: b.x, y: b.y, z: b.z }); this.plan('touch', { by: p, pow: .1, fresh: true }); }
+  }
+  netHit() {
+    const b = this.ball, F = this.flight, s = this.side(F.team), clip = b.y > NET - BR * .7; // the side it was struck from: by now the ball may already be a hair past the net
+    this.emit(clip ? 'tape' : 'net', { x: 0, y: b.y, z: b.z, v: hyp(b.vx, b.vy) });
+    if (clip) { b.vx = -s * 2.1; b.vy = 3.3; b.vz *= .35; b.g = G; b.y = Math.max(b.y, NET + .06); b.trail = 0; this.lastTeam = s < 0 ? 0 : 1; this.plan('tip', { by: F.by || this.last, pow: .1, q: 1 }); this.flight.passed = true; return; }
+    b.x = s * (BR + .08); b.vx = s * Math.min(2.2, Math.abs(b.vx) * .12); b.vz *= .3; b.vy = Math.min(b.vy * .3, 1.5); b.g = G; b.trail = 0; const tm = s < 0 ? 0 : 1; this.lastTeam = tm; if (this.touches >= 3) { this.flight = { ...F, kind: 'dead', team: tm, who: null, net: 0, tc: 1e9, land: { x: b.x, z: b.z, t: this.t + .5 }, touch: 4, fault: true }; return; } this.plan('net', { pow: .4 });
+  }
+  // ---------- the point
+  landed(F) {
+    const b = this.ball, inside = Math.abs(b.x) <= HX + BR * .5 && Math.abs(b.z) <= HZ + BR * .5, half = b.x < 0 ? 0 : 1; let win; if (F.fault) win = 1 - F.team; else win = inside ? 1 - half : 1 - this.lastTeam;
+    const A = this.lastHit, shank = A && A.by && A.by.team === win && this.lastTeam !== win && this.touches <= 1 && !F.fault, by = F.by && F.by.team === win && inside ? F.by : shank ? A.by : null, pts = by && (F.kind === 'super' ? F : shank ? A : {}).pts || 1; let how = 'error'; if (F.stuffed && by) { how = 'block'; this.stats[win].blocks++; } else if ((F.serve || shank && A.serve) && by) { how = 'ace'; this.stats[win].aces++; this.gain(win, .12); } else if (by) { how = 'kill'; this.stats[win].kills++; } if (!inside && !by) how = 'out';
+    this.score[win] += pts; this.longest = Math.max(this.longest, this.crossings); this.streak[win]++; this.streak[1 - win] = 0; this.gain(1 - win, .06); this.wonBy = win; this.hero = by || (how === 'error' || how === 'out' ? null : this.mates(win)[0]); this.how = how; if (this.serving !== win) { this.serving = win; this.server[win]++; }
+    this.emit('floor', { x: b.x, z: b.z, v: -b.vy, inside }); b.dead = true; b.trail = 0; this.flight = null; this.aim = [null, null]; const [a, c] = this.score, top = Math.max(a, c), lead = Math.abs(a - c), end = !this.practice && (top >= this.points && lead >= 2 || top >= this.points + 6 && lead >= 1);
+    this.emit('point', { team: win, pts, how, by, inside, rally: this.crossings, end, fault: !!F.fault }); this.phase = 'point'; this.phaseT = end ? 2.2 : how === 'kill' || how === 'block' || how === 'ace' ? 1.75 : 1.45; this.over = end; if (pts === 2) this.phaseT += .7; this.flush();
+    if (!end) { const need = Math.max(this.points, Math.min(a, c) + 2); this.matchPoint = [0, 1].findIndex(i => this.score[i] >= need - 1 && this.score[i] > this.score[1 - i]); }
+  }
+  after(h) { this.phaseT -= h; if (this.phaseT < .75 && !this.over) this.formation(h, null, .7); if (this.phaseT > 0) return; if (this.practice) { this.phase = 'rest'; return; } if (this.over) { this.phase = 'end'; this.emit('end', { team: this.wonBy }); } else this.setServe(); }
+
+  // ---------- running
+  think(F, h) {
+    const tm = F.team, s = this.side(tm), p = F.who, now = this.t; if (F.who && F.touch === 3 && F.hitter) { // the run-up: wait back, then arrive as it's time to leave the ground
+      if (p.state === 'run') { const until = (F.jumpAt ?? F.tc - JUMP_T) - now, back = clamp(until * 5.2, 0, 2.6); this.seek(p, F.x + s * (until < -.08 ? .5 : 1.3 + back), F.z, 1.12, h, true); }
+    } else if (p && p.state === 'run') {
+      const hum = this.isHuman(p), I = this.input[tm], push = hyp(I.x, I.z), auto = F.touch === 2 || !hum; if (auto) { if (now - F.t0 >= F.auto) this.seek(p, F.sx, F.sz, F.touch === 2 ? 1.12 : hum ? 1 : this.lv[tm].speed, h, true); else this.seek(p, p.x, p.z, 1, h); }
+      else if (push > .25) { this.idle[tm] = 0; const d = hyp(p.x - F.sx, p.z - F.sz), a = Math.atan2(F.sz - p.z, F.sx - p.x), c = Math.atan2(I.z, I.x), w = wrap(a - c), left = Math.max(.05, F.tc - now); if (d < 1.9 && Math.abs(w) < 1.15 && d / left < p.st.speed * 1.1) this.seek(p, F.sx, F.sz, 1.05, h, true); else this.run(p, I.x, I.z, 1.05, h); } // the last couple of steps are guided if you're heading the right way
+      else { this.idle[tm] += h; if (this.autorun && this.idle[tm] > .12) this.seek(p, F.sx, F.sz, .86, h, true); else if (dist(p, F) < 1.3) this.seek(p, F.sx, F.sz, .8, h, true); else this.run(p, 0, 0, 1, h); }
+    }
+    for (const q of this.players) { if (q === p || q.state !== 'run') continue; if (q.team === tm) this.support(q, F, h); else this.defend(q, F, h); }
+  }
+  // Team mates of whoever has the ball
+  support(q, F, h) {
+    const s = this.side(q.team); let x, z; if (F.touch === 1) { [x, z] = q.role === 'net' ? [s * 2.2, F.z * .3] : [s * 4.6, q.lane * 3]; }
+    else if (F.touch === 2) { const L = this.hitters(q.team, F.who), i = L.indexOf(q); x = s * 3.9; z = (i ? 1 : -1) * 3.1; }
+    else if (!F.who) { x = s * 4.5; z = q.lane * 2.5; }
+    else { const mid = F.who, o = this.mates(q.team).find(e => e !== q && e !== mid), sg = Math.sign(F.z || 1), near = q.role === 'net' || o.role !== 'net' && q.id < o.id; x = s * (near ? 3.4 : 6); z = near ? F.z - sg * 2.9 : F.z * .35; } // covering a blocked ball
+    this.seek(q, x, z, .85, h);
+  }
+  // The side waiting for the attack
+  defend(q, F, h) {
+    const s = this.side(q.team), tm = q.team, I = this.input[tm]; let hum = this.isHuman(q); const push = hyp(I.x, I.z), lv = this.humans[tm] ? LEVELS.normal : this.lv[tm];
+    if (q.role === 'net') {
+      if (hum) { if (this.took(tm, 'hit')) { q.vx *= .2; this.jump(q, BLOCK_H * (.5 + .5 * q.st.jump), BLOCK_T, 'block'); return; } this.took(tm, 'pass'); this.took(tm, 'dive'); if (push > .25) { this.idle[tm] = 0; this.run(q, I.x, I.z, 1, h); return; } this.idle[tm] += h; if (!this.autorun || this.idle[tm] < .35) { this.run(q, 0, 0, 1, h); return; } }
+      const P = q.plan, D = F.touch === 3 && F.hitter; let z = clamp(F.z * (D ? 1 : .25), -3.4, 3.4); if (D) { z = P && this.t > P.wait ? P.z : q.z; if (hum) z = this.t > F.t0 + .25 ? F.z : q.z; if (!hum && P && P.go && this.t >= P.at && Math.abs(q.z - F.z) < 1.7) { P.go = false; this.jump(q, BLOCK_H * (.5 + .5 * q.st.jump), BLOCK_T, 'block'); q.vx = 0; return; } }
+      this.seek(q, s * .82, z, (hum ? .7 : lv.speed), h); return;
+    }
+    // back row: spread out, then lean toward the side the hitter is on and away from the block's shadow
+    let x = s * 5.6, z = q.lane * 2.4; if (F.touch === 3 && F.hitter && this.t > F.t0 + lv.late) { const near = Math.sign(F.z) === q.lane; x = s * (near ? 4.9 : 6.2); z = near ? F.z * .95 : -F.z * .62; } this.seek(q, x, z, .85 * lv.speed, h);
+  }
+  formation(h, skip, k = .8) { for (const q of this.players) { if (q === skip || q.state !== 'run') continue; const [x, z] = this.home(q); if (this.phase === 'serve' && q.team !== this.sv.tm) { const L = this.mates(q.team).filter(o => o.role !== 'net').indexOf(q), hum = this.isHuman(q), I = this.input[q.team]; if (hum && hyp(I.x, I.z) > .25) { this.run(q, I.x, I.z, 1, h); continue; } if (hum && this.phase === 'serve') { this.run(q, 0, 0, 1, h); continue; } if (L >= 0) { this.seek(q, this.side(q.team) * 6, L ? 2.4 : -2.4, k, h); continue; } } this.seek(q, x, z, k, h); } }
+  // Runs to a spot, easing off so it stops there
+  seek(p, x, z, k, h, hard) { const dx = x - p.x, dz = z - p.z, d = hyp(dx, dz), v = p.st.speed * k; if (d < .05) return this.run(p, 0, 0, 1, h); const want = Math.min(v, d * (hard ? 13 : 7)); this.push(p, dx / d * want, dz / d * want, h); }
+  run(p, x, z, k, h) { const m = hyp(x, z); if (m > 1) { x /= m; z /= m; } const v = p.st.speed * k; this.push(p, x * v, z * v, h); }
+  push(p, vx, vz, h) { const a = 62 * h, dx = vx - p.vx, dz = vz - p.vz, d = hyp(dx, dz); if (d <= a) { p.vx = vx; p.vz = vz; } else { p.vx += dx / d * a; p.vz += dz / d * a; } }
+  body(p, h) {
+    p.actT += h; const s = this.side(p.team), st = p.state, b = this.ball; if (p.state === 'leap') p.lt += h;
+    if (p.h > 0 || p.hv > 0) { p.h += p.hv * h - .5 * p.pg * h * h; p.hv -= p.pg * h; if (p.h <= 0 && p.hv < 0) { p.h = 0; p.hv = 0; if (st === 'jump' || st === 'block' || st === 'leap') { p.state = 'land'; p.T = st === 'leap' ? .28 : .13; p.vx *= .3; p.vz *= .3; this.emit('land', { p }); } } }
+    if (st === 'dive') { p.T -= h; if (p.T <= 0) { p.state = 'recover'; p.T = .5; } p.vx *= 1 - 1.6 * h; p.vz *= 1 - 1.6 * h; } else if (st === 'recover' || st === 'land') { p.T -= h; p.vx *= 1 - 8 * h; p.vz *= 1 - 8 * h; if (p.T <= 0) p.state = 'run'; } else if (st === 'blown') { p.T -= h; p.vx *= 1 - 3 * h; p.vz *= 1 - 3 * h; if (p.T <= 0) { p.state = 'run'; } } else if (this.phase === 'point' && this.phaseT > .75 && st === 'run') { p.vx *= 1 - 6 * h; p.vz *= 1 - 6 * h; }
+    p.x += p.vx * h; p.z += p.vz * h; const air = p.h > 0, m = air ? .42 : .62; if (p.x * s < m) { p.x = s * m; if (p.vx * s < 0) p.vx = 0; } p.x = clamp(p.x, -RAIL_X + .6, RAIL_X - .6); p.z = clamp(p.z, -RAIL_Z + .6, RAIL_Z - .6);
+    // eyes on the ball, unless running hard the other way
+    if (st === 'dive') { p.face += clamp(wrap(p.turn - p.face), -20 * h, 20 * h); return; } if (st === 'blown') return; const v = hyp(p.vx, p.vz), F = this.flight, set = F && F.who === p && F.touch === 2, to = set ? (p.team ? Math.PI : 0) + clamp(wrap(Math.atan2(-p.z, -s * 3) - (p.team ? Math.PI : 0)), -.7, .7) : Math.atan2(b.z - p.z, b.x - p.x); const n = p.team ? Math.PI : 0, ours = (this.phase === 'serve' || this.phase === 'ready') && this.sv.tm === p.team; let f = ours && (this.sv.p !== p || this.phase === 'serve' || v < 2.5) ? n : to; if (st === 'jump' || st === 'leap' || st === 'block' || this.flight?.hitter === p) f = n + clamp(wrap(Math.atan2(p.vz, -s * 6)) * 0 + wrap(to - n) * .25, -.5, .5); else if (v > 3.5) { const g = Math.atan2(p.vz, p.vx), w = wrap(g - to); f = to + clamp(w, -1.9, 1.9) * .75; } else if (dist(p, b) < .75) f = p.face; const w = wrap(f - p.face); p.face += clamp(w, -14 * h, 14 * h) * 1; if (Math.abs(w) < .02) p.face = f;
+  }
+  apart() { for (const tm of [0, 1]) { const L = this.mates(tm); for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const a = L[i], b = L[j], d = dist(a, b); if (d > 1.4 || d < .001) continue; const k = (1.4 - d) / 2 * .12, x = (a.x - b.x) / d, z = (a.z - b.z) / d; const w = this.flight?.who; if (w !== a) { a.x += x * k; a.z += z * k; } if (w !== b) { b.x -= x * k; b.z -= z * k; } } } }
+  moveBall(h) {
+    const b = this.ball; if (b.holder) { this.hold(b.holder); return; } b.x += b.vx * h; b.z += b.vz * h; b.y += b.vy * h - .5 * b.g * h * h; b.vy -= b.g * h; if (!b.dead) { if (b.y < BR) b.y = BR; return; }
+    if (b.y < BR) { b.y = BR; if (b.vy < -1.6) { this.emit('bounce', { x: b.x, z: b.z, v: -b.vy }); b.vy *= -.44; b.vx *= .62; b.vz *= .62; b.g = G; } else { b.vy = 0; const f = Math.exp(-h * 2.6); b.vx *= f; b.vz *= f; } }
+    this.rail(b, 'x', 'vx', RAIL_X, 3); this.rail(b, 'z', 'vz', RAIL_Z, b.z < 0 ? 1.6 : 3);
+    if (Math.abs(b.x) < BR + .06 && b.y < NET && b.y > NET_LOW - BR) { const s = Math.sign(b.x) || 1; b.x = s * (BR + .06); b.vx = s * Math.abs(b.vx) * .15; }
+  }
+  // Low balls come back off the boards. High ones sail over and into the crowd, who bat them back.
+  rail(b, k, v, R, over) { const s = Math.sign(b[k]), a = b[k] * s, out = b[v] * s > 0; if (!out) return; const at = a > R - BR && a < R && b.y < 1.15 ? R - BR : a > R + over ? R + over : 0; if (!at) return; b[k] = s * at; this.emit('rail', { x: b.x, y: b.y, z: b.z, v: Math.abs(b[v]) }); b[v] *= -.45; }
+  // ---------- what the person playing side tm should be doing right now, for the rings and the button hints
+  cue(tm) {
+    if (this.phase === 'serve' && this.sv.tm === tm) { const V = this.sv; return V.st === 'hold' ? { kind: 'serve', p: V.p } : { kind: 'swing', p: V.p, left: V.tc - this.t, pressed: V.press !== null, ball: true }; }
+    const F = this.flight; if (this.phase !== 'play' || !F) return null;
+    if (F.team !== tm) { if (F.touch === 3 && F.hitter && F.who) { const p = this.mates(tm).find(q => q.role === 'net'); return { kind: 'block', p, z: F.z, left: F.tc - BLOCK_T + .06 - this.t, up: p.state === 'block' }; } return { kind: 'wait', p: this.players[this.active[tm]] }; }
+    if (!F.who) return null; if (F.touch === 3 && F.hitter) { if (F.who.state === 'run') return { kind: 'jump', p: F.who, left: (F.jumpAt ?? F.tc - JUMP_T) - this.t, full: this.meter[tm] >= 1, x: F.x, z: F.z }; if (F.who.state === 'jump' || F.who.state === 'leap') return { kind: 'swing', p: F.who, left: F.tc - this.t, pressed: F.press !== null, ball: true, tip: F.who.state === 'jump' }; return null; }
+    return { kind: F.touch === 1 ? 'dig' : 'set', p: F.who, left: F.tc - this.t, span: F.tc - F.t0, x: F.x, z: F.z, pressed: F.press !== null, out: F.out && F.touch === 1, far: dist(F.who, F) };
+  }
+}

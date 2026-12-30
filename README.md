@@ -7,3 +7,7 @@ The included content is illustrative demo data. Changes are saved locally in the
 ## Run locally
 
 Open `index.html`, or serve this directory with any static HTTP server.
+
+## Also in this repository
+
+- `rooftop-spike/` is a three-a-side volleyball game. See its own README.

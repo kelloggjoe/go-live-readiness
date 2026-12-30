@@ -1,0 +1,10 @@
+{
+  "name": "rooftop-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test test/spike.test.mjs",
+    "balance": "node test/human.mjs 12 && node test/campaign.mjs 10"
+  }
+}
