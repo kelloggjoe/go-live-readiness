@@ -36,6 +36,7 @@ export const LEVELS = {
   expert: { err: .074, late: .16, miss: .11, read: .8, aim: .85, tip: .20, block: .86, speed: 1.03, power: 1, super: .9, guess: .65 },
 };
 // How close to the beat counts, for a player with an average touch. Easy opponents come with a wider beat for you too.
+export const LUNGE = .46, FULL = 4.7; // the earliest a press can start a dive, and the longest one there is
 export const BEAT = { perfect: .05, good: .13 };
 export const blankInput = () => ({ x: 0, z: 0, pass: false, hit: false, dive: false });
 
@@ -62,6 +63,8 @@ export class Match {
   isHuman(p) { return this.humans[p.team] && this.active[p.team] === p.id; }
   get heat() { return clamp((this.crossings - 2) / (this.duel ? 4 : 7), 0, 1); } // a long rally gets faster
 
+  get tired() { return this.duel ? clamp((this.crossings - 5) / 6, 0, 1) : 0; } // two people who never miss: legs go in the end
+
   // ---------- where people stand
   // One at the net, two wings (lane -1 is up the screen, 1 is down) and one at the back in the middle (lane 0), who's whoever has the surest hands.
   roles() { for (const tm of [0, 1]) { const L = this.mates(tm), n = L.find(p => p.kind === this.nets[tm]), rest = L.filter(p => p !== n), d = rest.slice().sort((a, c) => c.st.touch - a.st.touch)[0]; let k = -1; n.role = 'net'; n.lane = 0; for (const p of rest) { p.role = 'back'; if (p === d) p.lane = 0; else { p.lane = k; k = 1; } } } }
@@ -84,7 +87,8 @@ export class Match {
   // Called after every strike: works out who plays the ball next, and when.
   plan(kind, o = {}) {
     const b = this.ball, net = this.overNet(), hits = net && net.y < NET + BR * .55 && net.y > NET_LOW - BR && this.falls(BR) > net.t, under = net && !hits && net.y <= NET_LOW - BR && this.falls(BR) > net.t; // under the net is a fault, unless someone plays it first
-    const floor = this.falls(BR), L = this.at(floor), tm = hits || under ? (b.x < 0 ? 0 : 1) : (L.x < 0 ? 0 : 1), F = this.flight = { kind, team: tm, t0: this.t, net: hits ? this.t + Math.max(.001, net.t - (BR + .04) / Math.abs(b.vx)) : 0, // the moment its skin meets the mesh
+    const ours = o.hitter && net && !hits && !under && this.falls(REACH + JUMP_H * (o.high ? HIGH : 1) * o.hitter.st.jump * .97) < net.t; // a set belongs to whoever it's for, even if it would carry over once they miss it
+    const floor = this.falls(BR), L = this.at(floor), tm = ours ? o.hitter.team : hits || under ? (b.x < 0 ? 0 : 1) : (L.x < 0 ? 0 : 1), F = this.flight = { kind, team: tm, t0: this.t, net: hits ? this.t + Math.max(.001, net.t - (BR + .04) / Math.abs(b.vx)) : 0, // the moment its skin meets the mesh
       press: null, done: false, pow: 0, q: 1, byHuman: false, ...o };
     if (tm !== this.lastTeam && !hits) { this.touches = 0; this.crossings++; }
     this.aim = [null, null]; F.touch = this.touches + 1; F.cross = this.crossings; F.land = { x: L.x, z: L.z, t: this.t + floor }; F.out = Math.abs(L.x) > HX + BR * .5 || Math.abs(L.z) > HZ + BR * .5;
@@ -98,7 +102,8 @@ export class Match {
     F.who = F.hitter && F.touch === 3 ? F.hitter : this.chase(tm, F); F.run = F.who ? hyp(F.who.x - F.sx, F.who.z - F.sz) : 0; this.assign(F); return F;
   }
   // Whoever can get there soonest. Nobody touches it twice running, and the one at the net gets first call on a second touch.
-  chase(tm, F) { let best = null, bt = 1e9; for (const p of this.mates(tm)) { if (p === this.last && !F.fresh) continue; let c = Math.max(0, dist(p, F) - .5) / p.st.speed; if (p.state === 'down') c += p.T + .3; if (p.state === 'recover' || p.state === 'dive') c += p.T; if (p.h > 0) c += .35; if (F.touch === 2 && p.role === 'net') c -= .45; if (c < bt) { bt = c; best = p; } } return best; }
+  chase(tm, F) { let best = null, bt = 1e9; for (const p of this.mates(tm)) { if (p === this.last && !F.fresh) continue; let c = Math.max(0, dist(p, F) - .5) / p.st.speed; if (p.state === 'down') c += p.T + .3; if (p.state === 'recover' || p.state === 'dive') c += p.T; if (p.h > 0) c += .15 + this.air(p); if (F.touch === 2 && p.role === 'net') c -= .45; if (c < bt) { bt = c; best = p; } } return best; }
+  air(p) { return p.h > 0 ? (p.hv + Math.sqrt(Math.max(0, p.hv * p.hv + 2 * p.pg * p.h))) / p.pg : 0; } // seconds until they're back on the sand
   assign(F) {
     const tm = F.team; if (F.by && ['spike', 'super', 'tip', 'serve', 'stuff', 'free'].includes(F.kind)) this.lastHit = F; if (F.who) this.active[tm] = F.who.id; this.idle[tm] = 0; F.auto = this.humans[tm] ? this.duel && F.kind === 'spike' ? .32 : .1 : this.lv[tm].late * (F.kind === 'spike' ? F.pipe ? 1.75 : 1.35 : F.kind === 'serve' ? F.q === 2 ? 1.4 : 1 : F.kind === 'tip' && F.by ? lerp(2.5, .5, this.habit(F.by.team).soft) : .6) + (F.kind === 'serve' && F.q === 2 ? .15 : 0); if (F.by && F.land && ['spike', 'super', 'tip', 'free'].includes(F.kind)) { const L = this.mem[F.by.team]; L.push({ soft: F.kind === 'tip', x: Math.abs(F.land.x), z: F.land.z }); if (L.length > 6) L.shift(); }
     const lv = this.lv[tm]; if (!this.humans[tm]) { F.ai = { err: this.gauss() * lv.err * 1.4, miss: this.r() < lv.miss * (F.touch === 1 ? 1 : .6), tip: this.r() < lv.tip, dump: F.touch === 2 && this.r() < lv.tip * .5, lob: this.r() < (F.q === 0 ? .75 : .34), jump: this.gauss() * lv.err * .7, sup: this.r() < lv.super, dive: this.r() < lv.read * .85, leave: F.out && Math.max(Math.abs(F.land.x) - HX, Math.abs(F.land.z) - HZ) > .35 + this.gauss() * (1.1 - lv.read) }; }
@@ -115,11 +120,12 @@ export class Match {
   toss(tm, i, q = 1) { const s = this.side(tm), b = this.ball, h = this.mates(tm)[i]; Object.assign(b, { x: s * 2.6, y: 1.8, z: -h.lane * .5, dead: false, trail: 0, spin: 0, holder: null }); this.phase = 'play'; this.sv = null; this.lastTeam = tm; this.last = this.mates(tm).find(p => p !== h && p.role === 'net') || null; this.touches = 2; this.crossings = 0; this.flush(); this.send(h.lane ? s * 1.2 : s * BACK_X, REACH + JUMP_H * h.st.jump * .97, h.lane * 2.8, 1.25); this.plan('set', { q, hitter: h, lane: h.lane, set: q, lob: true }); }
   // ---------- touches
   grade(p, e, o = {}) { const tm = p.team, hum = this.humans[tm], w = (o.touch === 2 ? Math.max(1.05, p.st.touch) : p.st.touch) * this.wide * (hum ? 1 : .8) * (1 - .35 * this.heat) * (1 - .3 * (o.fum || 0)) * (hum && o.set > .2 ? 1.2 : 1) * (o.touch === 3 && o.lob ? 1.15 : 1) * (o.touch === 2 && o.btn === 'pass' ? .88 : 1) * (this.duel && o.touch === 1 && o.pow >= .5 ? .45 : 1) * ((o.serve || o.kind === 'super') && o.q === 2 ? hum ? .9 : .5 : 1), a = Math.abs(e); // the beat tightens as a rally drags on
+    if ((o.dove || o.want) && hum && a > BEAT.perfect * w && e < 0) return 1; // a dive has to start early, so an early press is no mistake
     return a <= BEAT.perfect * w ? 2 : a <= BEAT.good * w ? 1 : 0; }
   // A press from a person, answered the moment it's made. Much too soon doesn't count, though each one makes the beat a little tighter.
-  tap(o, p, left) { if (left > EARLY) { if (left < .6) { o.fum = Math.min(2, (o.fum || 0) + 1); this.emit('soon', { p }); } return false; } o.press = -left; if (o.touch === 1 && this.short(p, o)) o.far = true; else this.emit('grade', { p, q: this.grade(p, o.press, o), e: o.press, serve: o === this.sv }); return true; }
+  tap(o, p, left) { if (left > EARLY) { if (left < .6) { if (o.hope && dist(p, o) > this.arms(o, true) + .3) return false; /* it may still turn into a dive */ o.hope = false; o.fum = Math.min(2, (o.fum || 0) + 1); this.emit('soon', { p }); } return false; } o.press = -left; if (o.touch === 1 && (this.short(p, o) || this.air(p) > Math.max(0, left) + .04)) o.far = true; else this.emit('grade', { p, q: this.grade(p, o.press, o), e: o.press, serve: o === this.sv }); return true; }
   // How close they have to be to get their arms to a first touch, and whether running can't get them there
-  arms(F, hum) { return 1.7 - Math.min(this.duel ? 1.2 : .85, F.pow * (this.duel ? 1.2 : hum && !this.humans[1 - F.team] ? .6 : .72)); }
+  arms(F, hum) { return 1.7 - Math.min(this.duel ? .95 : .85, F.pow * (this.duel ? .95 : hum && !this.humans[1 - F.team] ? .6 : .72)) - .4 * this.tired; }
   short(p, F) { if (p.state === 'dive') return dist(p, F) > (F.pow >= .5 ? 1.65 : 1.95) + Math.max(0, F.tc - this.t) * 11; return p.state === 'run' && F.tc < 1e8 && dist(p, F) > this.arms(F, this.humans[p.team]) + .1 + Math.max(0, F.tc - this.t) * p.st.speed * .85; }
   // Held for a blink when a person hasn't pressed yet, so a slightly late press still has time to land
   wait(tm) { if (this.humans[tm]) this.timeScale = Math.min(this.timeScale, .6); }
@@ -131,7 +137,7 @@ export class Match {
     const b = this.ball, F = this.flight, s = this.side(p.team), pow = F.pow, dove = p.state === 'dive' || p.state === 'recover', hard = pow >= .5, hum = this.humans[p.team], far = clamp(((F.run || 0) - 1.4) / 2.6, 0, 1); this.note(p); this.mark(p, dove ? 'pancake' : 'dig', q, e);
     let r = [1.3, .8, .25][q] + pow * [2.3, 1.0, .1][q], T = [1.18, 1.1, 1.02][q] + (dove ? .12 : 0), x = s * 1.7, z = clamp(b.z * .2, -1.5, 1.5);
     if (pow >= 1.8 && q < 2) { p.state = 'blown'; p.T = 1.1; const v = hyp(b.vx, b.vz) || 1; p.vx = b.vx / v * 9; p.vz = b.vz / v * 9; r = 7; T = .95; x = s * 8; this.emit('blown', { p }); }
-    else if (hard && this.r() < (dove ? this.duel ? .4 : .12 : 0) + (q === 0 ? (this.humans[p.team] && !this.humans[1 - p.team] ? .24 : this.duel ? .5 : .42) + pow * .5 : q === 1 && pow > (this.duel ? .6 : .9) ? this.duel ? .62 : hum ? .32 : .42 : 0) + (q < 2 ? (this.duel ? .5 : .4) * this.heat + (F.serve && F.q === 2 ? .36 + far * 1.1 : far * (F.serve ? .3 : .2)) * (hum ? .5 : 1) : 0)) { const big = F.serve && F.q === 2; r = big ? 4 : 3.2; T = big ? .82 : 1.3; x = s * (big ? 9 : 5.5); } // shanked
+    else if (hard && this.r() < (dove ? this.duel ? .4 : .12 : 0) + (q < 2 ? .45 * this.tired : 0) + (q === 0 ? (this.humans[p.team] && !this.humans[1 - p.team] ? .24 : this.duel ? .5 : .42) + pow * .5 : q === 1 && pow > (this.duel ? .6 : .9) ? this.duel ? .62 : hum ? .32 : .42 : 0) + (q < 2 ? (this.duel ? .5 : .4) * this.heat + (F.serve && F.q === 2 ? .36 + far * 1.1 : far * (F.serve ? .3 : .2)) * (hum ? .5 : 1) : 0)) { const big = F.serve && F.q === 2; r = big ? 4 : 3.2; T = big ? .82 : 1.3; x = s * (big ? 9 : 5.5); if (q === 2) { r = .9; T = 1.15; x = s * 2.7; } } // shanked. A perfect one only drifts
     else if (hum && F.aim) { x = F.aim.x; z = F.aim.z; }
     const a = this.r() * 6.283, k = Math.sqrt(this.r()) * r; x += Math.cos(a) * k; z += Math.sin(a) * k; if (q > 0) x = s * Math.max(.8, x * s); z = clamp(z, -RAIL_Z + .8, RAIL_Z - .8); x = clamp(x, -RAIL_X + 1, RAIL_X - 1);
     this.send(x, SET_H, z, T); b.spin = 0; b.trail = 0; if (hard) { this.stats[p.team].digs++; this.gain(p.team, [.02, .045, .09][q]); if (q === 2) this.stop = .05; } else if (q === 2) this.gain(p.team, .03);
@@ -220,6 +226,8 @@ export class Match {
     // off the tape, or into the net
     if (F.net && this.t >= F.net) { this.netHit(); return; }
     const X = this.missed; if (X) { if (this.t - X.t > .22) this.missed = null; else if (this.took(X.tm, 'pass') | this.took(X.tm, 'hit') | this.took(X.tm, 'dive')) { this.missed = null; this.emit('grade', { p: X.p, q: 0, e: .2 }); } }
+    if (F.hitter && F.touch === 3 && b.x * this.side(tm) < -BR && !['spike', 'tip', 'super'].includes(F.kind)) { this.plan('free', { pow: .15, by: this.last, q: 0 }); return; } // nobody hit it and it carried over
+    const o = 1 - tm; if (this.humans[o] && this.players[this.active[o]].state !== 'run') { this.took(o, 'pass'); this.took(o, 'hit'); this.took(o, 'dive'); } // a second tap up at the net isn't meant for what comes next
     this.think(F, h); this.blockers(h);
     if (F.who) { if (F.touch === 3 && F.hitter) this.attackStep(F, p, left, hum, h); else this.touchStep(F, p, left, hum, h); }
     if (this.flight === F && b.y <= BR + .02 && b.vy < 0) this.landed(F);
@@ -229,12 +237,13 @@ export class Match {
     if (this.passive === F.team) return;
     const tm = F.team, b = this.ball; if (F.touch > 3) return;
     if (hum && F.touch === 2) { const L = this.hitters(tm, p), o = left < .9 && L.length && this.choose(tm, L); this.aim[tm] = o ? { x: o.p.x, z: o.p.z, p: o.p } : null; }
-    if (hum) { if (F.press === null) { const a = this.took(tm, 'pass'), c = this.took(tm, 'hit'), d = F.touch === 2 && this.took(tm, 'dive'); if ((a || c || d) && this.tap(F, p, left)) F.btn = F.touch !== 2 || a ? 'pass' : d ? 'lob' : 'hit'; }
-      if (this.took(tm, 'dive') && p.state === 'run' && F.touch < 2) this.lunge(p, F); }
+    if (hum) { if (F.press === null) { const a = this.took(tm, 'pass'), c = this.took(tm, 'hit'), d = this.took(tm, 'dive'); if (F.touch !== 2 && (a || c || d) && left > EARLY && left < .8 && dist(p, F) > this.arms(F, true) + .3 + this.legs(p, F, left) * .75) F.want = true; else if (F.touch !== 2 && (a || c || d) && left > EARLY) F.hope = true; /* still running at it: go the moment it's clear the legs won't make it */ if ((F.want || F.hope) && this.reach(F, left)) F.btn = 'pass'; else if (F.want && left <= EARLY) { this.tap(F, p, left); F.btn = 'pass'; } else if (F.hope && left <= EARLY && !a && !c && !d) { F.hope = false; this.tap(F, p, EARLY + .001); } /* the legs made it: the press still counts */ else if ((a || c || d) && !(F.want && left > EARLY) && (F.touch !== 2 && this.reach(F, left) || this.tap(F, p, left))) F.btn = F.touch !== 2 || a ? 'pass' : d ? 'lob' : 'hit'; }
+      else if (F.touch !== 2 && !F.dove && !F.got) this.reach(F, left); /* pressed on the run, and the legs aren't going to make it after all */ p = F.who; }
     else if (F.ai && F.press === null && !F.ai.miss && left <= F.ai.err) { F.press = F.ai.err; F.btn = F.ai.dump && Math.abs(p.x) < 3 ? 'hit' : F.ai.lob ? 'lob' : 'pass'; }
     if ((F.touch === 2 || !hum && F.ai.dive) && p.state === 'run' && left < .3 && left > 0 && dist(p, F) > 1.25 + left * p.st.speed * .9 && dist(p, F) < 4) this.lunge(p, F);
-    if (this.t < F.tc) return; if (F.touch === 1 && F.out && (hum ? F.press === null : F.ai.leave)) return; let who = F.got || null; if (!who) for (const q of this.mates(tm)) if (q !== this.last || F.fresh) { if (q.state === 'down' || q.state === 'blown' || q.h > .3) continue; const r = q.state === 'dive' || q.state === 'recover' && q.T > .25 ? (F.pow >= .5 ? this.duel ? 1.45 : 1.65 : 1.95) + (hum && F.press !== null && !F.far && this.grade(q, F.press, F) ? this.duel ? .15 : .6 : 0) : F.touch === 1 ? this.arms(F, hum) + (hum && F.press !== null && !F.far && this.grade(q, F.press, F) ? this.duel ? .2 : .45 : 0) : 1.5; /* if they were told it was good, it's good */ if (hyp(q.x - b.x, q.z - b.z) < r && b.y < (F.touch === 2 ? 2.75 : 1.5)) { who = q; if (q === p) break; } }
+    if (this.t < F.tc) return; if (F.touch === 1 && F.out && (hum ? F.press === null : F.ai.leave)) return; let who = F.got || null; if (!who) for (const q of this.mates(tm)) if (q !== this.last || F.fresh) { if (q.state === 'down' || q.state === 'blown' || q.h > .3) continue; const r = q.state === 'dive' || q.state === 'recover' && q.T > .25 ? (F.pow >= .5 ? this.duel ? 1.45 - .4 * this.tired : 1.65 : 1.95) + (hum && F.press !== null && !F.far && this.grade(q, F.press, F) ? this.duel ? .15 : .6 : 0) : F.touch === 1 ? this.arms(F, hum) + (hum && F.press !== null && !F.far && this.grade(q, F.press, F) ? this.duel ? .2 : .45 : 0) : 1.5; /* if they were told it was good, it's good */ if (hyp(q.x - b.x, q.z - b.z) < r && b.y < (F.touch === 2 ? 2.75 : 1.5)) { who = q; if (q === p) break; } }
     if (!who) { if (hum && F.touch === 1 && !F.told && this.t > F.tc + .03) { F.told = true; this.emit('far', { p }); } return; } if (F.press === null && this.t < F.tc + LATE && b.y > BR + .12) { F.got = who; this.wait(tm); return; } if (hum && F.press === null) this.missed = { tm, t: this.t, p: who };
+    if (F.dove && this.t < F.flung + .11 && b.y > BR + .1 && b.vy < 0) { F.got = who; return; } // a late dive: the ball drops the last bit onto the hands
     const q = F.press === null ? 0 : this.grade(who, F.press, F), e = F.press === null ? .3 : F.press, low = who.state === 'dive' || who.state === 'recover' || b.y < 1.2;
     if (F.touch === 1) this.dig(who, q, F.press === null ? undefined : e); else if (F.touch === 2) { if (F.btn === 'hit' && Math.abs(who.x) < 4.5 && !low) this.dump(who, q, e); else if (low && F.touch === 2) this.save(who, q); else this.set(who, q, F.press === null ? undefined : e, F.btn !== 'pass'); } else this.lob(who, q);
   }
@@ -264,8 +273,15 @@ export class Match {
   leap(F, p) {
     const tm = p.team, s = this.side(tm), b = this.ball, T = .66, H = 2.8; this.meter[tm] = 0; this.jump(p, H, T, 'leap'); p.lt = 0; const x = s * 1.5, z = clamp(F.z, -3, 3); p.vx = (x + s * .62 - p.x) / T; p.vz = (z - p.z) / T; this.send(x, REACH + H, z, T); F.tc = this.t + T; F.x = x; F.z = z; F.press = null; F.net = 0; F.ai && (F.ai.err *= .6); F.jumped = this.t; b.trail = 1; this.emit('leap', { p }); for (const q of this.mates(tm)) { const d = dist(p, q); if (q !== p && d < 2.2 && q.h <= 0) { q.vx += (q.x - p.x) / (d || 1) * 7 + s * 2; q.vz += (q.z - p.z) / (d || 1) * 7; } }
   }
-  lunge(p, F) { const dx = F.x - p.x, dz = F.z - p.z, d = hyp(dx, dz) || 1, v = clamp((d - 1.2) / Math.max(.14, F.tc - this.t) * 1.15, .8, 12.5); // just far enough that the hands get under it
-    p.state = 'dive'; p.T = .34; p.vx = dx / d * v; p.vz = dz / d * v; p.turn = Math.atan2(dz, dx); this.emit('dive', { p }); }
+  // Pass with nobody close enough to get their arms to it, and whoever's nearest throws themselves at it, the way a slide tackle finds the ball
+  legs(p, F, left) { return Math.max(0, left - Math.max(0, F.t0 + F.auto - this.t)) * p.st.speed * (this.duel ? .62 : .7); } // how much ground they'll cover in time
+  reach(F, left) {
+    if (left > LUNGE || left < -LATE || F.tc > 1e8 || F.out && F.press === null && left > EARLY || F.who.state !== 'run' || dist(F.who, F) < this.arms(F, true) + .1 + this.legs(F.who, F, left)) return false; const tm = F.team, R = (F.pow >= .5 ? this.duel ? 1.45 - .4 * this.tired : 1.65 : 1.95) + Math.max(0, left) * 11; let who = null, best = 1e9;
+    for (const q of this.mates(tm)) { if (q === this.last && !F.fresh || q.state !== 'run' || q.h > 0) continue; const d = dist(q, F) - (q === F.who ? .5 : 0); if (d < best) { best = d; who = q; } }
+    if (!who || dist(who, F) > Math.min(FULL, R + 1)) return false; const first = F.press === null; F.who = who; this.active[tm] = who.id; F.dove = true; F.far = dist(who, F) > R; F.flung = this.t; if (first) { F.press = -left; if (!F.far) this.emit('grade', { p: who, q: this.grade(who, F.press, F), e: F.press, dive: true }); } this.lunge(who, F); return true;
+  }
+  lunge(p, F) { const dx = F.x - p.x, dz = F.z - p.z, d = hyp(dx, dz) || 1, v = clamp((d - (this.duel ? 1.3 : 1.42)) / Math.max(.14, F.tc - this.t) * 1.15, .8, 12.5); // just far enough that the hands get under it
+    p.state = 'dive'; p.T = clamp(F.tc - this.t + .05, .34, .5); p.vx = dx / d * v; p.vz = dz / d * v; p.turn = Math.atan2(dz, dx); this.emit('dive', { p }); }
 
   // ---------- the net
   blockers(h) {
@@ -288,8 +304,9 @@ export class Match {
     const b = this.ball, inside = Math.abs(b.x) <= HX + BR * .5 && Math.abs(b.z) <= HZ + BR * .5, half = b.x < 0 ? 0 : 1; let win; if (F.fault) win = 1 - F.team; else win = inside ? 1 - half : 1 - this.lastTeam;
     const A = this.lastHit, sky = A && A.pts === 2 && A.by.team === win && A.cross === this.crossings, shank = sky || A && A.by && A.by.team === win && this.lastTeam !== win && this.touches <= 1 && !F.fault, by = F.by && F.by.team === win && inside ? F.by : shank ? A.by : null, pts = by && (F.kind === 'super' ? F : shank ? A : {}).pts || 1; let how = 'error'; if (F.stuffed && by) { how = 'block'; this.stats[win].blocks++; } else if ((F.serve || shank && A.serve) && by) { how = 'ace'; this.stats[win].aces++; this.gain(win, .12); } else if (by) { how = 'kill'; this.stats[win].kills++; } if (!inside && !by) how = 'out';
     this.score[win] += pts; this.longest = Math.max(this.longest, this.crossings); this.streak[win]++; this.streak[1 - win] = 0; this.gain(1 - win, .06); this.wonBy = win; this.hero = by || (how === 'error' || how === 'out' ? null : this.mates(win)[0]); this.how = how; if (this.serving !== win) { this.serving = win; this.server[win]++; }
-    this.emit('floor', { x: b.x, z: b.z, v: -b.vy, inside }); b.dead = true; b.trail = 0; this.flight = null; this.aim = [null, null]; const [a, c] = this.score, top = Math.max(a, c), lead = Math.abs(a - c), end = !this.practice && (top >= this.points && lead >= 2 || top >= this.points + 6 && lead >= 1);
-    this.emit('point', { team: win, pts, how, by, inside, rally: this.crossings, end, fault: !!F.fault, net: F.kind === 'net' || !!F.fault }); this.phase = 'point'; this.phaseT = end ? 2.2 : how === 'kill' || how === 'block' || how === 'ace' ? 1.6 : 1.15; this.nextZ = (this.r() - .5) * 3; this.over = end; if (pts === 2) this.phaseT += .7; this.flush();
+    // how hard it was hit into the sand: 3 for a Skyline Spike, 2 for a perfect hit, 1 for the rest
+    const slam = F.kind === 'super' ? 3 : F.kind === 'spike' ? (F.pow >= 1.2 ? 2 : F.pow > .6 ? 1 : 0) : F.kind === 'stuff' || F.kind === 'serve' && F.pow >= .8 ? 1 : 0; this.emit('floor', { x: b.x, z: b.z, v: -b.vy, dx: b.vx, dz: b.vz, inside, slam }); if (slam) { this.stop = [0, .035, .075, .13][slam]; if (slam > 1) for (const q of this.players) { const d = dist(q, b); if (d < 2.6 && q.state === 'run') { const k = (slam > 2 ? 6 : 4) * (1 - d / 3); q.vx += (q.x - b.x) / (d || 1) * k; q.vz += (q.z - b.z) / (d || 1) * k; q.act = 'flinch'; q.actT = 0; q.actQ = slam; } } } b.dead = true; b.trail = 0; this.flight = null; this.aim = [null, null]; const [a, c] = this.score, top = Math.max(a, c), lead = Math.abs(a - c), end = !this.practice && (top >= this.points && lead >= 2 || top >= this.points + 6 && lead >= 1);
+    this.emit('point', { team: win, pts, how, by, inside, rally: this.crossings, end, fault: !!F.fault, net: F.kind === 'net' || !!F.fault }); this.phase = 'point'; this.phaseT = end ? 2.2 : how === 'kill' || how === 'block' || how === 'ace' ? 1.6 : 1.15; this.nextZ = (this.r() - .5) * 3; this.over = end; if (pts === 2) this.phaseT += .7; else if (slam > 1) this.phaseT += .2; this.flush();
     if (!end) { const need = Math.max(this.points, Math.min(a, c) + 2); this.matchPoint = [0, 1].findIndex(i => this.score[i] >= need - 1 && this.score[i] > this.score[1 - i]); }
   }
   after(h) { this.phaseT -= h; if (this.over) { const cx = this.side(this.wonBy) * 4.4; for (const q of this.mates(this.wonBy)) if (q.state === 'run') this.seek(q, cx + (q.idx - 1.5) * 1.6, q.idx % 3 ? 1.4 : .4, .75, h); } if (this.phaseT < .95 && !this.over && !this.practice) { const q = this.mates(this.serving)[this.server[this.serving] % 4]; if (q.state === 'run' && (q !== this.hero || this.phaseT < .5)) this.seek(q, this.side(this.serving) * (HX + 1.7), this.nextZ, 1.15, h); this.formation(h, this.phaseT > .5 ? this.hero : q, .8); } if (this.phaseT > 0) return; if (this.practice) { this.phase = 'rest'; return; } if (this.over) { this.phase = 'end'; this.emit('end', { team: this.wonBy }); } else this.setServe(); }
