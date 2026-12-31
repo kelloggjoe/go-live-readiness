@@ -1,7 +1,7 @@
 // Is there one trick that always wins, or a habit that ruins you? Plays the same person with different habits. node test/styles.mjs [matches] [level]
 import { Match } from '../lib/sim.js'; import { Bot } from './bot.mjs'; import { pathToFileURL } from 'node:url';
 export const STYLES = {
-  mix: {}, 'no stick': { still: 1 }, 'holds a diagonal': { lean: 1 }, 'always deep': { ax: 1, az: 0 }, 'always up': { ax: 0, az: -1 }, 'always corner': { ax: .8, az: -.8 }, 'always tips': { tip: 1 }, 'tips a third': { tip: .33 }, 'dumps on two': { dump: 1 }, 'never jumps': { stay: 1 }, 'never blocks': { noblock: 1 }, 'safe serve': { soft: 1 }, 'mashes': { mash: 1 },
+  mix: {}, 'no stick': { still: 1 }, 'holds a diagonal': { lean: 1 }, 'always deep': { ax: 1, az: 0 }, 'always up': { ax: 0, az: -1 }, 'always corner': { ax: .8, az: -.8 }, 'always bounces it': { ax: -1, az: 0 }, 'always short corner': { ax: -.75, az: .75 }, 'always tips': { tip: 1 }, 'tips a third': { tip: .33 }, 'dumps on two': { dump: 1 }, 'never jumps': { stay: 1 }, 'never blocks': { noblock: 1 }, 'safe serve': { soft: 1 }, 'mashes': { mash: 1 },
 };
 export class Styled extends Bot {
   constructor(m, tm, o) { super(m, tm, o); this.S = o; this.n = 0; }
