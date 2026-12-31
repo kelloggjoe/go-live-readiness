@@ -11,4 +11,10 @@ export class Bot {
     if (c.kind === 'serve') { if (this.t > this.wait) go('hit'); return; }
     if (c.kind === 'wait' || c.out || c.pressed) return; if (c.left <= (c.dive ? .22 + this.e : this.e)) go(c.kind === 'set' && this.lob ? 'dive' : c.kind === 'dig' || c.kind === 'set' ? 'pass' : c.kind === 'jump' && c.full ? 'dive' : c.kind === 'swing' && c.tip && this.tip ? 'dive' : 'hit');
   }
+  // What a learner would do for the drills that need something particular. Called after step.
+  drill(name, c) {
+    const m = this.m, I = m.input[this.tm], s = m.side(this.tm), F = m.flight; if (name === 'Bouncing it' && (c?.kind === 'swing' || c?.kind === 'jump')) { I.x = c.kind === 'swing' ? s : 0; I.z = 0; }
+    if (name === 'Swinging on two' && F?.team === this.tm) { if (F.touch === 2) { const t = m.t - F.t0; for (const k in this.off) { this.off[k] = 0; I[k] = false; } I.hit = t > .3 && t < .36; } }
+    if (name === 'Dropping off' && F && F.team !== this.tm) { for (const k in this.off) { this.off[k] = 0; I[k] = false; } I.x = s; I.z = 0; }
+  }
 }

@@ -5,9 +5,12 @@ export const DRILLS = [
   { name: 'Lob set', need: 1, say: k => `Pass it, then ${k('dive')} to float it. They jump higher and hit through the block`, feed: 'in', hit: e => e.type === 'set' && e.lob && e.q > 0 },
   { name: 'Back row', need: 1, say: () => `Pass it, then point away from the net as you set. The one at the back takes it`, feed: 'in', hit: e => e.type === 'set' && !e.lane && e.q > 0 },
   { name: 'Hitting', need: 2, say: k => `${k('hit')} to jump, ${k('hit')} again when the ring reaches the ball. Aim with the stick`, feed: 'up', hit: e => e.type === 'spike' && e.q > 0 },
+  { name: 'Bouncing it', need: 1, say: k => `Jump, hold back toward your own side, and hit it right on the beat`, feed: 'up', hit: e => e.type === 'spike' && e.short && e.q > 1 },
+  { name: 'Swinging on two', need: 1, say: k => `Pass it, press ${k('hit')} early instead of setting, then ${k('hit')} again to swing`, feed: 'in', hit: e => e.type === 'spike' && e.two },
   { name: 'Tipping', need: 1, say: k => `Jump with ${k('hit')}, then ${k('dive')} up there to drop it over the block`, feed: 'up', hit: e => e.type === 'tip' },
   { name: 'Serving', need: 2, say: k => `${k('hit')} to throw it up, ${k('hit')} again as the ring closes. The closer you are, the harder it goes`, feed: 'serve', hit: e => e.type === 'serve' && e.q > 0 },
   { name: 'Blocking', need: 1, say: k => `Pick a side, line up with the hitter and press ${k('hit')} when the ring closes`, feed: 'foe', hit: e => e.type === 'stuff' || e.type === 'touch' },
+  { name: 'Dropping off', need: 1, say: k => `Hold away from the net to back off it, then ${k('pass')} to dig the hit`, feed: 'foe', hit: e => e.type === 'dig' && e.off },
   { name: 'Diving', need: 1, say: k => `This one's too far to run to. Press ${k('pass')} a little early and you'll dive for it`, feed: 'wide', hit: e => e.type === 'dig' && e.dove },
   { name: 'Skyline Spike', need: 1, say: k => `The meter's full. Press ${k('dive')} instead of jumping, then ${k('hit')} when the ring closes`, feed: 'up', full: true, hit: e => e.type === 'super' && e.q > 0 },
 ];
