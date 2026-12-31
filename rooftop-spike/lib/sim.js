@@ -10,6 +10,7 @@ export const DIG_H = .95, SET_H = 2.5, REACH = 2.82; // height the ball is met a
 export const JUMP_T = .42, JUMP_H = 1.38, BLOCK_T = .33, BLOCK_H = 1.15, BLOCK_REACH = 2.62;
 export const BACK_X = 3.4, WING = 3.2, HIGH = 1.2; // and how much higher they get off a lob
                       // where the back-row attacker hits from
+const SLOW = .2; // game seconds before contact that an open, perfect set goes into slow motion
 const HANG = .24, SAVE = .15, LAG = .9; // with auto pass off, real seconds a ball nobody has pressed for waits, when a press stops being any good, and how strictly late is judged
 export const LATE = .085, EARLY = .24;           // you can still press this long after the beat, and a press this far ahead of it counts
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, hyp = Math.hypot, lerp = (a, b, u) => a + (b - a) * u, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -188,7 +189,7 @@ export class Match {
   stick(tm) { const I = this.input[tm], m = Math.max(Math.abs(I.x), Math.abs(I.z)), r = Math.min(1, hyp(I.x, I.z)) / (m || 1); return { x: -I.x * this.side(tm) * r, z: I.z * r }; }
   target(tm, kind) {
     const s = -this.side(tm), { x: d, z } = (kind === 'serve' ? this.sv.hand : this.flight?.touch === 3 && this.flight.hand) || this.stick(tm); if (kind === 'tip') { const S = this.stick(tm), now = S.x || S.z ? .75 : 0, D = lerp(d, S.x, now), Z = lerp(z, S.z, now); return { x: s * (D < 0 ? lerp(2.2, 1.3, -D) : lerp(2.2, 5.2, D)), z: Z * (this.hz - .4) }; } /* a tip is all wrist: it goes where the stick is right now */
-    if (kind === 'serve') return { x: s * (6.3 + d * 2.2) * this.k, z: z * (this.hz - .5) }; return { x: s * (d < 0 ? lerp(6.2 * this.k, 3.3, -d) : lerp(6.2 * this.k, this.hx - .25, d)), z: z * (this.hz - .25) };
+    if (kind === 'serve') { const c = 1 - .12 * Math.abs(d * z); return { x: s * (6.3 + d * 2.2 * c) * this.k, z: z * (this.hz - .6) * c }; } /* the very corner is out of reach from back there */ return { x: s * (d < 0 ? lerp(6.2 * this.k, 3.3, -d) : lerp(6.2 * this.k, this.hx - .25, d)), z: z * (this.hz - .25) };
   }
   // The emptiest spot, seen as well as this level sees it
   gap(tm, kind) {
@@ -294,6 +295,8 @@ export class Match {
     const own = hum && !this.autopass && p.state === 'jump'; if (own && F.told) return; if (own && F.hung && F.press === null) left = -F.hung * LAG;
     if (hum) { this.aim[tm] = this.target(tm, 'spike'); if (F.press === null) { const hit = this.took(tm, 'hit'), tip = this.took(tm, 'pass') | this.took(tm, 'dive'); if ((hit || tip) && this.tap(F, p, left)) F.tip = !!tip && !hit; } } else if (F.press === null && left <= F.ai.err) { F.press = F.ai.err; F.tip = F.ai.tip && p.state === 'jump'; }
     if (p.state === 'leap') this.timeScale = this.t < F.tc ? .5 : 1;
+    // A perfect set with nobody going up to meet it: time slows as they hang there and pick a spot
+    else if (hum && F.q === 2 && F.press === null && this.t < F.tc && left < SLOW && !this.mates(1 - tm).some(o => o.state === 'block')) { this.timeScale = lerp(1, .3, clamp((SLOW - left) / .05, 0, 1)); if (!F.hush) { F.hush = true; this.emit('hush', { p }); } }
     if (F.miss) { if (p.h <= 0) p.state = 'run'; return; } if (this.t < F.tc) return; const near = hyp(p.x - b.x, p.z - b.z) < 1.5; if (!near) return;
     if (F.press !== null) this.attack(p, F.hung > SAVE ? 0 : this.grade(p, F.press, F), F.press, F.tip); else if (own) { F.slow = .3; this.hang(F); if (F.hung >= HANG) { F.told = true; this.emit('drop', { p }); } } else if (this.t <= F.tc + LATE) this.wait(tm); else { if (hum) this.missed = { tm, t: this.t, p }; if (p.state === 'leap') this.attack(p, 1, .1, false); else this.roll(p); }
   }
