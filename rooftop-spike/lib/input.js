@@ -7,7 +7,7 @@ const LEFT = { up: ['KeyW'], dn: ['KeyS'], lt: ['KeyA'], rt: ['KeyD'], pass: ['K
 const RIGHT = { up: ['ArrowUp'], dn: ['ArrowDown'], lt: ['ArrowLeft'], rt: ['ArrowRight'], pass: ['Comma'], hit: ['Period'], dive: ['Slash'] };
 const USED = new Set([...Object.values(SOLO), ...Object.values(LEFT), ...Object.values(RIGHT)].flat());
 let release = () => {}, playing = () => false, device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys', shake = true;
-const NAMES = { keys: { pass: 'J', hit: 'K', dive: 'L' }, pad: { pass: 'A', hit: 'X', dive: 'B' }, touch: { pass: 'Pass', hit: 'Hit', dive: 'Dive' } }, TWO = [{ pass: 'F', hit: 'G', dive: 'H' }, { pass: ',', hit: '.', dive: '/' }];
+const NAMES = { keys: { pass: 'J', hit: 'K', dive: 'L' }, pad: { pass: 'A', hit: 'X', dive: 'B' }, touch: { pass: 'Pass', hit: 'Hit', dive: 'Lob' } }, TWO = [{ pass: 'F', hit: 'G', dive: 'H' }, { pass: ',', hit: '.', dive: '/' }];
 export const label = (k, two = false, tm = 0) => two ? (pads().length > 1 || pads().length && tm ? NAMES.pad : TWO[tm])[k] : NAMES[device][k];
 export const kindOf = () => device;
 export const setRumble = v => { shake = v; };

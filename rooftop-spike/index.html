@@ -35,11 +35,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .sky::before{content:"";position:absolute;inset:3px;border-radius:4px;background:var(--c);transform:scaleX(var(--meter,0));transition:transform .25s var(--out)}.sky.l::before{transform-origin:0 50%}.sky.t::before{transform-origin:100% 50%}
 .sky.full{box-shadow:0 0 0 3px #fff;animation:beat 1s ease-in-out infinite}.sky.full::before{background:repeating-linear-gradient(115deg,var(--c) 0 9px,#fff 9px 15px);background-size:200% 100%;animation:slide 1.2s linear infinite}@keyframes slide{to{background-position:-34px 0}}
 .board .r::before,.board .p::before{content:"";width:13px;height:13px;border-radius:50%;background:#fff;margin:0 -8px;scale:0;transition:scale .25s var(--spring)}.board .serve::before{scale:1}
-/* what to press, over the player who should press it */
-.hint{position:fixed;left:0;top:0;z-index:1;pointer-events:none;will-change:transform}.hint>span{position:absolute;left:0;bottom:0;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:5px 14px 5px 5px;border-radius:24px;background:var(--jet);color:#fff;white-space:nowrap;font:17px/1 var(--fit);letter-spacing:.02em}
-.hint kbd{display:grid;place-items:center;min-width:34px;height:34px;border-radius:17px;background:#fff;color:var(--jet);font:19px/1 var(--fit);padding:2px 0 0}.hint.word kbd{display:none}.hint.word>span{padding-left:14px;min-height:40px}.hint.word.ripe>span{background:var(--green);color:var(--jet)}.hint.ripe kbd{background:var(--green);scale:1.1}.hint.no>span{background:var(--red)}.hint.no kbd{display:none}.hint.no>span{padding-left:14px;min-height:44px}.hint em{display:flex;align-items:center;gap:8px;font-style:normal;margin-left:4px}.hint em[hidden]{display:none}.hint.word em::before{content:'or';color:var(--soft)}.hint.big>span{background:var(--blue)}.hint.dot kbd{font:700 40px/20px Arial,sans-serif;padding:0 0 13px}
 #drillC{display:block}
-body:not(.live) :is(.hint,#pops){display:none}
+body:not(.live) #pops{display:none}
 #pops b{position:fixed;z-index:2;translate:-50% -100%;font:400 30px/1 var(--fit);letter-spacing:.02em;color:#fff;-webkit-text-stroke:.2em var(--jet);paint-order:stroke fill;pointer-events:none;animation:rise2 .8s var(--out) both}#pops .kmh{font-size:34px;animation-duration:1s}#pops .kmh.q2{font-size:44px}#pops .kmh small{font-size:.5em;margin-left:.25em}#pops .q2{color:var(--green);font-size:38px}#pops .q0{color:#ff8a94;font-size:26px}@keyframes rise2{0%{opacity:0;transform:translateY(16px) scale(.4) rotate(-8deg)}18%{opacity:1;transform:translateY(-4px) scale(1.12) rotate(2deg)}30%{transform:translateY(-8px)}75%{opacity:1}100%{opacity:0;transform:translateY(-34px)}}
 .sys{position:fixed;z-index:2;top:max(16px,env(safe-area-inset-top));right:18px;display:flex;gap:8px}
 .sys button{width:52px;height:52px;border-radius:50%;background:var(--jet);display:grid;place-items:center}.sys button:hover{background:var(--blue)}.sys svg{width:22px;height:22px}
@@ -167,10 +164,10 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
 <canvas id="view" aria-label="Rooftop volleyball match"></canvas>
 <div id="hud" hidden>
   <div class="board" id="board" aria-live="off"><div class="r" id="b0"><small id="n0">RAC</small><span id="s0">0</span></div><time id="clock">to 11</time><div class="p" id="b1"><small id="n1">PIG</small><span id="s1">0</span></div><i class="sky l" id="m0" style="--c:var(--ga)"></i><i class="sky t" id="m1" style="--c:var(--gb)"></i></div>
-  <div id="pops"></div><div class="hint" id="hint0" hidden><span><kbd id="hintK0"></kbd><b id="hintS0"></b><em id="hintB0" hidden><kbd id="hintJ0"></kbd><b id="hintT0"></b></em></span></div><div class="hint" id="hint1" hidden><span><kbd id="hintK1"></kbd><b id="hintS1"></b><em id="hintB1" hidden><kbd id="hintJ1"></kbd><b id="hintT1"></b></em></span></div>
+  <div id="pops"></div>
   <div class="drill" id="drill" hidden><b id="drillN"></b><span id="drillS"></span><em id="drillC"></em></div>
   <div class="tag" id="tag" hidden>Replay</div>
-  <div class="pad" id="pad" hidden><div class="zl"><div class="stick"><i></i></div></div><div class="zr"><button class="q" id="padPass" data-k="pass">Pass</button><button class="s" id="padHit" data-k="hit">Hit</button><button class="h" id="padDive" data-k="dive">Dive</button></div></div>
+  <div class="pad" id="pad" hidden><div class="zl"><div class="stick"><i></i></div></div><div class="zr"><button class="q" id="padPass" data-k="pass">Pass</button><button class="s" id="padHit" data-k="hit">Hit</button><button class="h" id="padDive" data-k="dive">Lob</button></div></div>
 </div>
 <div class="call" id="call" role="status"></div>
 <div class="sys"><button id="mute" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 3V5L6 8z"/><path id="waves" d="M13 7.5a4 4 0 010 5M15.5 5a8 8 0 010 10"/></svg></button><button id="pause" aria-label="Pause" hidden><svg viewBox="0 0 20 20" fill="currentColor"><path d="M5 4h3.5v12H5zM11.5 4H15v12h-3.5z"/></svg></button></div>
@@ -210,7 +207,6 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <fieldset class="row" data-opt="music"><legend>Music</legend><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">High</button></fieldset>
   <fieldset class="row" data-opt="fx"><legend>Sound effects</legend><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">High</button></fieldset>
   <fieldset class="row" data-opt="replays"><legend>Replays</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
-  <fieldset class="row" data-opt="hints"><legend>Button hints</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="assist"><legend>Run for me</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="shake"><legend>Camera shake</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="rumble"><legend>Vibration</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
@@ -223,11 +219,12 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <table id="keys"></table>
   <ul>
     <li><b>Timing.</b> A ring closes on every ball. Press as it gets there. Green is perfect.</li>
+    <li><b>Diving.</b> Press pass when the ball is out of reach and whoever's closest dives for it. Press a little early.</li>
     <li><b>Serving.</b> Throw it up, then hit it as the ring closes. The closer you get, the harder it goes.</li>
     <li><b>Setting.</b> Three attackers run in. Point at a wing, or away from the net for the back row. A quick set beats the block. A lob takes longer, but they jump higher and hit through it.</li>
     <li><b>Hitting.</b> Aim with the stick. Time it perfectly to hit it hard, or tip it over the block. They remember where you've been hitting.</li>
     <li><b>Blocking.</b> You can't cover all three. Get there before the set goes up and you reach further. Jump as the ring closes.</li>
-    <li><b>Skyline Spike.</b> Good touches fill the meter under your score. When it's full, press dive instead of jumping. A perfect one counts for two.</li>
+    <li><b>Skyline Spike.</b> Good touches fill the meter under your score. When it's full, press lob instead of jumping. A perfect one counts for two.</li>
     <li><b>Red cross.</b> It's landing out. Leave it alone.</li>
   </ul>
   <button class="go close">Got it</button>

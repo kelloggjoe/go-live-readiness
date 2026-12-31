@@ -28,8 +28,9 @@ export class Camera {
     if (this.push > .01) { const c = lp || this.lp; this.lp = c; if (c) { const u = this.push * .72; K.lerp(this.v1.set(c.x * .8, 4.1, c.z * .6), u); P.lerp(this.v2.set(c.x * .5 - e * 3, 5.6, 18.5), u); k = 7; } }
     else if (live && F && F.kind === 'super') k = 5;
     // whoever won it gets a moment, close enough to see them enjoy it
-    const on = M.phase === 'point' && M.hero && M.phaseT > .45 && !this.calm && !this.upright; if (on && !this.hug) this.star = { x: M.hero.x, z: M.hero.z }; this.hug = clamp((this.hug || 0) + (on ? dt / .5 : -dt / .5), 0, 1);
+    this.hold = Math.max(0, (this.hold || 0) - dt); const on = !this.hold && M.phase === 'point' && M.hero && M.phaseT > .45 && !this.calm && !this.upright; if (on && !this.hug) this.star = { x: M.hero.x, z: M.hero.z }; this.hug = clamp((this.hug || 0) + (on ? dt / .5 : -dt / .5), 0, 1);
     if (this.hug > 0) { const p = this.star, u = ease(this.hug); k = 3.2 + 2 * u; K.lerp(this.v1.set(p.x * .9, 2.2, p.z), .92 * u); P.lerp(this.v2.set(p.x * .85, 3.6, p.z + 10.5), .85 * u); }
+    if (this.hold > 0 && this.hit?.k && !this.calm) { K.x += (this.hit.x - K.x) * this.hit.k; P.x += (this.hit.x - P.x) * this.hit.k * .6; k = Math.max(k, 6); } // look where it landed
     this.go(P, K, dt, k, cut, fov);
   }
   v1 = new T.Vector3(); v2 = new T.Vector3();
@@ -49,5 +50,6 @@ export class Camera {
     else { P.set(s * (HX + 7.5), 5.4, clamp(L.z, -3, 3) * .4 + 5); K.set(b.x * .75 + lx * .1, .7 + b.y * .42, b.z * .65 + L.z * .1); } // from behind whoever got beaten
     this.go(P, K, dt, k, false, this.base + (tall ? 0 : 1));
   }
-  apply(dt) { this.shake *= Math.exp(-dt * 8); const j = () => (Math.random() - .5) * this.shake; this.cam.position.set(this.pos.x + j(), Math.max(.6, this.pos.y + j()), this.pos.z); this.cam.lookAt(this.look); }
+  kick = 0; drop = 0; // a thump through the ground: the view drops and springs back
+  apply(dt) { this.shake *= Math.exp(-dt * 8); for (let i = 0, h = Math.min(dt, .05) / 4; i < 4; i++) { this.kick += (-520 * this.drop - 22 * this.kick) * h; this.drop += this.kick * h; } const j = () => (Math.random() - .5) * this.shake; this.cam.position.set(this.pos.x + j(), Math.max(.6, this.pos.y + j() + this.drop), this.pos.z); this.look.y += this.drop; this.cam.lookAt(this.look); this.look.y -= this.drop; }
 }

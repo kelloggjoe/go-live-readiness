@@ -61,7 +61,7 @@ export function play(e, M) {
     case 'touch': tone(240, 120, .08, 'sine', .45); hiss(1300, .05, .4); break;
     case 'net': hiss(520, .16, .5); hiss(2300, .1, .16); break;
     case 'tape': hiss(900, .1, .5); tone(420, 300, .1, 'triangle', .18); roar(.1, .5); break;
-    case 'floor': tone(120, 42, .16, 'sine', Math.min(.9, .35 + e.v * .03)); hiss(480, .2, Math.min(.9, .3 + e.v * .035)); hiss(2800, .22, .16, t + .02); break;
+    case 'floor': if (e.slam) { const n = e.slam; tone(95 + 20 * n, 30, .2 + .12 * n, 'sine', Math.min(.95, .55 + .16 * n)); tone(60, 26, .25 + .15 * n, 'triangle', .2 + .15 * n); hiss(300, .16 + .1 * n, .5 + .15 * n); hiss(1700, .3 + .12 * n, .22 + .08 * n, t + .03); hiss(3800, .5, .05 * n, t + .12); if (n > 1) roar(.1 + .05 * n, .7); break; } tone(120, 42, .16, 'sine', Math.min(.9, .35 + e.v * .03)); hiss(480, .2, Math.min(.9, .3 + e.v * .035)); hiss(2800, .22, .16, t + .02); break;
     case 'bounce': tone(110, 60, .07, 'sine', Math.min(.3, e.v * .05)); hiss(600, .07, Math.min(.25, e.v * .04)); break;
     case 'rail': tone(220, 130, .09, 'square', .1); hiss(900, .06, .25); break;
     case 'jump': case 'blockjump': hiss(700, .1, .18); tone(180, 340, .1, 'sine', .12); break;

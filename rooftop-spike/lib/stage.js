@@ -41,9 +41,12 @@ export class Stage {
     for (const e of [-1, 1]) { add(G, 'b', 0x292d35, e * 12.4, .15, -RAIL_Z - 1.15, 3.4, .5, .9); add(G, 'b', e < 0 ? 0xf52232 : 0x175cff, e * 11.2, .62, -RAIL_Z - 1.15, .9, .5, .7); add(G, 'b', 0xffffff, e * 11.2, .9, -RAIL_Z - 1.15, .94, .1, .74); add(G, 'b', 0xffffff, e * 12.9, .45, -RAIL_Z - 1.1, .9, .14, .7); add(G, 'b', e < 0 ? 0xf52232 : 0x175cff, e * 12.9, .54, -RAIL_Z - 1.1, .92, .05, .3); }
     const m = new T.Mesh(gather(G), paint); m.castShadow = m.receiveShadow = true; w.add(m); this.boards(); const n = 200, geoD = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); // footprints that build up as people play
     this.prints = new T.InstancedMesh(geoD, new T.MeshBasicMaterial({ map: dent(), transparent: true, depthWrite: false, opacity: .8 }), n); this.prints.frustumCulled = false; this.prints.count = 0; this.pn = 0; w.add(this.prints);
+    this.craters = new T.InstancedMesh(geoD, new T.MeshBasicMaterial({ map: pock(), transparent: true, depthWrite: false }), 8); this.craters.frustumCulled = false; this.craters.count = 0; this.craters.renderOrder = 1; this.cn = 0; w.add(this.craters);
   }
   step(x, z, a, l, wd) { if (Math.abs(x) > RAIL_X - .5 || Math.abs(z) > RAIL_Z - .5) return; const P = this.prints, i = this.pn++ % 200; mA.makeRotationY(-a).scale(vA.set(l, 1, wd)).setPosition(x, .012 + (i % 5) * .0012, z); P.setMatrixAt(i, mA); P.count = Math.min(200, this.pn); P.instanceMatrix.needsUpdate = true; }
-  sweep() { this.pn = 0; this.prints.count = 0; }
+  // The hole a hard hit leaves, longer the way the ball was going
+  crater(x, z, a, r) { const P = this.craters, i = this.cn++ % 8; mA.makeRotationY(-a).scale(vA.set(r * 1.2, 1, r)).setPosition(x + Math.cos(a) * r * .08, .02 + i * .0015, z + Math.sin(a) * r * .08); P.setMatrixAt(i, mA); P.count = Math.min(8, this.cn); P.instanceMatrix.needsUpdate = true; }
+  sweep() { this.pn = this.cn = 0; this.prints.count = this.craters.count = 0; }
   // Posts, cable, antennae, and the net itself, which ripples when something hits it
   net() {
     const w = this.world, G = new T.Group(), Zp = CZ + 1.05; for (const e of [-1, 1]) { add(G, 'c', 0xd7dce6, 0, 1.45, e * Zp, .07, 2.8, .07); add(G, 'c', 0x101d45, 0, .85, e * Zp, .165, 1.6, .165); for (const y of [.3, .85, 1.4]) add(G, 'c', 0xffffff, 0, y, e * Zp, .17, .06, .17); add(G, 's', 0xffffff, 0, 2.87, e * Zp, .1);
@@ -134,5 +137,12 @@ export class Stage {
   }
 }
 const mA = new T.Matrix4(), vA = new T.Vector3();
+// a crater from above: thrown sand in streaks, a pale rim and a dark bowl lit from the far side
+const pock = () => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), R = i => { const v = Math.sin(i * 127.1) * 43758.5; return v - Math.floor(v); }; x.translate(128, 128);
+  for (let i = 0; i < 46; i++) { const a = i / 46 * 6.283 + R(i) * .12, l = 78 + 44 * R(i + 50), w = .03 + .04 * R(i + 90); x.fillStyle = i % 3 ? 'rgba(255,240,206,.6)' : 'rgba(150,104,58,.34)'; x.beginPath(); x.moveTo(Math.cos(a - w) * 50, Math.sin(a - w) * 50); x.lineTo(Math.cos(a) * l, Math.sin(a) * l); x.lineTo(Math.cos(a + w) * 50, Math.sin(a + w) * 50); x.fill(); }
+  const blob = (r, dy, col, k) => { x.fillStyle = col; x.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.283, q = r * (1 + k * (R(i % 40) - .5)); x.lineTo(Math.cos(a) * q, Math.sin(a) * q + dy); } x.fill(); };
+  x.filter = 'blur(1.5px)'; blob(74, 0, 'rgba(255,243,214,.95)', .22); blob(58, 3, 'rgba(186,136,82,.95)', .14); blob(46, 0, 'rgba(136,92,52,.95)', .12); blob(34, 6, 'rgba(164,116,68,.9)', .12); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+};
 const dent = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d'); for (const [y, a, b, col] of [[28, 27, 23, 'rgba(255,246,220,.5)'], [34, 24, 18, 'rgba(150,102,54,.62)'], [36, 17, 11, 'rgba(112,72,38,.34)']]) { x.fillStyle = col; x.filter = 'blur(2px)'; x.beginPath(); x.ellipse(32, y, a, b, 0, 0, 7); x.fill(); } const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
 const geoLo = new T.SphereGeometry(1, 8, 5), cylLo = new T.CylinderGeometry(1, 1, 1, 5), torLo = new T.TorusGeometry(1, .28, 3, 7);

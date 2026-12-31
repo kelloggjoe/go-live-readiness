@@ -14,17 +14,17 @@ Then open http://localhost:8000. It needs WebGL 2.
 | | Keyboard | Gamepad | Two players, left | Two players, right |
 | --- | --- | --- | --- | --- |
 | Move and aim | WASD or arrows | Stick | WASD | Arrows |
-| Pass, or quick set | J | A | F | , |
+| Pass, dive, or quick set | J | A | F | , |
 | Jump, hit, block, serve | K | X | G | . |
-| Dive, lob set, tip, or Skyline Spike | L | B | H | / |
+| Lob set, tip, or Skyline Spike | L | B | H | / |
 
 Phones and tablets get a stick and three buttons.
 
-You play whoever is about to touch the ball. A ring closes on every ball, and pressing as it gets there is what makes a touch good. Hold a direction to aim a hit.
+You play whoever is about to touch the ball. A ring closes on every ball, and pressing as it gets there is what makes a touch good. Hold a direction to aim a hit. If the ball is out of reach, pass makes whoever's closest dive for it.
 
 Three attackers run in before every set: two wings and one from the back row. Point at a wing, or away from the net for the back row. A quick set gets there before the block can move. A lob takes longer, but the hitter jumps higher and a perfect hit goes through the block. The two who don't get it jump anyway, and the one player at the net has to guess. Set the same place too often and they'll be waiting. On a serve, the closer you are to the beat, the harder it goes.
 
-Good touches fill the meter under your score. When it's full, press dive instead of jumping for a Skyline Spike, which is worth two if you time it perfectly.
+Good touches fill the meter under your score. When it's full, press lob instead of jumping for a Skyline Spike, which is worth two if you time it perfectly.
 
 A ring that freezes means your press counted. Press much too early and you get "Too soon" and one more try with a smaller window. Hitting the same spot over and over works on Easy and Normal. On Hard and Expert they remember where you've been hitting and start standing there.
 
