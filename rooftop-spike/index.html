@@ -32,7 +32,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;paddin
 .board span.up{animation:up .5s var(--spring)}@keyframes up{30%{transform:scale(2) rotate(-14deg)}}
 /* the Skyline meter hangs under each score */
 .sky{position:absolute;top:58px;width:118px;height:14px;border-radius:7px;background:var(--jet);overflow:hidden}.board .sky.l{left:8px}.board .sky.t{right:8px}
-.sky::before{content:"";position:absolute;inset:3px;border-radius:4px;background:var(--c);transform:scaleX(var(--v,0));transition:transform .25s var(--out)}.sky.l::before{transform-origin:0 50%}.sky.t::before{transform-origin:100% 50%}
+.sky::before{content:"";position:absolute;inset:3px;border-radius:4px;background:var(--c);transform:scaleX(var(--meter,0));transition:transform .25s var(--out)}.sky.l::before{transform-origin:0 50%}.sky.t::before{transform-origin:100% 50%}
 .sky.full{box-shadow:0 0 0 3px #fff;animation:beat 1s ease-in-out infinite}.sky.full::before{background:repeating-linear-gradient(115deg,var(--c) 0 9px,#fff 9px 15px);background-size:200% 100%;animation:slide 1.2s linear infinite}@keyframes slide{to{background-position:-34px 0}}
 .board .r::before,.board .p::before{content:"";width:13px;height:13px;border-radius:50%;background:#fff;margin:0 -8px;scale:0;transition:scale .25s var(--spring)}.board .serve::before{scale:1}
 /* what to press, over the player who should press it */
