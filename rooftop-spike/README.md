@@ -20,7 +20,7 @@ Then open http://localhost:8000. It needs WebGL 2.
 
 Phones and tablets get a stick and three buttons.
 
-You play whoever is about to touch the ball. A ring closes on every ball, and pressing as it gets there is what makes a touch good. Hold a direction to aim a hit, or to choose who a set goes to. Good touches fill the meter under your score. When it's full, press dive instead of jumping for a Skyline Spike, which is worth two if you time it perfectly.
+You play whoever is about to touch the ball. A ring closes on every ball, and pressing as it gets there is what makes a touch good. Hold a direction to aim a hit, or to choose who a set goes to. Both attackers run in before every set and the one who doesn't get it jumps anyway, so the blocker has to guess. Set the same side too often and they'll be waiting. Good touches fill the meter under your score. When it's full, press dive instead of jumping for a Skyline Spike, which is worth two if you time it perfectly.
 
 A ring that freezes means your press counted. Press much too early and you get "Too soon" and one more try with a smaller window. Hitting the same spot over and over works on Easy and Normal. On Hard and Expert they remember where you've been hitting and start standing there.
 
