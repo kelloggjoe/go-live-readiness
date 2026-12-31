@@ -4,7 +4,6 @@ const NIGHT = 0x23262f, CREAM = 0xffffff, RED = 0xf52232, BLUE = 0x175cff, NAVY 
 // Kits: main colour, darker panels, shorts
 const KIT = LOOK.map(k => [k.ui, k.deep, k.shorts]), PINK = 0xf2a3b0;
 const print = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }); };
-const number = (n, dark, flip) => new T.Mesh(new T.PlaneGeometry(.44, .44), print(128, 128, x => { x.font = '400 88px Ruckus, Impact, "Arial Black", sans-serif'; x.textAlign = 'center'; x.lineJoin = 'round'; x.lineWidth = 12; x.strokeStyle = flip ? '#ffffff' : dark; x.fillStyle = flip ? dark : '#ffffff'; x.strokeText(n, 64, 96, 116); x.fillText(n, 64, 96, 116); }));
 // Joint tree: hips carry the legs and spine, the spine carries head, arms and tail.
 function frame(hipY, legZ, armX, armY, armZ) {
   const g = new T.Group(), hips = pivot(g, 0, hipY, 0, true), spine = pivot(hips, 0, SY - hipY, 0, true), legs = [], arms = [];
@@ -90,14 +89,13 @@ const gear = (r, k, tm, { b, H, w, z }) => {
 // The libero's shirt: white with the club's colours at the edges, or the darker club colour for a side that already wears white
 const kitOf = (tm, k) => { const [kit, deep, shorts] = KIT[tm]; return k !== 'small' ? KIT[tm] : LOOK[tm].dark ? [0x5b6a86, kit, shorts] : tm === 6 ? [0x00b8dd, 0x171a24, shorts] : [0xf2f5fa, kit, shorts]; };
 const COAT = [{ cap: 0x949aa6, quick: 0xa89a8c, maker: 0x7f8796, heavy: 0x7a7480, small: 0xb3a79a, tall: 0x6a7282 }, 0, { cap: 0x8a7f86, quick: 0x6b6470, maker: 0xa39a98, heavy: 0x58545f, small: 0x8f7c74, tall: 0x74707c }, { cap: 0x2b2e39, quick: 0x8b93a5, maker: 0xb79c8a, heavy: 0x5c6172, small: 0xe8ddd0, tall: 0x3d424f }, { cap: 0x2f9e4c, quick: 0x55b45f, maker: 0x2b8660, heavy: 0x237a45, small: 0x7cc653, tall: 0x3a9a58 }];
-function beast(tm, k, n) {
+function beast(tm, k) {
   const r = frame(.55, .19, 0, 1.2, .4), { g, spine, hips } = r, [w, , hs] = BUILD[k], coat = COAT[tm][k], frog = tm === 4, F = frog ? shiny(coat) : fur(coat), D = tm === 0 ? fur(NIGHT) : tm === 2 ? fur(PINK) : tm === 3 && k === 'maker' ? fur(0x4a3a34) : frog ? shiny(new T.Color(coat).multiplyScalar(.72).getHex()) : fur(coat), W = frog ? shiny(0xd8f2c8) : fur(CREAM), [kit, deep, shorts] = kitOf(tm, k), TRIM = tm === 3 ? JET : CREAM, b = (kd, c, x, y, z, ...a) => add(spine, kd, c, x, y - SY, z, ...a);
   // jersey: chest over a round belly, a hoop, a V collar, side panels and a hem
   b('s', shirt(kit), .02, .94, 0, .42 * w, .38, .44 * w); b('s', shirt(kit), -.01, 1.12, 0, .35 * w, .34, .43 * w); b('t', deep, .01, .76, 0, .335 * w, .355 * w, .2, [PI / 2, 0, 0]);
   for (const s of [-1, 1]) { b('s', deep, .0, .98, s * .3 * w, .24, .3, .165 * w); b('b', TRIM, .27 * w, 1.29, s * .085, .13, .055, .16, [s * .75, 0, -.7]); }
   b('s', shiny(tm === 3 ? JET : 0xffffff), .335 * w, 1.13, .15, .03, .042, .036); // club badge
   add(hips, 's', shorts, 0, .05, 0, .375 * w, .24, .4 * w); b('t', TRIM, .01, .745, 0, .325 * w, .345 * w, .06, [PI / 2, 0, 0]);
-  const no = number(n, LOOK[tm].ink || '#090b10', LOOK[tm].dark); no.position.set(-.385 * w, 1.19 - SY, 0); no.rotation.y = -PI / 2; spine.add(no);
   // head
   const h = r.head = pivot(spine, .04, 1.42 - SY, 0, true), H = (kd, c, x, y, z, ...a) => add(h, kd, c, x, y + .2, z, ...a); h.scale.setScalar(hs);
   (tm === 2 ? ratHead : tm === 3 ? catHead : frog ? frogHead : raccoonHead)(r, k, { b, H, h, spine, F, D, W, coat });
@@ -115,13 +113,13 @@ function beast(tm, k, n) {
   rig(g); r.k = k === 'cap' ? 1.18 : BUILD[k][1]; return r;
 }
 const FEATHER = { 1: [{ cap: 0xa3aec2, quick: 0xc2b2a0, maker: 0xb0c0cc, heavy: 0x858ea6, small: 0xd2c6b4, tall: 0x98a6bd }, { cap: 0x4d586e, quick: 0x7a6452, maker: 0x5c728a, heavy: 0x3d4458, small: 0x8f7a66, tall: 0x475268 }], 5: [{ cap: 0xffffff, quick: 0xf2f5fa, maker: 0xffffff, heavy: 0xe4eaf3, small: 0xffffff, tall: 0xeaf0f8 }, { cap: 0x8794aa, quick: 0x9aa7bc, maker: 0x7c8aa2, heavy: 0x66738c, small: 0xa9b5c8, tall: 0x707d95 }], 6: [{ cap: 0x4a4658, quick: 0x7a6c68, maker: 0x5d6273, heavy: 0x3a3b48, small: 0x9a8674, tall: 0x4f5162 }, { cap: 0x2c2a38, quick: 0x51464a, maker: 0x3b4050, heavy: 0x23242e, small: 0x665448, tall: 0x2f303d }] };
-function bird(tm, k, n) {
+function bird(tm, k) {
   const r = frame(.55, .19, -.06, 1.2, .44), { g, spine, hips } = r, [w, , hs] = BUILD[k], body = FEATHER[tm][0][k], dark = FEATHER[tm][1][k], F = fur(body), D = fur(dark), [kit, deep, shorts] = kitOf(tm, k), b = (kd, c, x, y, z, ...a) => add(spine, kd, c, x, y - SY, z, ...a);
   // a big proud chest in a shirt, with feathers showing at the back and a glossy neck
   b('s', F, -.1, .92, 0, .5 * w, .47, .45 * w); b('s', shirt(kit), .05, 1, 0, .47 * w, .43, .49 * w); b('s', shirt(kit), .1, 1.12, 0, .4 * w, .31, .43 * w); add(hips, 's', shorts, -.01, .08, 0, .4 * w, .21, .42 * w);
   for (const s of [-1, 1]) b('s', deep, .02, .98, s * .34 * w, .26, .33, .165 * w); b('s', shiny(0xffffff), .49 * w, 1.12, .17, .02, .042, .036, [0, 0, .3]);
   if (tm === 1) { b('s', shiny(0x2f9c86), .12, 1.37, 0, .265, .15, .275); b('s', shiny(0x7a5aa8), .12, 1.3, 0, .285, .1, .3); } else b('s', F, .12, 1.34, 0, .27, .17, .28); b('t', CREAM, .1, 1.255, 0, .25, .27, .16, [PI / 2, .12, 0]);
-  const no = number(n, '#101d45'); no.position.set(-.14 - .43 * w, 1.12 - SY, 0); no.rotation.set(0, -PI / 2, 0); no.rotateX(-.2); spine.add(no); b('s', shirt(kit), -.13, 1.07, 0, .43 * w, .35, .435 * w);
+  b('s', shirt(kit), -.13, 1.07, 0, .43 * w, .35, .435 * w);
   // head
   const h = r.head = pivot(spine, .13, 1.44 - SY, 0, true), H = (kd, c, x, y, z, ...a) => add(h, kd, c, x + .03, y + .24, z, ...a); h.scale.setScalar(hs);
   if (tm === 1) {
@@ -187,7 +185,7 @@ function vending(tm) {
   // pay panel, side vents, feet bolts, and a round 1 on the back
   b(rbox(.05, .72, .2, .03), 0xffffff, .43, 1.42, .52); b('s', shiny(RED), .46, 1.62, .52, .05); b('s', glow(0x39d353), .46, 1.5, .52, .025); b('b', NAVY, .457, 1.38, .52, .02, .12, .03); for (let i = 0; i < 6; i++) b('b', NAVY, .457, 1.26 - (i / 2 | 0) * .06, .49 + i % 2 * .06, .02, .035, .035);
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b(rbox(.42, .035, .03, .012), deep, -.05, 1.96 - i * .09, s * .685);
-  const no = number(1, LOOK[tm].ink || (tm === 1 ? '#101d45' : '#090b10'), LOOK[tm].dark); no.scale.setScalar(1.9); no.position.set(-.437, 1.5 - SY, 0); no.rotation.y = -PI / 2; spine.add(no); b(rbox(.03, .5, .9, .012), deep, -.43, .75, 0); for (let i = 0; i < 4; i++) b('b', NAVY, -.445, .6 + i * .1, 0, .02, .03, .7);
+  b(rbox(.03, .5, .9, .012), deep, -.43, .75, 0); for (let i = 0; i < 4; i++) b('b', NAVY, -.445, .6 + i * .1, 0, .02, .03, .7);
   // face up on the header
   const h = r.head = pivot(spine, .46, 2.12 - SY, 0, true); for (const s of [-1, 1]) { add(h, 's', 0xffffff, 0, 0, s * .25, .15); add(h, 's', 0x111318, .125, 0, s * .24, .07); add(h, 's', 0xffffff, .185, .03, s * .225, .018); } add(h, 'b', NAVY, .045, -.17, 0, .02, .025, .16);
   r.lids = pivot(h, 0, .16, 0, true); for (const s of [-1, 1]) add(r.lids, 's', shiny(c), .012, -.16, s * .25, .165);
@@ -196,6 +194,6 @@ function vending(tm) {
     add(lo, 'c', c, 0, -.25, 0, .135, .08, .135); add(lo, 's', 0xffffff, 0, -.4, 0, .19, .18, .13); for (const q of [-1, 0, 1]) add(lo, pill(.068, .1), 0xffffff, q * .115, -.58, 0, 1, 1, 1, [0, 0, q * .16]); add(lo, pill(.066, .1), 0xffffff, .2, -.4, s * -.03, 1, 1, 1, [0, 0, .8]); add(lo, 's', c, 0, -.4, s * .11, .1, .1, .04); });
   rig(g); r.k = 1; r.tail = null; return r;
 }
-const KINDS = ['cap', 'quick', 'maker', 'heavy', 'small', 'tall'], NUM = [10, 7, 9, 4, 1, 12];
+const KINDS = ['cap', 'quick', 'maker', 'heavy', 'small', 'tall'];
 // tm is the team's place in the engine's list, k is 0 for the captain, 1 to 5 for the rest, 'ref' for the referee.
-export const makePlayer = (tm, k) => { const r = k === 'ref' ? vending(tm) : (LOOK[tm].bird ? bird : beast)(tm, KINDS[k], NUM[k]); r.bird = !!LOOK[tm].bird; return r; };
+export const makePlayer = (tm, k) => { const r = k === 'ref' ? vending(tm) : (LOOK[tm].bird ? bird : beast)(tm, KINDS[k]); r.bird = !!LOOK[tm].bird; return r; };
