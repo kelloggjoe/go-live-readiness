@@ -14,7 +14,7 @@ export class Camera {
   update(M, dt, t, shot = null) {
     this.held = M.stop > 0;
     if (shot !== this.shot) { if (shot === 'replay' || this.shot === 'replay') this.snap = true;  this.shot = shot; this.st = 0; } this.st += dt; const tall = this.cam.aspect < 1;
-    if (shot === 'lineup') { const s = Math.sin(t * .25) * .4; this.fov(tall ? 50 : 32); if (tall) { this.pos.set(17, 2.4, s * .4); this.look.set(6, -1.9, 0); } else { this.pos.set(22.6, 2.7, .8 + s); this.look.set(6, 1.6, 4.35); } this.snap = true; return this.apply(dt); }
+    if (shot === 'lineup') { const s = Math.sin(t * .25) * .4; this.fov(tall ? 50 : 32 * Math.max(1, 1.78 / this.cam.aspect)); if (tall) { this.pos.set(17, 2.4, s * .4); this.look.set(6, -1.9, 0); } else { this.pos.set(22.6, 2.7, .8 + s); this.look.set(6, 1.6, 4.35); } this.snap = true; return this.apply(dt); }
     if (shot === 'intro' && !this.calm && this.st < 2.75) { this.walkOn(M, this.st, tall); this.snap = true; return this.apply(dt); }
     if (shot === 'replay') return this.replay(M, dt, tall);
     if (shot === 'win') return this.win(M, dt, t, tall);
@@ -24,9 +24,10 @@ export class Camera {
   long(M, P, K) { const b = M.ball, e = this.side; P.set(-e * 20.4, 11.6, clamp(b.z, -4, 4) * .12); K.set(-e * 3.4, -1.1 + clamp(b.y - 4, 0, 5) * .2, clamp(b.z, -4, 4) * .14); return 60; }
   // Sideline view, a little behind your own team. It leans with the ball and never turns, so the stick always means the same thing.
   play(M, dt, tall) {
-    const b = M.ball, P = this.P, K = this.K, e = this.side; let k = 3.2, fov = this.base, cut = false; const live = M.phase === 'play' || M.phase === 'serve' || M.phase === 'ready', bx = clamp(b.x, -HX, HX), high = clamp(b.y - 5, 0, 5);
+    const b = M.ball, P = this.P, K = this.K, e = this.side; let k = 3.2, fov = this.base, cut = false; const live = M.phase === 'play' || M.phase === 'serve' || M.phase === 'ready', far = Math.max(HX, M.hx || HX), bx = clamp(b.x, -far, far), high = clamp(b.y - 5, 0, 5);
     K.set(bx * .3, 1.85 + high * .3, -.7 + b.z * .07); P.set(bx * .3 - e * 5.6, 10.1 + high * .1, 23.4 + high * .6);
-    if (this.upright) fov = this.long(M, P, K);
+    const near = HX - (M.hx || HX); P.y -= near * (near < 0 ? .9 : .45); P.z -= near * (near < 0 ? 3.2 : 1.5); // closer on a short court, further back on a big one
+    if (this.upright) { fov = this.long(M, P, K); P.x += e * near * .9; }
     const F = M.flight, lp = M.players.find(p => p.state === 'leap'); this.push = (this.push || 0) + ((lp && !this.calm ? 1 : 0) - (this.push || 0)) * (1 - Math.exp(-dt * 7));
     if (this.push > .01) { const c = lp || this.lp; this.lp = c; if (c && this.upright) { const u = this.push * .5; P.lerp(this.v2.set(c.x - e * 13, 9.5, c.z * .3), u); k = 7; } else if (c) { const u = this.push * .72; K.lerp(this.v1.set(c.x * .8, 4.1, c.z * .6), u); P.lerp(this.v2.set(c.x * .5 - e * 3, 5.6, 18.5), u); k = 7; } }
     else if (live && F && F.kind === 'super') k = 5;
@@ -43,7 +44,7 @@ export class Camera {
   // A sweep over the net, then each captain.
   walkOn(M, s, tall) {
     this.fov(this.base); this.cur = this.base; if (s < 1.15) { const u = s / 1.15; this.pos.set(-13 + u * 5, 9 - u * 3.5, 15 - u * 2); this.look.set(-2 + u * 3, 1.6, -3); return; }
-    const second = s > 1.95, p = M.players.find(q => q.captain && q.team === +second) || M.players[second ? 4 : 0], u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6) - u * .6, a = f + (second ? -1 : 1) * (1.02 + u * .14);
+    const second = s > 1.95, p = M.players.find(q => q.captain && q.team === +second) || M.players.find(q => q.team === +second), u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6) - u * .6, a = f + (second ? -1 : 1) * (1.02 + u * .14);
     this.pos.set(p.x + Math.cos(a) * r, 1.9, p.z + Math.sin(a) * r); this.look.set(p.x, 1.5, p.z);
   }
   replay(M, dt, tall) {

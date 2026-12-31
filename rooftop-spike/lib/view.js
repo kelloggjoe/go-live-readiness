@@ -46,7 +46,7 @@ export class View {
   actors() {
     const s = this.s; this.act = []; this.bench = {};
     const inst = (g, m, n) => { const o = new T.InstancedMesh(g, m, n); o.frustumCulled = false; s.add(o); return o; };
-    this.blobs = inst(new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: softDot, color: 0x3a2412, transparent: true, opacity: .55, depthWrite: false }), 8);
+    this.blobs = inst(new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: softDot, color: 0x3a2412, transparent: true, opacity: .55, depthWrite: false }), 12);
     this.under = new T.Mesh(new T.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x2a1a12, transparent: true, opacity: .5, depthWrite: false })); s.add(this.under); // the ball's own shadow, always straight below it
     this.stars = inst(new T.OctahedronGeometry(.11), new T.MeshBasicMaterial({ color: 0xffffff }), 24);
     this.ball = makeBall(); s.add(this.ball);
@@ -54,14 +54,14 @@ export class View {
   }
   build(t, k) { const a = makePlayer(t, k); a.tilt = new T.Group(); a.tilt.rotation.order = 'YXZ'; a.root = new T.Group(); a.tilt.add(a.g); a.root.add(a.tilt); setup(a, k); return a; }
   // Puts two teams on the sand, as places in the engine's list. Players are built the first time they're needed.
-  cast(teams) {
-    const key = String(teams); if (key === this.castKey) return; this.castKey = key; for (const a of this.act) this.s.remove(a.root); if (this.ref) this.s.remove(this.ref.root);
+  cast(teams, kinds = [[0, 1, 2, 3], [0, 1, 2, 3]]) {
+    const key = teams + '/' + kinds.join('|'); if (key === this.castKey) return; this.castKey = key; for (const a of this.act) this.s.remove(a.root); if (this.ref) this.s.remove(this.ref.root);
     teams.forEach((t, i) => { COLORS[i] = LOOK[t].ui; TEAM[i].set(LOOK[t].glow || LOOK[t].ui); this.tags[i].material.color.set(LOOK[t].glow || LOOK[t].ui); this.arrows[i].material.color.set(LOOK[t].glow || LOOK[t].ui); this.aims[i].children.forEach(c => c.material.color.set(LOOK[t].dark ? 0xffffff : LOOK[t].glow || LOOK[t].ui)); });
-    const get = (t, k, w = '') => this.bench[t + '-' + k + w] ||= this.build(t, k); this.act = Array.from({ length: 8 }, (_, i) => { const tm = i / 4 | 0, a = get(teams[tm], i % 4, teams[0] === teams[1] ? tm : ''); a.face = null; this.s.add(a.root); return a; });
-    this.ref = get(teams[0] === 1 || teams[1] === 1 ? 1 : teams[1], 4); this.s.add(this.ref.root);
+    const get = (t, k, w = '') => this.bench[t + '-' + k + w] ||= this.build(t, k); this.blobs.count = kinds[0].length * 2; this.act = kinds.flatMap((L, tm) => L.map(k => [tm, k])).map(([tm, k]) => { const a = get(teams[tm], k, teams[0] === teams[1] ? tm : ''); a.face = null; this.s.add(a.root); return a; });
+    this.ref = get(teams[0] === 1 || teams[1] === 1 ? 1 : teams[1], 'ref'); this.s.add(this.ref.root);
   }
   // A stadium with two teams in it
-  venue(name, teams = [0, 1]) { this.cast(teams); this.stage.theme(name, teams); }
+  venue(name, teams = [0, 1], kinds, hx, hz = HZ) { this.cast(teams, kinds); this.stage.theme(name, teams, hx, hz); this.refZ = -hz - 2.6; this.crate.position.z = this.refZ; }
   effects() {
     const s = this.s, ring = (a, b, c, n = 48) => { const m = new T.Mesh(new T.RingGeometry(a, b, n), new T.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; s.add(m); return m; };
     this.tags = [0, 1].map(() => ring(.52, .66, 0xffffff)); this.arrows = [0, 1].map(() => { const m = new T.Mesh(new T.ConeGeometry(.2, .3, 4), new T.MeshBasicMaterial({ color: 0xffffff })); m.rotation.x = Math.PI; s.add(m); return m; });
@@ -123,7 +123,7 @@ export class View {
   }
   // menu hides match markers. shot is null for play, or 'intro', 'replay', 'lineup'.
   render(M, dt, menu, now = performance.now() / 1000, shot = null) {
-    this.shot = shot; const t = now, b = M.ball, wdt = dt * M.timeScale * (M.stop > 0 ? .22 : 1), m = this.m; let ns = 0; this.lastVx = b.vx || this.lastVx;
+    this.shot = shot; if (M.players.length !== this.act.length) this.cast(M.teams || [0, 1], [0, 1].map(t => M.players.filter(p => p.team === t).map(p => p.kind))); const t = now, b = M.ball, wdt = dt * M.timeScale * (M.stop > 0 ? .22 : 1), m = this.m; let ns = 0; this.lastVx = b.vx || this.lastVx;
     for (const p of M.players) {
       const a = this.act[p.id], sp = Math.hypot(p.vx, p.vz), run = a.run; pose(a, p, M, wdt, t, this.calm); const k = Math.max(.35, 1 - p.h * .22) * (p.state === 'dive' || p.state === 'recover' ? 1.25 : 1); this.blobs.setMatrixAt(p.id, m.makeScale(k, 1, k).setPosition(p.x, .02, p.z));
       if (wdt > 0 && p.h <= 0 && shot !== 'lineup') {
@@ -133,7 +133,7 @@ export class View {
       if (p.state === 'blown' && a.t0 > .35) for (let i = 0; i < 4 && ns < 24; i++) { const r = t * 5 + i * 1.57; this.stars.setMatrixAt(ns++, m.makeRotationY(r * 2).setPosition(p.x + Math.cos(r) * .55, 1.15 + Math.sin(r * 2) * .08, p.z + Math.sin(r) * .55)); }
     }
     this.blobs.instanceMatrix.needsUpdate = true; this.stars.count = ns; if (ns) this.stars.instanceMatrix.needsUpdate = true; const hs = .3 + Math.min(.16, b.y * .02); this.under.scale.set(hs, 1, hs); const out = Math.abs(b.x) > RAIL_X || Math.abs(b.z) > RAIL_Z; this.under.position.set(b.x, out ? -.33 : .03, b.z); this.under.material.opacity = Math.max(.2, .62 - b.y * .045);
-    judge(this.ref, M, wdt, t, 0, .98, -HZ - 2.6); this.crate.visible = this.ref.root.visible = shot !== 'lineup';
+    judge(this.ref, M, wdt, t, 0, .98, this.refZ); this.crate.visible = this.ref.root.visible = shot !== 'lineup';
     rollBall(this.ball, b, wdt); this.trail(b, wdt); this.markers(M, menu, t);
     const lp = M.players.find(p => p.state === 'leap'), sup = b.trail === 4; this.aura.visible = !!lp; if (lp) { this.aura.position.set(b.x, b.y, b.z); this.aura.scale.setScalar(3.4 + Math.sin(t * 30) * .3); this.aura.material.color.copy(TEAM[lp.team]).lerp(TC[0], .35); if (wdt > 0 && !this.calm && Math.random() < wdt * 90) this.put(lp.x + (Math.random() - .5), lp.h + Math.random() * 1.6, lp.z + (Math.random() - .5), 0, -2, 0, .4, Math.random() < .5 ? 0xffffff : COLORS[lp.team], .1, -1.5); }
     for (const tm of [0, 1]) if (M.meter[tm] >= 1 && wdt > 0 && !this.calm && !menu) for (const p of M.players) if (p.team === tm && Math.random() < wdt * 5) this.put(p.x + (Math.random() - .5) * .8, .2 + Math.random() * 1.2, p.z + (Math.random() - .5) * .8, 0, 1.4, 0, .45, Math.random() < .5 ? 0xffffff : COLORS[tm], .075, 1.4); // sparks while the meter's full
@@ -159,12 +159,12 @@ export class View {
     const F = M.flight, off = menu || this.shot, G = BEAT.good, solo = M.humans[0] !== M.humans[1];
     for (const tm of [0, 1]) {
       const on = !off && M.humans[tm], c = on ? M.cue(tm) : null, p = c?.p || M.players[M.active[tm]], S = this.spots[tm], H = this.hoops[tm], A = M.aim[tm], fade = 1, H0 = this.called?.[tm], held = c && c.pressed && H0 && H0.t >= (F ? F.t0 : M.t - 2) ? H0 : null, age = held ? M.t - held.t : 0; /* once you've pressed, the ring stops where it was and shows how good that was */
-      this.tags[tm].visible = on && p.h <= .05; this.arrows[tm].visible = on; if (on) { this.tags[tm].position.set(p.x, .045, p.z); this.arrows[tm].position.set(p.x, 2.62 + (p.captain ? .42 : 0) + Math.sin(t * 5) * .06 + this.act[p.id].air, p.z); }
+      this.tags[tm].visible = on && p.h <= .05; this.arrows[tm].visible = on; if (on) { this.arrows[tm].scale.setScalar(M.size > 4 ? 1.45 : 1); this.tags[tm].position.set(p.x, .045, p.z); this.arrows[tm].position.set(p.x, 2.62 + (p.captain ? .42 : 0) + Math.sin(t * 5) * .06 + this.act[p.id].air, p.z); }
       const spot = c && (c.kind === 'dig' || c.kind === 'set' || c.kind === 'jump' || c.kind === 'block'), left = held ? Math.max(0, held.left) : c ? Math.max(0, c.left || 0) : 0, near = c && !held && Math.abs(c.left) < G * .8, tint = held ? [0xf52232, 0xffffff, 0x39d353][held.q] : c && c.out ? 0xf52232 : near ? 0x39d353 : M.duel ? COLORS[tm] : 0xffffff;
       const show = spot && !(c.kind === 'block' && c.up); for (const k in S) S[k].visible = !!show && !(k === 'disc' && !near && !c.out && c.kind !== 'dig');
       if (show) { const x = c.kind === 'block' ? p.x : c.kind === 'jump' ? p.x : c.x, z = c.kind === 'block' ? c.z : c.kind === 'jump' ? p.z : c.z, r = .58 + Math.min(1.5, left) * 1.7; for (const k in S) { S[k].position.set(x, k === 'disc' ? .035 : k === 'close' ? .044 : .04, z); S[k].material.color.set(k === 'back' ? 0x101d45 : tint); } S.disc.material.opacity = (near ? .5 : .2) * fade; S.rim.material.opacity = .95 * fade; const a = Math.min(1, (1.35 - left) * 1.6) * (held ? Math.max(.25, 1 - age * 2.5) : 1); S.close.scale.setScalar(r); S.back.scale.setScalar(r); S.close.material.opacity = Math.max(0, a); S.back.material.opacity = Math.max(0, a * .35); }
       H.visible = !!c && c.kind === 'swing' && (!c.pressed || !!held); if (H.visible) { const b = M.ball; H.position.set(b.x, b.y, b.z); H.scale.setScalar(BR * 1.25 + Math.min(left, .42 + left * .12) * 3.2); H.line.material.color.set(tint); }
-      const G2 = this.aims[tm], see = on && A && solo && !(F && F.team === tm && F.touch < 3 && M.phase === 'play'); /* only where a hit or a serve will land: you know where you're setting it */ G2.visible = !!see; if (see) { G2.position.set(A.x, .05, A.z); G2.rotation.y = t * 1.4; G2.scale.setScalar(1 + Math.sin(t * 7) * .05); }
+      const G2 = this.aims[tm], see = on && A && solo && M.phase === 'serve'; /* only for a serve: you know where you're setting and hitting it */ G2.visible = !!see; if (see) { G2.position.set(A.x, .05, A.z); G2.rotation.y = t * 1.4; G2.scale.setScalar(1 + Math.sin(t * 7) * .05); }
     }
     // a small ring under every ball in flight, and a cross if it's going out
     const live = !menu && this.shot !== 'lineup' && F && F.land && !F.net && M.phase === 'play'; this.land.visible = this.landB.visible = !!live && !F.out && !(M.humans[F.team] && F.who && !this.shot); this.cross.visible = !!live && !!F.out && F.touch < 2 && this.shot !== 'replay'; if (live) { this.land.position.set(F.land.x, .05, F.land.z); this.land.material.opacity = .95; this.landB.position.set(F.land.x, .046, F.land.z); this.landB.material.opacity = .4; this.cross.position.set(Math.max(-RAIL_X + .4, Math.min(RAIL_X - .4, F.land.x)), .05, Math.max(-RAIL_Z + .4, Math.min(RAIL_Z - .4, F.land.z))); }
