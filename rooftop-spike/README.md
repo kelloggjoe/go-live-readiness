@@ -20,7 +20,7 @@ Then open http://localhost:8000. It needs WebGL 2.
 
 Phones and tablets get a stick and three buttons.
 
-You play whoever is about to touch the ball. A ring closes on every ball, and pressing as it gets there is what makes a touch good. Hold a direction to aim a hit. If the ball is out of reach, pass makes whoever's closest dive for it.
+You play whoever is about to touch the ball. A ring closes on every ball, and pressing as it gets there is what makes a touch good. Hold a direction to aim a hit: a tap moves it a little, a longer hold takes it to the line or the corner, and nothing on the sand gives it away. The hitter's shoulders turn with it. If the ball is out of reach, pass makes whoever's closest dive for it.
 
 Pick a team size before a match: two, three, four or six. Twos and threes play on a shorter court, and sixes on a longer, wider one. In twos both of you drop back for the serve, whoever doesn't pass it sets it, and the setter can send the hitter to any part of the net. In threes either wing can cut into the middle. Sixes bring on two more players each, and someone doubles up the block on the wing.
 
@@ -30,7 +30,11 @@ Good touches fill the meter under your score. When it's full, press lob instead 
 
 Auto pass is on to start with: miss the beat and your team still gets a bad touch on the ball. Turn it off, before a match or in Settings, and a ball you don't press for drops. The ball hangs for about a quarter of a second first, so a late press still gets a bad touch.
 
-A ring that freezes means your press counted. Press much too early and you get "Too soon" and one more try with a smaller window. Hitting the same spot over and over works on Easy and Normal. On Hard and Expert they remember where you've been hitting and start standing there.
+A ring that freezes means your press counted. Green is perfect, white is fine, red is bad. Press much too early and you get one more try with a smaller window. Hitting the same spot over and over works on Easy and Normal. On Hard and Expert they remember where you've been hitting and start standing there.
+
+Blocks can be beaten off the hands. From the outside, aim at the line against a blocker who hasn't got all the way across and the ball goes off their outside hand and out, for your point. A blocker who is lined up, or whose hands are turned in, stuffs that same swing. When you're the one blocking, the direction you hold in the air turns your hands: in keeps it in their court, forward presses it down, out risks sending it wide.
+
+Nothing pops up over the play. The ring's color tells you how a touch went.
 
 There's a one-off match, two players on one keyboard, a campaign of six rooftops and a short practice that covers everything.
 

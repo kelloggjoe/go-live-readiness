@@ -24,7 +24,7 @@ export class Camera {
   long(M, P, K) { const b = M.ball, e = this.side; P.set(-e * 20.4, 11.6, clamp(b.z, -4, 4) * .12); K.set(-e * 3.4, -1.1 + clamp(b.y - 4, 0, 5) * .2, clamp(b.z, -4, 4) * .14); return 60; }
   // Sideline view, a little behind your own team. It leans with the ball and never turns, so the stick always means the same thing.
   play(M, dt, tall) {
-    const b = M.ball, P = this.P, K = this.K, e = this.side; let k = 3.2, fov = this.base, cut = false; const live = M.phase === 'play' || M.phase === 'serve' || M.phase === 'ready', bx = clamp(b.x, -HX, HX), high = clamp(b.y - 5, 0, 5);
+    const b = M.ball, P = this.P, K = this.K, e = this.side; let k = 3.2, fov = this.base, cut = false; const live = M.phase === 'play' || M.phase === 'serve' || M.phase === 'ready', far = Math.max(HX, M.hx || HX), bx = clamp(b.x, -far, far), high = clamp(b.y - 5, 0, 5);
     K.set(bx * .3, 1.85 + high * .3, -.7 + b.z * .07); P.set(bx * .3 - e * 5.6, 10.1 + high * .1, 23.4 + high * .6);
     const near = HX - (M.hx || HX); P.y -= near * (near < 0 ? .9 : .45); P.z -= near * (near < 0 ? 3.2 : 1.5); // closer on a short court, further back on a big one
     if (this.upright) { fov = this.long(M, P, K); P.x += e * near * .9; }
