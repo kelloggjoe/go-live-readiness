@@ -87,7 +87,7 @@ function over() {
 const shown = {}, text = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } }, hide = (id, v) => { const k = id + "?"; if (shown[k] !== v) { shown[k] = v; $(id).toggleAttribute("hidden", v); } }, cls = (id, c, v) => { const k = id + '.' + c; if (shown[k] !== v) { shown[k] = v; $(id).classList.toggle(c, v); } };
 // A high ball shows through the scoreboard
 function clear() {
-  const [bx, by] = view.point(M.ball.x, M.ball.y, M.ball.z), seen = shown['board.see'] ? 14 : 0; cls('board', 'see', M.phase === 'play' && !tape.on && (by < 104 + seen && by > -30 && Math.abs(bx - innerWidth / 2) < 178 + seen || M.players.some(p => p.state === 'leap')));
+  const [bx, by] = view.point(M.ball.x, M.ball.y, M.ball.z), seen = shown['board.see'] ? 14 : 0; cls('board', 'see', tape.on || M.phase === 'play' && (by < 104 + seen && by > -30 && Math.abs(bx - innerWidth / 2) < 178 + seen || M.players.some(p => p.state === 'leap')));
 }
 function hud() {
   text('s0', M.score[0]); text('s1', M.score[1]); const live = M.phase === 'play', n = M.crossings, hot = !drills && (M.matchPoint ?? -1) >= 0; text('clock', drills ? `${drills.i + 1}/${DRILLS.length}` : live && n > 2 ? n : hot && !live ? 'Match point' : `to ${M.points}`); cls('clock', 'ot', hot && !live); cls('clock', 'rally', !drills && live && n > 2); if (shown.hot !== hot) { shown.hot = hot; audio.heat(hot); }

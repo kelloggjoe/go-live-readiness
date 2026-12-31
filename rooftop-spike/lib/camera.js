@@ -49,7 +49,7 @@ export class Camera {
   replay(M, dt, tall) {
     // Placed for where the ball comes down, and always from above the heads, so you see the hit and the landing.
     const B = M.ball, b = { x: clamp(B.x, -HX - 2, HX + 2), y: Math.min(B.y, 6), z: clamp(B.z, -5.5, 5.5) }, R = M.replay, L = R.land, s = Math.sign(L.x) || 1, lx = clamp(L.x, -HX, HX), P = this.P, K = this.K; let k = 9;
-    if (R.kind % 2) { P.set(lx * .55 + s * 1.5, 4.6, 14.5); K.set(b.x * .8 + lx * .1, .9 + b.y * .42, b.z * .5 + L.z * .15); } // level with the landing, across the court
+    if (R.kind % 2) { P.set(lx * .55 + s * 1.5, 4.6, 14.5); const up = clamp(B.y - 3.6, 0, 5); P.z += up * .9; K.set(b.x * .8 + lx * .1, .9 + b.y * .42 + up * .3, b.z * .5 + L.z * .15); } // level with the landing, across the court
     else { P.set(s * (HX + 7.5), 5.4, clamp(L.z, -3, 3) * .4 + 5); K.set(b.x * .75 + lx * .1, .7 + b.y * .42, b.z * .65 + L.z * .1); } // from behind whoever got beaten
     this.go(P, K, dt, k, false, this.base + (tall ? 0 : 1));
   }
