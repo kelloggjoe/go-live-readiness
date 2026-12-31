@@ -38,6 +38,8 @@ Set it perfectly and leave the hitter with nobody up in front of them, and the m
 
 Blocks can be beaten off the hands. From the outside, aim at the line against a blocker who hasn't got all the way across and the ball goes off their outside hand and out, for your point. A blocker who is lined up, or whose hands are turned in, stuffs that same swing. When you're the one blocking, the direction you hold in the air turns your hands: in keeps it in their court, forward presses it down, out risks sending it wide. Or don't go up at all: hold away from the net and your blocker drops off it to play defense, going wherever you point until you bring them back up.
 
+Two settings take the help away. Timing rings hides every ring, so you time it by watching the ball, and Show out balls hides the red cross, so you judge the lines yourself. The practice keeps both.
+
 Nothing pops up over the play. The ring's color tells you how a touch went.
 
 There's a one-off match, two players on one keyboard, a campaign of six rooftops and a short practice that covers everything.
