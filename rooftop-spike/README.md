@@ -1,6 +1,6 @@
 # Rooftop Spike
 
-Four-a-side volleyball with the raccoons and pigeons from Rooftop Ruckus. It runs in the browser with no build step.
+Volleyball, two, three, four or six a side, with the raccoons and pigeons from Rooftop Ruckus. It runs in the browser with no build step.
 
 ## Play it
 
@@ -22,9 +22,13 @@ Phones and tablets get a stick and three buttons.
 
 You play whoever is about to touch the ball. A ring closes on every ball, and pressing as it gets there is what makes a touch good. Hold a direction to aim a hit. If the ball is out of reach, pass makes whoever's closest dive for it.
 
-Three attackers run in before every set: two wings and one from the back row. Point at a wing, or away from the net for the back row. A quick set gets there before the block can move. A lob takes longer, but the hitter jumps higher and a perfect hit goes through the block. The two who don't get it jump anyway, and the one player at the net has to guess. Set the same place too often and they'll be waiting. On a serve, the closer you are to the beat, the harder it goes.
+Pick a team size before a match: two, three, four or six. Twos and threes play on a shorter court. In twos both of you drop back for the serve, whoever doesn't pass it sets it, and the setter can send the hitter to any part of the net. In threes either wing can cut into the middle. Sixes bring on two more players each, and someone doubles up the block on the wing.
+
+In fours, three attackers run in before every set: two wings and one from the back row. Point at a wing, or away from the net for the back row. A quick set gets there before the block can move. A lob takes longer, but the hitter jumps higher and a perfect hit goes through the block. In sixes there are five of them, and a diagonal picks one of the two behind the wings. The ones who don't get it jump anyway, and the one player at the net has to guess. Set the same place too often and they'll be waiting. On a serve, the closer you are to the beat, the harder it goes.
 
 Good touches fill the meter under your score. When it's full, press lob instead of jumping for a Skyline Spike, which is worth two if you time it perfectly.
+
+Auto pass is on to start with: miss the beat and your team still gets a bad touch on the ball. Turn it off in Settings and a ball you don't press for drops. A late press will still scrape up a slow one.
 
 A ring that freezes means your press counted. Press much too early and you get "Too soon" and one more try with a smaller window. Hitting the same spot over and over works on Easy and Normal. On Hard and Expert they remember where you've been hitting and start standing there.
 
@@ -44,7 +48,7 @@ The characters, the city, the crowd, the menus and the music started in Rooftop 
 
 ```
 npm test          # rules, fairness and drills
-npm run balance   # how matches go for players of different skill
+npm run balance   # how matches go for players of different skill (SIZE=2 npm run balance for twos)
 node test/styles.mjs 16 hard   # whether any one habit wins too often
 ```
 

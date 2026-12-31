@@ -1,5 +1,5 @@
 // The rooftop: sand court, net, skyline, crowd and weather. Everything that never moves is merged into a few meshes.
-import { HZ as CZ, NET, NET_LOW, RAIL_X, RAIL_Z } from './sim.js';
+import { HX as COURT, HZ as CZ, NET, NET_LOW, RAIL_X, RAIL_Z } from './sim.js';
 import { T, LOOK, geo, add, glow, mat, toon, paint, gather, pivot, softDot, halo } from './kit.js';
 import { THEMES, L, W, roofing, sand, venue } from './venues.js';
 export { THEMES };
@@ -15,10 +15,11 @@ export class Stage {
     this.theme('dusk');
   }
   // name is the stadium, teams the two sides, as places in the engine's list
-  theme(name, teams = [0, 1]) {
+  theme(name, teams = [0, 1], hx = COURT) {
     const h = THEMES[name] || THEMES.dusk; if (!THEMES[name]) name = 'dusk'; this.name = name; this.wet = !!h.rain; this.day = !!h.day || name === 'dawn'; this.dimmed = 0;
     const style = h.sign ? name : 'roof'; if (style !== this.floorKey) { this.floorKey = style; this.floor.material.map?.dispose(); this.floor.material.map = roofing(style); this.floor.material.needsUpdate = true; }
-    if (String(teams) !== this.crowdKey) { this.crowdKey = String(teams); teams.forEach((t, i) => this.tint[i].color.set(LOOK[t].ui)); this.fans(teams); this.sand.material.map?.dispose(); this.sand.material.map = sand(teams); this.sand.material.needsUpdate = true; }
+    if (String(teams) !== this.crowdKey) { this.crowdKey = String(teams); teams.forEach((t, i) => this.tint[i].color.set(LOOK[t].ui)); this.fans(teams); }
+    const court = teams + '/' + hx; if (court !== this.courtKey) { this.courtKey = court; this.sand.material.map?.dispose(); this.sand.material.map = sand(teams, hx); this.sand.material.needsUpdate = true; } // a shorter court for twos and threes
     if (style !== 'roof' && !this.venues[name]) this.s.add(this.venues[name] = venue(name, this.time)); for (const k in this.venues) this.venues[k].visible = k === name; for (const o of this.home) o.visible = !h.bare; this.sign(h.sign || ['SPIKE', '#f52232', '#ff8a94']); const x = this.skyC.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256); [0, .4, .62, .76, .84, 1].forEach((u, i) => g.addColorStop(u, h.sky[i])); x.fillStyle = g; x.fillRect(0, 0, 4, 256); this.skyT.needsUpdate = true;
     this.world.fog.color.set(h.fog); this.hemi.color.set(h.hemi[0]); this.hemi.groundColor.set(h.hemi[1]); this.hemi.intensity = h.hemi[2]; this.sun.color.set(h.sun[0]); this.sun.intensity = h.sun[1]; this.sun.position.set(h.sun[2] * .8, h.sun[3], h.sun[4] * .8);
     this.floor.material.color.set(h.court); this.sandC = new T.Color(h.sand || 0xffffff); this.sand.material.color.copy(this.sandC); this.boardM.color.set(this.wet ? 0x9fb0cc : 0xffffff); this.beams.visible = !this.day; this.lamps.forEach(l => { l.material.opacity = this.day ? .25 : .95; }); this.boxes.material.color.set(h.city); this.moon.visible = this.moonGlow.visible = !!h.moon; this.stars.visible = h.stars > 0; this.rain.visible = !!h.rain; this.bulbGlow.material.opacity = this.day ? .2 : .55;

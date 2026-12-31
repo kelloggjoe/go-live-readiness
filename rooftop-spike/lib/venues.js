@@ -1,5 +1,5 @@
 // The stadiums: sky and light, the painted floor, and the scenery round each one.
-import { HX as CX, HZ as CZ, RAIL_X, RAIL_Z } from './sim.js';
+import { HX as COURT, HZ as CZ, RAIL_X, RAIL_Z } from './sim.js';
 import { T, LOOK, geo, add, glow, paint, gather, softDot, halo, toon } from './kit.js';
 // The scenery is laid out on a big roof, 80 by 35, and the court sits on the near part of it. See Stage.back.
 export const L = 80, W = 35;
@@ -46,7 +46,7 @@ export function roofing(style) {
   const v = x.createRadialGradient(CW / 2, CH * .4, 200, CW / 2, CH / 2, 1150); v.addColorStop(0, 'rgba(255,255,255,.08)'); v.addColorStop(.55, 'rgba(255,255,255,0)'); v.addColorStop(1, 'rgba(5,7,18,.45)'); x.fillStyle = v; x.fillRect(0, 0, CW, CH); return tex(c);
 }
 // The sand, raked into ripples and trodden down where people play, with the court marked out in ribbon.
-export function sand(teams) {
+export function sand(teams, CX = COURT) {
   const s = 74, CW = Math.round(RAIL_X * 2 * s), CH = Math.round(RAIL_Z * 2 * s), c = sheet(CW, CH), x = c.getContext('2d'), X = v => (v + RAIL_X) * s, Z = v => (v + RAIL_Z) * s, hex = v => '#' + v.toString(16).padStart(6, '0'), g = Math.random;
   x.fillStyle = '#ecd2a0'; x.fillRect(0, 0, CW, CH);
   for (let i = 0; i < 260; i++) { const a = g() * CW, b = g() * CH, r = 60 + g() * 190, q = x.createRadialGradient(a, b, 0, a, b, r), d = i % 2; q.addColorStop(0, d ? 'rgba(255,238,200,.2)' : 'rgba(196,150,92,.13)'); q.addColorStop(1, d ? 'rgba(255,238,200,0)' : 'rgba(196,150,92,0)'); x.fillStyle = q; x.fillRect(a - r, b - r, r * 2, r * 2); }

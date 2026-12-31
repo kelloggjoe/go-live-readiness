@@ -14,7 +14,7 @@ export class Camera {
   update(M, dt, t, shot = null) {
     this.held = M.stop > 0;
     if (shot !== this.shot) { if (shot === 'replay' || this.shot === 'replay') this.snap = true;  this.shot = shot; this.st = 0; } this.st += dt; const tall = this.cam.aspect < 1;
-    if (shot === 'lineup') { const s = Math.sin(t * .25) * .4; this.fov(tall ? 50 : 32); if (tall) { this.pos.set(17, 2.4, s * .4); this.look.set(6, -1.9, 0); } else { this.pos.set(22.6, 2.7, .8 + s); this.look.set(6, 1.6, 4.35); } this.snap = true; return this.apply(dt); }
+    if (shot === 'lineup') { const s = Math.sin(t * .25) * .4; this.fov(tall ? 50 : 32 * Math.max(1, 1.78 / this.cam.aspect)); if (tall) { this.pos.set(17, 2.4, s * .4); this.look.set(6, -1.9, 0); } else { this.pos.set(22.6, 2.7, .8 + s); this.look.set(6, 1.6, 4.35); } this.snap = true; return this.apply(dt); }
     if (shot === 'intro' && !this.calm && this.st < 2.75) { this.walkOn(M, this.st, tall); this.snap = true; return this.apply(dt); }
     if (shot === 'replay') return this.replay(M, dt, tall);
     if (shot === 'win') return this.win(M, dt, t, tall);
@@ -43,7 +43,7 @@ export class Camera {
   // A sweep over the net, then each captain.
   walkOn(M, s, tall) {
     this.fov(this.base); this.cur = this.base; if (s < 1.15) { const u = s / 1.15; this.pos.set(-13 + u * 5, 9 - u * 3.5, 15 - u * 2); this.look.set(-2 + u * 3, 1.6, -3); return; }
-    const second = s > 1.95, p = M.players.find(q => q.captain && q.team === +second) || M.players[second ? 4 : 0], u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6) - u * .6, a = f + (second ? -1 : 1) * (1.02 + u * .14);
+    const second = s > 1.95, p = M.players.find(q => q.captain && q.team === +second) || M.players.find(q => q.team === +second), u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6) - u * .6, a = f + (second ? -1 : 1) * (1.02 + u * .14);
     this.pos.set(p.x + Math.cos(a) * r, 1.9, p.z + Math.sin(a) * r); this.look.set(p.x, 1.5, p.z);
   }
   replay(M, dt, tall) {

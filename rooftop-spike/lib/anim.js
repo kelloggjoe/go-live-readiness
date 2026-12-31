@@ -114,6 +114,8 @@ function stand(p, M, t, id) {
   if (p.kind === 0) set({ a0: .35, a0x: -.75, e0: 1.9, a1: .35, a1x: .75, e1: 1.9, tz: .06, sz: .06, hz: .12 + s * .03, hy: s * .2, l0x: -.22, l1x: .22, lid: .3 });
   else if (p.kind === 1) set({ y: h * .07, a0: .9 + s * .2, a1: .9 - s * .2, e0: 1.5, e1: 1.5, l0: h * .35, k0: -h * .8, hy: s * .15 });
   else if (p.kind === 2) set({ a1: 2.5 + s * .2, a1x: .35, e1: .3, a0: .1, a0x: -.4, e0: .6, sx: .06, hz: .1, hy: 0 });
+  else if (p.kind === 4) set({ y: h * .12, sq: h < .15 ? -.08 : .03, a0: 1.1, a1: 1.1, a0x: .35, a1x: -.35, e0: .25, e1: .25, sz: -.12, hz: .2, l0: .35, l1: .35, k0: -.6, k1: -.6, hy: s * .12 }); /* down low with the arms out, ready to pass */
+  else if (p.kind === 5) set({ a0: 2.95, a0x: -.12, e0: .12, a1: .1, a1x: .5, e1: 1.3, hz: .16, hy: s * .16, tx: .05, lid: .15 }); /* showing how high it reaches */
   else set({ a0: .9, a1: .9, a0x: .3, a1x: -.3, e0: 1.75, e1: 1.75, sq: s * .015, tz: .08, l0x: -.25, l1x: .25, lid: .4, hy: s * .1 });
 }
 // The referee, a vending machine on a crate by the net post. Points at whoever won the point.
