@@ -4,6 +4,7 @@ const sin = Math.sin, cos = Math.cos, PI = Math.PI, clamp = (v, a, b) => v < a ?
 const smooth = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 // channels: y lift, tz/tx whole-body tilt, ty extra turn, spine and head (z nod, y turn, x lean), then shoulders, elbows, hips, knees for each side, eyelids, squash, and how far each arm stretches
 const CH = ['y', 'tz', 'tx', 'ty', 'sz', 'sy', 'sx', 'hz', 'hy', 'hx', 'a0', 'a0x', 'e0', 'a1', 'a1x', 'e1', 'l0', 'l0x', 'k0', 'l1', 'l1x', 'k1', 'lid', 'sq', 'r0', 'r1'], N = CH.length, I = Object.fromEntries(CH.map((c, i) => [c, i]));
+const ARMS = ['a0', 'a0x', 'e0', 'a1', 'a1x', 'e1', 'r0', 'r1'].map(c => I[c]);
 // How springy each joint is. 1 settles without overshoot, lower swings past and comes back: loose arms and head, firm hips and legs.
 const ZETA = CH.map(c => /^(a|e)[01]/.test(c) ? .74 : c === 'hz' || c === 'hx' ? .65 : c === 'sz' || c === 'sy' || c === 'sx' ? .78 : c === 'sq' ? .45 : /^(lid|hy|y|r0|r1)$/.test(c) ? 1 : .88);
 // Moves x toward to like a damped spring, exactly, so it's stable at any frame rate.
@@ -53,7 +54,7 @@ export function pose(a, p, M, dt, t, calm) {
   if (me && st === 'run' && F.touch === 2 && left < .6) { const u = smooth((.6 - left) / .32), w = smooth((.12 - left) / .1); set({ y: P.y - .1 * u * (1 - w), l0: P.l0 + .3 * u * (1 - w), l1: P.l1 + .2 * u, k0: P.k0 - .5 * u * (1 - w), k1: P.k1 - .45 * u * (1 - w), sz: mix(P.sz, .1, u), hz: mix(P.hz, .55, u), hy: P.hy * (1 - u) }); for (const i of [0, 1]) reach(a, p, i, hx, F.h - .1, hz + (i ? .2 : -.2) * cos(p.face), 1.1 - w * .75, u, 1.5, .3); k = mix(16, 32, u); if (F.press != null && left > 0) { set({ y: P.y - .08, k0: P.k0 - .35, k1: P.k1 - .35, sq: -.05 }); k = 50; } }
   if (act === 'set' || act === 'dump') { const u = clamp(p.actT / .4, 0, 1), q = 1 - smooth((u - .35) / .65); set({ y: P.y + .05 * q, a0: mix(P.a0, 2.75, q), a1: mix(P.a1, act === 'dump' ? 2.2 : 2.75, q), a0x: mix(P.a0x, -.16, q), a1x: mix(P.a1x, .16, q), e0: mix(P.e0, .12, q), e1: mix(P.e1, .12, q), r0: .5 * q, r1: .5 * q, hz: mix(P.hz, .4, q), k0: mix(P.k0, -.1, q), k1: mix(P.k1, -.1, q), sz: mix(P.sz, .06, q) }); k = 36; }
   // ---- the run-up: a long last stride with both arms thrown back
-  if ((me || F?.fake?.p === p && !F.fake.done) && F.touch === 3 && F.hitter && st === 'run') { const u = smooth((.3 - ((F.jumpAt ?? F.tc - .42) - M.t)) / .22); set({ a0: mix(P.a0, -1.25, u), a1: mix(P.a1, -1.25, u), a0x: mix(P.a0x, -.25, u), a1x: mix(P.a1x, .25, u), e0: mix(P.e0, .15, u), e1: mix(P.e1, .15, u), tz: mix(P.tz, -.38, u), y: P.y - .1 * u, k0: P.k0 - .35 * u, k1: P.k1 - .35 * u, l0: P.l0 + .25 * u, l1: P.l1 + .25 * u, sq: P.sq - .06 * u }); k = mix(16, 24, u); }
+  if ((me || F?.fakes?.some(f => f.p === p && !f.done)) && F.touch === 3 && F.hitter && st === 'run') { const u = smooth((.3 - ((F.jumpAt ?? F.tc - .42) - M.t)) / .22); set({ a0: mix(P.a0, -1.25, u), a1: mix(P.a1, -1.25, u), a0x: mix(P.a0x, -.25, u), a1x: mix(P.a1x, .25, u), e0: mix(P.e0, .15, u), e1: mix(P.e1, .15, u), tz: mix(P.tz, -.38, u), y: P.y - .1 * u, k0: P.k0 - .35 * u, k1: P.k1 - .35 * u, l0: P.l0 + .25 * u, l1: P.l1 + .25 * u, sq: P.sq - .06 * u }); k = mix(16, 24, u); }
 
   // ---- off the ground
   if (st === 'jump' || st === 'leap' || (st === 'land' && ['spike', 'super', 'tip'].includes(act))) {
@@ -81,6 +82,7 @@ export function pose(a, p, M, dt, t, calm) {
   // ---- ease the skeleton to the pose
   const c = a.cur, vel = a.vel, W = k * 1.5;
   if (st !== 'leap' && Math.abs(c[I.ty]) > .01) { c[I.ty] = wrap(c[I.ty]); if (P.ty === 0 && Math.abs(c[I.ty]) < .3) c[I.ty] *= .5; } if (Math.abs(c[I.tz]) > 3.2) c[I.tz] = wrap(c[I.tz]);
+  if (p.actT < .012 && ['spike', 'super', 'tip', 'dig'].includes(p.act)) for (const j of ARMS) { c[j] = P[CH[j]]; vel[j] = 0; } // the hand is already on the ball on the very first frame
   if (dt > 0) for (let i = 0; i < N; i++) { const to = P[CH[i]]; if (i === I.ty && st === 'leap') { c[i] = to; vel[i] = 0; continue; } spring(c, vel, i, to, i === I.y ? Math.max(W, 36) : i === I.sq ? Math.max(W, 26) : W, ZETA[i], dt); }
   if (c[I.lid] < 0) c[I.lid] = 0; for (const j of [I.k0, I.k1]) if (c[j] > .06) c[j] = .06; for (const j of [I.e0, I.e1]) if (c[j] < 0) c[j] = 0; // knees and elbows don't bend backward
   const r = (j, x, y, z) => j.rotation.set(x, y, z), sq = c[I.sq];
