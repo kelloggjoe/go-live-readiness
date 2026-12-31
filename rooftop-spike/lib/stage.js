@@ -129,7 +129,7 @@ export class Stage {
     this.rain = new T.LineSegments(G, new T.ShaderMaterial({ uniforms: { uT: this.time }, transparent: true, depthWrite: false, vertexShader: 'uniform float uT; attribute float e; varying float a; void main(){ vec3 p = position; p.y = mod(p.y - uT * 38., 34.) + e * 1.1; p.x += e * .18; a = e; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }', fragmentShader: 'varying float a; void main(){ gl_FragColor = vec4(.75, .86, 1., .1 + .25 * a); }' })); this.rain.frustumCulled = false; this.s.add(this.rain);
   }
   // the lights drop while a Skyline Spike is building
-  dim(u) { const h = THEMES[this.name]; if (Math.abs(u - (this.dimmed || 0)) < .004) return; this.dimmed = u; this.hemi.intensity = h.hemi[2] * (1 - .42 * u); this.sun.intensity = h.sun[1] * (1 - .3 * u); this.floor.material.color.set(h.court).multiplyScalar(1 - .34 * u); this.sand.material.color.copy(this.sandC).multiplyScalar(1 - .34 * u); }
+  dim(u) { this.craters.material.color.copy(this.sand.material.color); const h = THEMES[this.name]; if (Math.abs(u - (this.dimmed || 0)) < .004) return; this.dimmed = u; this.hemi.intensity = h.hemi[2] * (1 - .42 * u); this.sun.intensity = h.sun[1] * (1 - .3 * u); this.floor.material.color.set(h.court).multiplyScalar(1 - .34 * u); this.sand.material.color.copy(this.sandC).multiplyScalar(1 - .34 * u); }
   tick(t, dt, cheer, flash) {
     const V = this.venues[this.name]; if (V) for (const f of V.live) f(t);
     this.time.value = t % 1000; this.cheerU.value = cheer; this.beacon.material.opacity = Math.sin(t * 2.2) > .2 ? .95 : .12; this.neon.material.opacity = Math.sin(t * 1.7) > .985 ? .45 : .94 + Math.sin(t * 31) * .03;

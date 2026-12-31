@@ -52,7 +52,7 @@ function begin() {
   audio.start(); volumes(); call(''); const prac = kind === 'practice', T = pair(), S = camp() ? STOPS[opt.at] : null, where = S ? S.key : prac ? 'dawn' : opt.roof, nets = [3, 3]; if (!two()) nets[me()] = front(T[me()]);
   const lv = S ? S.level : prac ? 'easy' : opt.level; M = new Match({ teams: T, nets, points: prac ? 99 : S ? (S.final ? 15 : 11) : +opt.points, level: lv, wide: two() ? 1.15 : S ? 1.35 - Math.min(1, opt.at / 5) * .3 : WIDE[prac ? 'easy' : opt.level], humans: two() ? [true, true] : [me() === 0, me() === 1], practice: prac, autorun: opt.assist === 'on' });
   view.cam3.side = two() ? 0 : me() ? -1 : 1; view.venue(where, T); audio.cast(T); for (const i of [0, 1]) { const Q = LOOK[T[i]], h = $('hud').style, k = 'ab'[i], light = Q.dark; $('n' + i).textContent = TEAMS[T[i]].short; h.setProperty('--' + k, '#' + Q.ui.toString(16).padStart(6, '0')); h.setProperty('--g' + k, '#' + (Q.glow || Q.ui).toString(16).padStart(6, '0')); h.setProperty('--t' + k, light ? 'var(--jet)' : '#fff'); } audio.rain(view.stage.wet); audio.place(view.stage.name); view.clear(); tape.clear(); $('tag').hidden = true; $('pad').style.opacity = ''; drills = prac ? new Practice(M, me()) : null; intro = prac ? 0 : 3.1; if (!prac) { M.phaseT = .4; M.posing = true; for (const p of M.players) { const s = M.side(p.team), L = M.players.filter(q => q.team === p.team).sort((a, b) => b.captain - a.captain), k = L.indexOf(p); p.x = s * [5, 7.6, 5.4, 8][k]; p.z = [.8, -2, -3.4, .6][k]; } }
-  acc = 0; overT = 0; big = 0; for (const k in shown) delete shown[k]; $('drill').hidden = !prac; $('pops').innerHTML = ''; show('play'); mark();
+  acc = 0; overT = 0; big = 0; ready = -1; for (const k in shown) delete shown[k]; $('drill').hidden = !prac; $('pops').innerHTML = ''; show('play'); mark();
 }
 let callT;
 function call(text, small, tint = '') { const c = $('call'); c.className = 'call' + (small ? ' small' : ''); c.style.setProperty('--c', tint || 'var(--jet)'); c.style.setProperty('--w', Math.max(7, text.length * .53 + 2) + 'em'); c.textContent = text; if (text) { void c.offsetWidth; c.classList.add('on'); clearTimeout(callT); callT = setTimeout(() => c.classList.remove('on'), 1300); } }
@@ -68,7 +68,7 @@ function onEvent(e) {
   if (t === 'far' && mine(e.p.team)) pop(e.p, 'Too far', 'q0');
   if (t === 'soon' && mine(e.p.team)) pop(e.p, 'Too soon', 'q0');
   if (t === 'point') { const s = $('s' + e.team); s.classList.remove('up'); void s.offsetWidth; s.classList.add('up'); if (!drills) { const word = e.how === 'out' ? 'Out' : e.net && e.how === 'error' ? 'Into the net' : ''; if (word) call(word, 1, paintOf(e.team)); /* only the calls you can't see for yourself */ } if (mine(e.team)) input.rumble(e.pts > 1 ? 1 : .5, e.pts > 1 ? 380 : 160); }
-  if (t === 'full' && mine(e.team) && !drills) call('Skyline Spike ready', 1, paintOf(e.team));
+  if (t === 'full' && mine(e.team) && !drills) ready = e.team; if (t === 'whistle' && ready >= 0) { const e = { team: ready }; ready = -1; if (M.meter[e.team] >= 1) call('Skyline Spike ready', 1, paintOf(e.team)); } /* told between points, never over the play */
   if (t === 'super') input.rumble(1, 260); if (t === 'floor' && e.slam > 1) input.rumble(1, e.slam > 2 ? 420 : 240);
   if ((t === 'spike' || t === 'stuff' || t === 'serve') && mine(e.p.team)) input.rumble(e.perfect || t === 'stuff' ? .9 : .4, 90); if (t === 'dig' && e.hard && mine(e.p.team)) input.rumble(.5, 80);
   if (t === 'serve' && !e.soft) speed(e); if (t === 'end') { overT = 1.9; }
@@ -103,7 +103,7 @@ function between(u, draw) {
   const T = M.t; bodies((o, i, y) => { real[i] = o.x; real[i + 1] = o.z; real[i + 2] = o[y]; if (Math.abs(o.x - from[i]) + Math.abs(o.z - from[i + 1]) < 1.5) { o.x = from[i] + (o.x - from[i]) * u; o.z = from[i + 1] + (o.z - from[i + 1]) * u; o[y] = from[i + 2] + (o[y] - from[i + 2]) * u; } }); if (T - from[35] < .05) M.t = from[35] + (T - from[35]) * u;
   draw(); bodies((o, i, y) => { o.x = real[i]; o.z = real[i + 1]; o[y] = real[i + 2]; }); M.t = T;
 }
-let big = 0; function endIntro() { intro = 0; M.posing = false; view.cut(); input.used(); }
+let ready = -1, big = 0; function endIntro() { intro = 0; M.posing = false; view.cut(); input.used(); }
 function endReplay() { tape.on = false; tape.n = 0; big = 0; hide('tag', true); $('pad').style.opacity = ''; view.cut(); }
 // Add ?fps to the address to see how the game runs on this device.
 const meterOn = new URLSearchParams(location.search).has('fps'), ms = []; let box = null, boxT = 0;
