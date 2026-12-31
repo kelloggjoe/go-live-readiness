@@ -4,6 +4,7 @@ const sin = Math.sin, cos = Math.cos, PI = Math.PI, clamp = (v, a, b) => v < a ?
 const smooth = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 // channels: y lift, tz/tx whole-body tilt, ty extra turn, spine and head (z nod, y turn, x lean), then shoulders, elbows, hips, knees for each side, eyelids, squash, and how far each arm stretches
 const CH = ['y', 'tz', 'tx', 'ty', 'sz', 'sy', 'sx', 'hz', 'hy', 'hx', 'a0', 'a0x', 'e0', 'a1', 'a1x', 'e1', 'l0', 'l0x', 'k0', 'l1', 'l1x', 'k1', 'lid', 'sq', 'r0', 'r1'], N = CH.length, I = Object.fromEntries(CH.map((c, i) => [c, i]));
+const ARMS = ['a0', 'a0x', 'e0', 'a1', 'a1x', 'e1', 'r0', 'r1'].map(c => I[c]);
 // How springy each joint is. 1 settles without overshoot, lower swings past and comes back: loose arms and head, firm hips and legs.
 const ZETA = CH.map(c => /^(a|e)[01]/.test(c) ? .74 : c === 'hz' || c === 'hx' ? .65 : c === 'sz' || c === 'sy' || c === 'sx' ? .78 : c === 'sq' ? .45 : /^(lid|hy|y|r0|r1)$/.test(c) ? 1 : .88);
 // Moves x toward to like a damped spring, exactly, so it's stable at any frame rate.
@@ -81,6 +82,7 @@ export function pose(a, p, M, dt, t, calm) {
   // ---- ease the skeleton to the pose
   const c = a.cur, vel = a.vel, W = k * 1.5;
   if (st !== 'leap' && Math.abs(c[I.ty]) > .01) { c[I.ty] = wrap(c[I.ty]); if (P.ty === 0 && Math.abs(c[I.ty]) < .3) c[I.ty] *= .5; } if (Math.abs(c[I.tz]) > 3.2) c[I.tz] = wrap(c[I.tz]);
+  if (p.actT < .012 && ['spike', 'super', 'tip', 'dig'].includes(p.act)) for (const j of ARMS) { c[j] = P[CH[j]]; vel[j] = 0; } // the hand is already on the ball on the very first frame
   if (dt > 0) for (let i = 0; i < N; i++) { const to = P[CH[i]]; if (i === I.ty && st === 'leap') { c[i] = to; vel[i] = 0; continue; } spring(c, vel, i, to, i === I.y ? Math.max(W, 36) : i === I.sq ? Math.max(W, 26) : W, ZETA[i], dt); }
   if (c[I.lid] < 0) c[I.lid] = 0; for (const j of [I.k0, I.k1]) if (c[j] > .06) c[j] = .06; for (const j of [I.e0, I.e1]) if (c[j] < 0) c[j] = 0; // knees and elbows don't bend backward
   const r = (j, x, y, z) => j.rotation.set(x, y, z), sq = c[I.sq];

@@ -25,7 +25,7 @@ export class Camera {
     K.set(bx * .3, 1.85 + high * .3, -.7 + b.z * .07); P.set(bx * .3 - e * 5.6, 10.1 + high * .1, 23.4 + high * .6);
     if (this.upright) fov = this.long(M, P, K);
     const F = M.flight, lp = M.players.find(p => p.state === 'leap'); this.push = (this.push || 0) + ((lp && !this.calm ? 1 : 0) - (this.push || 0)) * (1 - Math.exp(-dt * 7));
-    if (this.push > .01) { const c = lp || this.lp; this.lp = c; if (c) { const u = this.push * .72; K.lerp(this.v1.set(c.x * .8, 3, c.z * .6), u); P.lerp(this.v2.set(c.x * .5 - e * 3, 6, 15), u); k = 7; } }
+    if (this.push > .01) { const c = lp || this.lp; this.lp = c; if (c) { const u = this.push * .72; K.lerp(this.v1.set(c.x * .8, 4.1, c.z * .6), u); P.lerp(this.v2.set(c.x * .5 - e * 3, 5.6, 18.5), u); k = 7; } }
     else if (live && F && F.kind === 'super') k = 5;
     // whoever won it gets a moment, close enough to see them enjoy it
     const on = M.phase === 'point' && M.hero && M.phaseT > .45 && !this.calm && !this.upright; if (on && !this.hug) this.star = { x: M.hero.x, z: M.hero.z }; this.hug = clamp((this.hug || 0) + (on ? dt / .5 : -dt / .5), 0, 1);
