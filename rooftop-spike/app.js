@@ -5,7 +5,7 @@ import { Practice, DRILLS } from './lib/practice.js';
 import * as input from './lib/input.js';
 import * as audio from './lib/audio.js';
 import { CityMap } from './lib/map.js';
-import { STOPS, LAST, sides, rival } from './lib/campaign.js';
+import { levelAt, formAfter, STOPS, LAST, sides, rival } from './lib/campaign.js';
 import { LOOK } from './lib/kit.js';
 import * as motion from './lib/motion.js';
 
@@ -14,7 +14,7 @@ await Promise.race([Promise.all([document.fonts.load('40px Ruckus'), document.fo
 
 const $ = id => document.getElementById(id), KEY = 'rooftop-spike', STEP = 1 / 120, SCREENS = ['title', 'map', 'setup', 'how', 'settings', 'paused', 'over'];
 const coarse = matchMedia('(pointer: coarse)').matches;
-const opt = { mode: '0', level: 'normal', points: '11', size: '4', autopass: 'on', rings: 'on', outs: 'on', roof: 'dusk', net0: 3, net1: 3, net6: 3, sound: true, music: '2', fx: '3', replays: 'on', assist: 'on', shake: 'on', rumble: 'on', quality: 'auto', side: '0', camp: 0, at: 0, wins: 0, played: 0, taught: 0 };
+const opt = { mode: '0', level: 'normal', points: '11', size: '4', autopass: 'on', rings: 'on', outs: 'on', roof: 'dusk', net0: 3, net1: 3, net6: 3, sound: true, music: '2', fx: '3', replays: 'on', assist: 'on', shake: 'on', rumble: 'on', quality: 'auto', side: '0', camp: 0, at: 0, form: 0, wins: 0, played: 0, taught: 0 };
 try { Object.assign(opt, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage blocked, defaults are fine */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { /* same */ } };
 // Easier opponents come with a wider beat for you.
@@ -40,7 +40,7 @@ let enter = 0; const DEPTH = { title: 0, map: 1, setup: 1.5, how: 2, settings: 2
 function show(s) {
   const was = state; state = s; document.body.classList.toggle('live', s === 'play'); document.body.dataset.at = s; for (const id of SCREENS) if (id !== was || id === s) $(id).hidden = id !== s; if (s === 'setup') { enter = 0; row = null; }
   $('hud').hidden = !inGame(s); $('pause').hidden = s !== 'play'; $('pad').hidden = !(coarse && s === 'play');
-  if (s === 'setup') setup(); if (s === 'map') openMap(); if (s === 'title') { view?.venue(opt.roof); $('campLine').textContent = champ() ? 'Won. Go back any time' : opt.camp ? `Rooftop ${opt.camp + 1} of ${STOPS.length} next` : 'Six rooftops, six teams'; $('pracLine').textContent = opt.played || opt.taught ? `${DRILLS.length} short drills` : 'New here? Start with this'; }
+  if (s === 'setup') setup(); if (s === 'map') openMap(); if (s === 'title') { $('title').classList.toggle('fresh', !opt.taught && !opt.played); view?.venue(opt.roof); $('campLine').textContent = champ() ? 'Won. Go back any time' : opt.camp ? `Rooftop ${opt.camp + 1} of ${STOPS.length} next` : 'Six rooftops, six teams'; $('pracLine').textContent = opt.played || opt.taught ? `${DRILLS.length} short drills` : 'New here? Start with this'; }
   if (view) motion.change(was, s, SCREENS, DEPTH[s] < DEPTH[was]); motion.blobs(); wake(s === 'play'); audio.scene(s === 'play' ? 'match' : inGame(s) ? 'hold' : 'menu'); input.clear(); if (s === 'play') document.activeElement?.blur(); else $(s).querySelector('.go')?.focus({ preventScroll: true });
 }
 function setup() {
@@ -53,7 +53,7 @@ function setup() {
 }
 function begin() {
   audio.start(); volumes(); call(''); const prac = kind === 'practice', T = pair(), S = camp() ? STOPS[opt.at] : null, where = S ? S.key : prac ? 'dawn' : opt.roof;
-  const lv = S ? S.level : prac ? 'easy' : opt.level; M = new Match({ teams: T, nets: nets(), points: prac ? 99 : S ? (S.final ? 15 : 11) : +opt.points, level: lv, wide: two() ? 1.15 : S ? 1.35 - Math.min(1, opt.at / 5) * .3 : WIDE[prac ? 'easy' : opt.level], humans: two() ? [true, true] : [me() === 0, me() === 1], practice: prac, autorun: opt.assist === 'on', autopass: opt.autopass === 'on', size: size() });
+  const lv = S ? levelAt(opt.at, opt.form) : prac ? 'easy' : opt.level; M = new Match({ teams: T, nets: nets(), points: prac ? 99 : S ? (S.final ? 15 : 11) : +opt.points, level: lv, wide: two() ? 1.15 : S ? 1.35 - Math.min(1, opt.at / 5) * .3 : WIDE[prac ? 'easy' : opt.level], humans: two() ? [true, true] : [me() === 0, me() === 1], practice: prac, autorun: opt.assist === 'on', autopass: opt.autopass === 'on', size: size() });
   view.cam3.side = two() ? 0 : me() ? -1 : 1; view.venue(where, T, squads(), M.hx, M.hz); audio.cast(T); for (const i of [0, 1]) { const Q = LOOK[T[i]], h = $('hud').style, k = 'ab'[i], light = Q.dark; $('n' + i).textContent = TEAMS[T[i]].short; h.setProperty('--' + k, '#' + Q.ui.toString(16).padStart(6, '0')); h.setProperty('--g' + k, '#' + (Q.glow || Q.ui).toString(16).padStart(6, '0')); h.setProperty('--t' + k, light ? 'var(--jet)' : '#fff'); } audio.rain(view.stage.wet); audio.place(view.stage.name); view.clear(); tape.clear(); $('tag').hidden = true; $('pad').style.opacity = ''; drills = prac ? new Practice(M, me()) : null; intro = prac ? 0 : 3.1; if (!prac) { M.phaseT = .4; M.posing = true; for (const p of M.players) { const s = M.side(p.team), L = M.players.filter(q => q.team === p.team).sort((a, b) => b.captain - a.captain), k = L.indexOf(p); p.x = s * [5, 7.6, 5.4, 8, 6.4, 7.2][k]; p.z = [.8, -2, -3.4, .6, 3.2, -4.4][k]; } }
   acc = 0; overT = 0; big = 0; for (const k in shown) delete shown[k]; $('drill').hidden = !prac; show('play'); mark();
 }
@@ -69,7 +69,7 @@ function onEvent(e) {
   if (t === 'end') { overT = 1.9; }
 }
 function over() {
-  overT = 0; const w = M.score[0] > M.score[1] ? 0 : 1, solo = !two(), won = mine(w); opt.played++; if (solo && won) opt.wins++;
+  overT = 0; const w = M.score[0] > M.score[1] ? 0 : 1, solo = !two(), won = mine(w); opt.played++; if (solo && won) opt.wins++; if (camp()) opt.form = won && opt.form < 0 ? 0 : formAfter(opt.form, won, M.score[w] - M.score[1 - w]);
   let h = `${solo ? (won ? 'You win' : 'You lose') : plural(M.teams[w]) + ' win'}, ${M.score[w]} to ${M.score[1 - w]}`, sub = '', again = 'Play again';
   const leave = $('toMenu'); leave.textContent = camp() ? 'Back to the map' : 'Main menu'; leave.hidden = camp() && won;
   if (camp()) { again = won ? 'Back to the map' : 'Try again'; if (won && opt.at === opt.camp) { opt.camp++; fresh = true; if (opt.at === LAST) { h = 'You beat the champions'; sub = `${M.score[w]} to ${M.score[1 - w]}. The ${TEAMS[6].name} will play for you now. Pick them in a match.`; audio.play({ type: 'cup' }); } else sub = `The road to ${STOPS[opt.at + 1].name} is open.`; } else if (!won) sub = `${plural(rival(opt.at, me()))} keep ${STOPS[opt.at].name} for now.`; }
