@@ -15,11 +15,11 @@ export class Stage {
     this.theme('dusk');
   }
   // name is the stadium, teams the two sides, as places in the engine's list
-  theme(name, teams = [0, 1], hx = COURT) {
+  theme(name, teams = [0, 1], hx = COURT, hz = CZ) {
     const h = THEMES[name] || THEMES.dusk; if (!THEMES[name]) name = 'dusk'; this.name = name; this.wet = !!h.rain; this.day = !!h.day || name === 'dawn'; this.dimmed = 0;
     const style = h.sign ? name : 'roof'; if (style !== this.floorKey) { this.floorKey = style; this.floor.material.map?.dispose(); this.floor.material.map = roofing(style); this.floor.material.needsUpdate = true; }
     if (String(teams) !== this.crowdKey) { this.crowdKey = String(teams); teams.forEach((t, i) => this.tint[i].color.set(LOOK[t].ui)); this.fans(teams); }
-    const court = teams + '/' + hx; if (court !== this.courtKey) { this.courtKey = court; this.sand.material.map?.dispose(); this.sand.material.map = sand(teams, hx); this.sand.material.needsUpdate = true; } // a shorter court for twos and threes
+    this.netG.scale.z = hz / CZ; const court = teams + '/' + hx + '/' + hz; if (court !== this.courtKey) { this.courtKey = court; this.sand.material.map?.dispose(); this.sand.material.map = sand(teams, hx, hz); this.sand.material.needsUpdate = true; } // shorter for twos and threes, bigger for sixes
     if (style !== 'roof' && !this.venues[name]) this.s.add(this.venues[name] = venue(name, this.time)); for (const k in this.venues) this.venues[k].visible = k === name; for (const o of this.home) o.visible = !h.bare; this.sign(h.sign || ['SPIKE', '#f52232', '#ff8a94']); const x = this.skyC.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 256); [0, .4, .62, .76, .84, 1].forEach((u, i) => g.addColorStop(u, h.sky[i])); x.fillStyle = g; x.fillRect(0, 0, 4, 256); this.skyT.needsUpdate = true;
     this.world.fog.color.set(h.fog); this.hemi.color.set(h.hemi[0]); this.hemi.groundColor.set(h.hemi[1]); this.hemi.intensity = h.hemi[2]; this.sun.color.set(h.sun[0]); this.sun.intensity = h.sun[1]; this.sun.position.set(h.sun[2] * .8, h.sun[3], h.sun[4] * .8);
     this.floor.material.color.set(h.court); this.sandC = new T.Color(h.sand || 0xffffff); this.sand.material.color.copy(this.sandC); this.boardM.color.set(this.wet ? 0x9fb0cc : 0xffffff); this.beams.visible = !this.day; this.lamps.forEach(l => { l.material.opacity = this.day ? .25 : .95; }); this.boxes.material.color.set(h.city); this.moon.visible = this.moonGlow.visible = !!h.moon; this.stars.visible = h.stars > 0; this.rain.visible = !!h.rain; this.bulbGlow.material.opacity = this.day ? .2 : .55;
@@ -50,7 +50,7 @@ export class Stage {
   sweep() { this.pn = this.cn = 0; this.prints.count = this.craters.count = 0; }
   // Posts, cable, antennae, and the net itself, which ripples when something hits it
   net() {
-    const w = this.world, G = new T.Group(), Zp = CZ + 1.05; for (const e of [-1, 1]) { add(G, 'c', 0xd7dce6, 0, 1.45, e * Zp, .07, 2.8, .07); add(G, 'c', 0x101d45, 0, .85, e * Zp, .165, 1.6, .165); for (const y of [.3, .85, 1.4]) add(G, 'c', 0xffffff, 0, y, e * Zp, .17, .06, .17); add(G, 's', 0xffffff, 0, 2.87, e * Zp, .1);
+    const w = this.netG = new T.Group(); this.world.add(w); const G = new T.Group(), Zp = CZ + 1.05; for (const e of [-1, 1]) { add(G, 'c', 0xd7dce6, 0, 1.45, e * Zp, .07, 2.8, .07); add(G, 'c', 0x101d45, 0, .85, e * Zp, .165, 1.6, .165); for (const y of [.3, .85, 1.4]) add(G, 'c', 0xffffff, 0, y, e * Zp, .17, .06, .17); add(G, 's', 0xffffff, 0, 2.87, e * Zp, .1);
       
       for (let i = 0; i < 8; i++) add(G, 'c', i % 2 ? 0xffffff : 0xf52232, 0, NET_LOW + .125 + i * .25, e * CZ, .032, .25, .032); add(G, 'c', 0xe9eef7, 0, NET - .04, e * (CZ + .7), .018, .75, .018, [Math.PI / 2, 0, 0]); add(G, 'c', 0xe9eef7, 0, NET_LOW + .04, e * (CZ + .7), .014, .75, .014, [Math.PI / 2, 0, 0]); }
     const m = new T.Mesh(gather(G), paint); m.castShadow = true; w.add(m); const S = new T.Mesh(new T.BoxGeometry(.05, .1, CZ * 2 + .6), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); S.position.y = NET - .05; S.castShadow = true; w.add(S);
@@ -62,7 +62,7 @@ export class Stage {
     const n = this.mesh = new T.Mesh(new T.PlaneGeometry(CZ * 2 + .6, hgt, 60, 6), mt); n.rotation.y = -Math.PI / 2; n.position.y = NET_LOW + hgt / 2; n.renderOrder = 1; w.add(n);
   }
   // something hits the net at height y and depth z, moving at v along x
-  ripple(y, z, v) { this.hit.value.set(z, y - (NET + NET_LOW) / 2, 0, Math.max(-.75, Math.min(.75, -v * .055))); }
+  ripple(y, z, v) { this.hit.value.set(z / this.netG.scale.z, y - (NET + NET_LOW) / 2, 0, Math.max(-.75, Math.min(.75, -v * .055))); }
   // Painted boards behind the sand: paws and feathers between stripes
   boards() {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const x = c.getContext('2d'), P = [['#f52232', '#ffffff'], ['#090b10', '#ffffff'], ['#175cff', '#ffffff'], ['#101d45', '#00d8ff']];

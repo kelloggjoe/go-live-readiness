@@ -26,7 +26,8 @@ export class Camera {
   play(M, dt, tall) {
     const b = M.ball, P = this.P, K = this.K, e = this.side; let k = 3.2, fov = this.base, cut = false; const live = M.phase === 'play' || M.phase === 'serve' || M.phase === 'ready', bx = clamp(b.x, -HX, HX), high = clamp(b.y - 5, 0, 5);
     K.set(bx * .3, 1.85 + high * .3, -.7 + b.z * .07); P.set(bx * .3 - e * 5.6, 10.1 + high * .1, 23.4 + high * .6);
-    if (this.upright) fov = this.long(M, P, K);
+    const near = HX - (M.hx || HX); P.y -= near * (near < 0 ? .9 : .45); P.z -= near * (near < 0 ? 3.2 : 1.5); // closer on a short court, further back on a big one
+    if (this.upright) { fov = this.long(M, P, K); P.x += e * near * .9; }
     const F = M.flight, lp = M.players.find(p => p.state === 'leap'); this.push = (this.push || 0) + ((lp && !this.calm ? 1 : 0) - (this.push || 0)) * (1 - Math.exp(-dt * 7));
     if (this.push > .01) { const c = lp || this.lp; this.lp = c; if (c && this.upright) { const u = this.push * .5; P.lerp(this.v2.set(c.x - e * 13, 9.5, c.z * .3), u); k = 7; } else if (c) { const u = this.push * .72; K.lerp(this.v1.set(c.x * .8, 4.1, c.z * .6), u); P.lerp(this.v2.set(c.x * .5 - e * 3, 5.6, 18.5), u); k = 7; } }
     else if (live && F && F.kind === 'super') k = 5;
