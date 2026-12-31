@@ -7,7 +7,7 @@ import { setup, pose, judge } from './anim.js';
 import { makeBall, rollBall, thump } from './ball.js';
 import { Camera } from './camera.js';
 export { COLORS };
-const N = 420, TRAIL = 26, WIDTH = [0, .16, .34, .42, .8], ALPHA = [0, .35, .8, .95, .95], SAND = [0xf0d8a8, 0xe0bd86, 0xfff0cc];
+const N = 420, TRAIL = 26, WIDTH = [0, .16, .34, .42, .8], ALPHA = [0, .35, .8, .95, .95], SAND = [0xf0d8a8, 0xe0bd86, 0xfff0cc], WET = [0xa87a48, 0x8f6338];
 const TC = [0xffffff, 0xffffff, 0xffffff, 0x39d353].map(c => new T.Color(c)), TEAM = COLORS.map(c => new T.Color(c)), Z = new T.Vector3(0, 0, 1);
 const colors = {}, col = c => c.isColor ? c : colors[c] ||= new T.Color(c);
 
@@ -92,11 +92,11 @@ export class View {
     const n = e.slam, x = e.x, z = e.z, v = Math.hypot(e.dx, e.dz) || 1, ux = e.dx / v, uz = e.dz / v, pit = Math.abs(x) < RAIL_X - .4 && Math.abs(z) < RAIL_Z - .4;
     if (pit) {
       this.stage.crater(x, z, Math.atan2(uz, ux), [0, 1.5, 2.3, 3.5][n]);
-      for (let i = 0, N = [0, 46, 95, 170][n]; i < N; i++) { const a = Math.random() * 7, r = .15 + .35 * Math.random(), out = (1.2 + 2.2 * n * Math.random()), f = (1 + 2.4 * n * Math.random()) * .8, big = Math.random() < .22; this.put(x + Math.cos(a) * r, .08, z + Math.sin(a) * r, Math.cos(a) * out + ux * f, (4.5 + 3.3 * n) * (.25 + .8 * Math.random()), Math.sin(a) * out + uz * f, .45 + Math.random() * (.35 + .16 * n), SAND[i % 3], big ? .14 + .05 * n * Math.random() : .05 + Math.random() * .08); }
-      for (let i = 0, N = [0, 8, 14, 22][n]; i < N; i++) { const a = i / N * 6.283 + Math.random() * .3, s = 2.6 + 2.1 * n, l = this.parts.length; this.put(x + Math.cos(a) * .4, .18, z + Math.sin(a) * .4, Math.cos(a) * s, 0, Math.sin(a) * s, .4 + .1 * n + Math.random() * .15, 0xf3e0b8, .55 + .2 * n, .5); const p = this.parts[l]; if (p) { p.puff = p.t; p.r = Math.random() * 7; } }
+      for (let i = 0, N = [0, 46, 95, 170][n]; i < N; i++) { const l = this.parts.length, a = Math.random() * 7, r = .15 + .35 * Math.random(), out = (1.2 + 2.2 * n * Math.random()), f = (1 + 2.4 * n * Math.random()) * .8, big = Math.random() < .22; this.put(x + Math.cos(a) * r, .08, z + Math.sin(a) * r, Math.cos(a) * out + ux * f, (4.5 + 3.3 * n) * (.25 + .8 * Math.random()), Math.sin(a) * out + uz * f, .45 + Math.random() * (.35 + .16 * n), i % 3 ? SAND[i % 2] : WET[i % 2], big ? .2 + .08 * n * Math.random() : .06 + Math.random() * .1); const p = this.parts[l]; if (p) { p.x += p.vx * .05; p.y += p.vy * .05; p.z += p.vz * .05; } } // already on its way up when the frame holds
+      for (let i = 0, N = [0, 8, 14, 22][n]; i < N; i++) { const a = i / N * 6.283 + Math.random() * .3, s = 2.6 + 2.1 * n, l = this.parts.length; this.put(x + Math.cos(a) * (.5 + .25 * n), .18, z + Math.sin(a) * (.5 + .25 * n), Math.cos(a) * s, 0, Math.sin(a) * s, .4 + .1 * n + Math.random() * .15, i % 3 ? 0xf3e0b8 : 0xd9b987, .5 + .18 * n, .5); const p = this.parts[l]; if (p) { p.puff = p.t; p.r = Math.random() * 7; } }
     }
     this.wave(x, z, 0xffffff, 2 + 1.5 * n); if (n > 1) this.wave(x, z, 0xfff0cc, 1.4 + 1.1 * n, .06, .12); this.stage.ripple(NET - .5, z, Math.sign(e.dx || 1) * 3 * n);
-    this.cam3.hold = [0, .3, .5, .75][n]; this.cam3.hit = { x, z, k: [0, 0, .25, .5][n] }; this.jolt([0, .16, .34, .6][n]); if (!this.calm && !this.noShake) { this.cam3.kick = -[0, .9, 2.1, 3.6][n]; this.cam3.punch = Math.max(this.cam3.punch, [0, .5, 1.3, 2.4][n]); }
+    this.cam3.hold = [0, .3, .5, .75][n]; this.cam3.hit = { x, z, k: [0, 0, .25, .5][n] }; this.jolt([0, .24, .4, .65][n]); if (!this.calm && !this.noShake) { this.cam3.kick = -[0, 2.2, 4.2, 7][n]; this.cam3.punch = Math.max(this.cam3.punch, [0, .5, 1.3, 2.4][n]); }
   }
   jolt(v) { if (!this.calm && !this.noShake) this.cam3.shake = Math.max(this.cam3.shake, v); }
   cut() { this.cam3.snap = true; this.hist.forEach(h => { h[3] = 0; }); for (const a of this.act) a.face = null; }
@@ -167,7 +167,7 @@ export class View {
       const G2 = this.aims[tm], see = on && A && solo && !(F && F.team === tm && F.touch < 3 && M.phase === 'play'); /* only where a hit or a serve will land: you know where you're setting it */ G2.visible = !!see; if (see) { G2.position.set(A.x, .05, A.z); G2.rotation.y = t * 1.4; G2.scale.setScalar(1 + Math.sin(t * 7) * .05); }
     }
     // a small ring under every ball in flight, and a cross if it's going out
-    const live = !menu && this.shot !== 'lineup' && F && F.land && !F.net && M.phase === 'play'; this.land.visible = this.landB.visible = !!live && !F.out && !(M.humans[F.team] && F.who && !this.shot); this.cross.visible = !!live && !!F.out && this.shot !== 'replay'; if (live) { this.land.position.set(F.land.x, .05, F.land.z); this.land.material.opacity = .95; this.landB.position.set(F.land.x, .046, F.land.z); this.landB.material.opacity = .4; this.cross.position.set(Math.max(-RAIL_X + .4, Math.min(RAIL_X - .4, F.land.x)), .05, Math.max(-RAIL_Z + .4, Math.min(RAIL_Z - .4, F.land.z))); }
+    const live = !menu && this.shot !== 'lineup' && F && F.land && !F.net && M.phase === 'play'; this.land.visible = this.landB.visible = !!live && !F.out && !(M.humans[F.team] && F.who && !this.shot); this.cross.visible = !!live && !!F.out && F.touch < 2 && this.shot !== 'replay'; if (live) { this.land.position.set(F.land.x, .05, F.land.z); this.land.material.opacity = .95; this.landB.position.set(F.land.x, .046, F.land.z); this.landB.material.opacity = .4; this.cross.position.set(Math.max(-RAIL_X + .4, Math.min(RAIL_X - .4, F.land.x)), .05, Math.max(-RAIL_Z + .4, Math.min(RAIL_Z - .4, F.land.z))); }
   }
   particles(wdt, dt, b) {
     if (this.confetti > 0 && !this.calm) { this.confetti -= dt; for (let i = 0; i < 2; i++) this.put((Math.random() - .5) * 24, 8 + Math.random() * 3, (Math.random() - .5) * 14 - 2, Math.random() - .5, 0, Math.random() - .5, 2.4, this.confC[i + (Math.random() * 2 | 0)], .17, -3.2); }
