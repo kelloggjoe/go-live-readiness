@@ -37,7 +37,7 @@ let enter = 0; const DEPTH = { title: 0, map: 1, setup: 1.5, how: 2, settings: 2
 function show(s) {
   const was = state; state = s; document.body.classList.toggle('live', s === 'play'); document.body.dataset.at = s; for (const id of SCREENS) if (id !== was || id === s) $(id).hidden = id !== s; if (s === 'setup') { enter = 0; row = null; }
   $('hud').hidden = !inGame(s); $('pause').hidden = s !== 'play'; $('pad').hidden = !(coarse && s === 'play');
-  if (s === 'setup') setup(); if (s === 'map') openMap(); if (s === 'title') { view?.venue(opt.roof); $('campLine').textContent = champ() ? 'Won. Go back any time' : opt.camp ? `Rooftop ${opt.camp + 1} of ${STOPS.length} next` : 'Six rooftops, six teams'; $('pracLine').textContent = opt.played || opt.taught ? `${DRILLS.length} short drills` : 'New here? Two minutes, start with this'; }
+  if (s === 'setup') setup(); if (s === 'map') openMap(); if (s === 'title') { view?.venue(opt.roof); $('campLine').textContent = champ() ? 'Won. Go back any time' : opt.camp ? `Rooftop ${opt.camp + 1} of ${STOPS.length} next` : 'Six rooftops, six teams'; $('pracLine').textContent = opt.played || opt.taught ? `${DRILLS.length} short drills` : 'New here? Start with this'; }
   if (view) motion.change(was, s, SCREENS, DEPTH[s] < DEPTH[was]); motion.blobs(); wake(s === 'play'); audio.scene(s === 'play' ? 'match' : inGame(s) ? 'hold' : 'menu'); input.clear(); if (s === 'play') document.activeElement?.blur(); else $(s).querySelector('.go')?.focus({ preventScroll: true });
 }
 function setup() {
