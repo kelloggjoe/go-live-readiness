@@ -32,6 +32,8 @@ Auto pass is on to start with: miss the beat and your team still gets a bad touc
 
 A ring that freezes means your press counted. Green is perfect, white is fine, red is bad. Press much too early and you get one more try with a smaller window. Hitting the same spot over and over works on Easy and Normal. On Hard and Expert they remember where you've been hitting and start standing there.
 
+You don't have to set it. Press hit early on the second touch and whoever has it goes up and swings on two, with the same aiming and timing as any other hit. There's rarely a block up in time, but the other side starts looking for it if you keep doing it. Press hit right on the beat instead and it's a quiet dump over the net.
+
 Set it perfectly and leave the hitter with nobody up in front of them, and the moment before the hit goes into slow motion.
 
 Blocks can be beaten off the hands. From the outside, aim at the line against a blocker who hasn't got all the way across and the ball goes off their outside hand and out, for your point. A blocker who is lined up, or whose hands are turned in, stuffs that same swing. When you're the one blocking, the direction you hold in the air turns your hands: in keeps it in their court, forward presses it down, out risks sending it wide. Or don't go up at all: hold away from the net and your blocker drops off it to play defense, going wherever you point until you bring them back up.
