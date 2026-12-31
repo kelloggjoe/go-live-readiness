@@ -157,6 +157,7 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
 @media (max-width:480px){.board .r::before,.board .p::before{display:none}.board .serve span{text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:3px}.board{left:12px;transform:none}.board small{display:none}.board div{width:84px;justify-content:center;padding:0 24px 0 0}.board .p{padding:0 0 0 24px}#squadBox td i{width:40px;height:8px;-webkit-mask-size:8px 8px;mask-size:8px 8px;-webkit-mask-image:radial-gradient(circle,#000 3.200px,transparent 3.700px);mask-image:radial-gradient(circle,#000 3.200px,transparent 3.700px)}#squadBox td,#squadBox th{padding-right:8px}#squadBox thead th{font-size:14px}#setup .row{gap:5px;margin-bottom:10px}#setup .row legend{width:76px;font-size:15px;white-space:nowrap}#setup .row button{padding:2px 9px 0;font-size:13.5px}#squadBox td,#squadBox th{padding-top:3px;padding-bottom:3px}#squadBox th button{min-width:104px;padding:3px 10px 0;font-size:16px}.end td,.end th{padding-right:16px}}
 @media (max-width:400px) and (orientation:portrait){.zl{right:60%}.zr{left:40%}}
 @media (max-width:380px){.stick{left:6px;width:116px;height:116px}.pad .q{width:76px;height:76px}}
+#settings .row{margin-bottom:6px}#settings .row button{min-height:40px}
 @media (max-height:480px){.call::before{width:46vh;height:46vh}.logo{font-size:44px}.drill{top:84px}#squadBox{margin:2px 0}#squadBox thead,#squadBox td{display:none}#squadBox tbody{display:flex;gap:6px}#squadBox th{padding:0}#squadBox th button{min-width:92px;padding:3px 10px 0;font-size:15px}#squadBox th button small{font-size:12px}#setup h2{font-size:28px;margin:0 0 4px}#setup .row{margin:0 0 4px}#setup [data-opt=size]:not([hidden]),#setup [data-opt=points]:not([hidden]){display:inline-flex;margin-right:4px}#setup .row{gap:6px}#setup .row legend{white-space:nowrap}#setup [data-opt=points] legend{width:58px}#setup .menu{display:flex;flex-wrap:wrap;align-items:center;max-width:530px}#setup .menu>*{width:100%;order:3}#setup h2,#setupP{order:0!important}#setup .menu>.row{width:auto}#setup .menu>[data-opt=mode]{order:1;margin-right:8px}#setup .menu>[data-opt=autopass]{order:2}#setup [data-opt=autopass] legend{width:auto}#setup .menu>[data-opt=level],#setup .menu>[data-opt=roof]{width:100%}#setup .menu>.foot{width:max-content;order:4;position:static}#setup:has([data-opt=level]:not([hidden])) h2{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}#squadBox tbody:has(tr:nth-child(5)) button{min-width:72px;padding:3px 9px 0}#setup .go,#setup .alt{margin-top:4px}#setup .menu{padding-top:12px;padding-bottom:12px}#setup{align-items:start;background:radial-gradient(circle at 0 50vh,var(--jet) 66vw,#fff calc(66vw + 1px) calc(66vw + 8px),transparent calc(66vw + 9px))}}
 @media (max-height:480px) and (max-width:780px){#setup{padding-left:14px;background:radial-gradient(circle at 0 50vh,var(--jet) 80vw,#fff calc(80vw + 1px) calc(80vw + 6px),transparent calc(80vw + 7px))}#setup .menu{padding-top:4px;padding-bottom:4px}#setup .row button{padding:2px 11px 0;font-size:14px;min-width:44px;min-height:44px}#setup .row legend{width:78px;font-size:15px}#setup [data-opt=points] legend{width:52px}#squadBox tbody:has(tr:nth-child(5)) button{min-width:66px}}
 @media (pointer:coarse){.tag{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 126px)}}
@@ -213,6 +214,8 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <fieldset class="row" data-opt="replays"><legend>Replays</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="assist"><legend>Run for me</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="autopass"><legend>Auto pass</legend><button data-v="on">On</button><button data-v="off">Off</button><span class="note" id="autoNote"></span></fieldset>
+  <fieldset class="row" data-opt="rings"><legend>Timing rings</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
+  <fieldset class="row" data-opt="outs"><legend>Show out balls</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="shake"><legend>Camera shake</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="rumble"><legend>Vibration</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="quality"><legend>Picture</legend><button data-v="auto">Auto</button><button data-v="high">Sharp</button><button data-v="low">Fast</button></fieldset>
@@ -223,7 +226,7 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <h2>How to play</h2>
   <table id="keys"></table>
   <ul>
-    <li><b>Timing.</b> A ring closes on every ball. Press as it gets there. Green is perfect.</li>
+    <li><b>Timing.</b> A ring closes on every ball. Press as it gets there. Green is perfect. You can turn the rings off in Settings and go by the ball.</li>
     <li><b>Diving.</b> Press pass when the ball is out of reach and whoever's closest dives for it. Press a little early.</li>
     <li><b>Serving.</b> Throw it up, then hit it as the ring closes. The closer you get, the harder it goes.</li>
     <li><b>Setting.</b> Everyone else runs in. Point at a wing, or away from the net for the back row. In sixes a diagonal picks one of the two behind the wings, and in twos your partner goes wherever you point. A quick set beats the block. A lob takes longer, but they jump higher and hit through it. Set it perfectly with no block up and time slows down for the hit.</li>
@@ -232,7 +235,7 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
     <li><b>Blocking.</b> You can't cover them all. Get there before the set goes up and you reach further. Jump as the ring closes, then hold a direction to turn your hands and send it back into their court. Or hold away from the net to drop off and dig.</li>
     <li><b>Skyline Spike.</b> Good touches fill the meter under your score. When it's full, press lob instead of jumping. A perfect one counts for two.</li>
     <li><b>Auto pass.</b> Miss the beat and your team still gets a bad touch on it. Turn it off in Settings and a ball you don't press for drops.</li>
-    <li><b>Red cross.</b> It's landing out. Leave it alone.</li>
+    <li><b>Red cross.</b> It's landing out. Leave it alone. You can turn this off in Settings too, and judge it yourself.</li>
   </ul>
   <button class="go close">Got it</button>
 </div></section>
