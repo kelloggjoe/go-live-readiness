@@ -46,7 +46,7 @@ export class View {
   actors() {
     const s = this.s; this.act = []; this.bench = {};
     const inst = (g, m, n) => { const o = new T.InstancedMesh(g, m, n); o.frustumCulled = false; s.add(o); return o; };
-    this.blobs = inst(new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: softDot, color: 0x3a2412, transparent: true, opacity: .55, depthWrite: false }), 6);
+    this.blobs = inst(new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: softDot, color: 0x3a2412, transparent: true, opacity: .55, depthWrite: false }), 8);
     this.under = new T.Mesh(new T.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x2a1a12, transparent: true, opacity: .5, depthWrite: false })); s.add(this.under); // the ball's own shadow, always straight below it
     this.stars = inst(new T.OctahedronGeometry(.11), new T.MeshBasicMaterial({ color: 0xffffff }), 24);
     this.ball = makeBall(); s.add(this.ball);
@@ -54,14 +54,14 @@ export class View {
   }
   build(t, k) { const a = makePlayer(t, k); a.tilt = new T.Group(); a.tilt.rotation.order = 'YXZ'; a.root = new T.Group(); a.tilt.add(a.g); a.root.add(a.tilt); setup(a, k); return a; }
   // Puts two teams on the sand, as places in the engine's list. Players are built the first time they're needed.
-  cast(teams, squads = [[0, 1, 2], [0, 1, 2]]) {
-    const key = teams + '/' + squads; if (key === this.castKey) return; this.castKey = key; for (const a of this.act) this.s.remove(a.root); if (this.ref) this.s.remove(this.ref.root);
+  cast(teams) {
+    const key = String(teams); if (key === this.castKey) return; this.castKey = key; for (const a of this.act) this.s.remove(a.root); if (this.ref) this.s.remove(this.ref.root);
     teams.forEach((t, i) => { COLORS[i] = LOOK[t].ui; TEAM[i].set(LOOK[t].glow || LOOK[t].ui); this.tags[i].material.color.set(LOOK[t].glow || LOOK[t].ui); this.arrows[i].material.color.set(LOOK[t].glow || LOOK[t].ui); this.aims[i].children.forEach(c => c.material.color.set(LOOK[t].dark ? 0xffffff : LOOK[t].glow || LOOK[t].ui)); });
-    const get = (t, k, w = '') => this.bench[t + '-' + k + w] ||= this.build(t, k); this.act = Array.from({ length: 6 }, (_, i) => { const tm = i / 3 | 0, a = get(teams[tm], squads[tm][i % 3], teams[0] === teams[1] ? tm : ''); a.face = null; this.s.add(a.root); return a; });
+    const get = (t, k, w = '') => this.bench[t + '-' + k + w] ||= this.build(t, k); this.act = Array.from({ length: 8 }, (_, i) => { const tm = i / 4 | 0, a = get(teams[tm], i % 4, teams[0] === teams[1] ? tm : ''); a.face = null; this.s.add(a.root); return a; });
     this.ref = get(teams[0] === 1 || teams[1] === 1 ? 1 : teams[1], 4); this.s.add(this.ref.root);
   }
   // A stadium with two teams in it
-  venue(name, teams = [0, 1], squads) { this.cast(teams, squads); this.stage.theme(name, teams); }
+  venue(name, teams = [0, 1]) { this.cast(teams); this.stage.theme(name, teams); }
   effects() {
     const s = this.s, ring = (a, b, c, n = 48) => { const m = new T.Mesh(new T.RingGeometry(a, b, n), new T.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 2; s.add(m); return m; };
     this.tags = [0, 1].map(() => ring(.52, .66, 0xffffff)); this.arrows = [0, 1].map(() => { const m = new T.Mesh(new T.ConeGeometry(.2, .3, 4), new T.MeshBasicMaterial({ color: 0xffffff })); m.rotation.x = Math.PI; s.add(m); return m; });

@@ -8,7 +8,7 @@ export class Styled extends Bot {
   step(dt) {
     const S = this.S, m = this.m, I = m.input[this.tm], c = m.cue(this.tm); if (S.mash) { this.n += dt; for (const k in this.off) I[k] = Math.sin(this.n * 40 + (k === 'hit' ? 2 : k === 'dive' ? 4 : 0)) > 0; I.x = I.z = 0; return; } const jumping = c?.kind === 'jump', was = this.done;
     super.step(dt); if (!c) return; if (S.still && ['dig', 'block', 'wait'].includes(c.kind)) I.x = I.z = 0; if (S.lean && c.kind === 'dig') { I.x = I.z = .7; } if (S.ax !== undefined && c.kind === 'swing') { I.x = S.ax * -m.side(this.tm); I.z = S.az; }
-    if (c.kind === 'swing' && this.done && !was && m.phase === 'play' && S.tip !== undefined) { this.off = { pass: 0, hit: 0, dive: 0 }; this.tap(this.r() < S.tip ? 'pass' : 'hit'); } if (S.dump && c.kind === 'set' && this.done && !was) { this.off.pass = 0; this.tap('hit'); }
+    if (c.kind === 'swing' && this.done && !was && m.phase === 'play' && S.tip !== undefined) { this.off = { pass: 0, hit: 0, dive: 0 }; this.tap(this.r() < S.tip ? 'pass' : 'hit'); } if (S.dump && c.kind === 'set' && this.done && !was) { this.off.pass = this.off.dive = 0; this.tap('hit'); }
     if (S.stay && jumping && !was) { this.off.hit = this.off.dive = 0; I.hit = I.dive = false; } if (S.noblock && c.kind === 'block') { this.off.hit = 0; I.hit = false; } if (S.soft && c.kind === 'serve' && this.done && !was) { this.off.hit = 0; this.tap('pass'); }
   }
 }

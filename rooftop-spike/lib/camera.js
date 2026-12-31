@@ -11,7 +11,7 @@ export class Camera {
   menu(t) { const a = this.calm ? .3 : Math.sin(t * .12) * .5; this.fov(this.base < 40 ? 34 : 60); this.pos.set(Math.sin(a) * 25, 8.5, Math.cos(a) * 24); this.look.set(-4.5, 1.8, -1.5); this.cam.position.copy(this.pos); this.cam.lookAt(this.look); this.snap = true; }
   update(M, dt, t, shot = null) {
     if (shot !== this.shot) { if (shot === 'replay' || this.shot === 'replay') this.snap = true;  this.shot = shot; this.st = 0; } this.st += dt; const tall = this.cam.aspect < 1;
-    if (shot === 'lineup') { const s = Math.sin(t * .25) * .4; this.fov(tall ? 50 : 32); if (tall) { this.pos.set(17, 2.4, s * .4); this.look.set(6, -1.9, 0); } else { this.pos.set(20.5, 2.6, 1.2 + s); this.look.set(6, 1.75, 4.15); } this.snap = true; return this.apply(dt); }
+    if (shot === 'lineup') { const s = Math.sin(t * .25) * .4; this.fov(tall ? 50 : 32); if (tall) { this.pos.set(17, 2.4, s * .4); this.look.set(6, -1.9, 0); } else { this.pos.set(22.6, 2.7, .8 + s); this.look.set(6, 1.6, 4.35); } this.snap = true; return this.apply(dt); }
     if (shot === 'intro' && !this.calm && this.st < 2.75) { this.walkOn(M, this.st, tall); this.snap = true; return this.apply(dt); }
     if (shot === 'replay') return this.replay(M, dt, tall);
     if (shot === 'win') return this.win(M, dt, t, tall);
@@ -35,11 +35,11 @@ export class Camera {
   v1 = new T.Vector3(); v2 = new T.Vector3();
   go(P, K, dt, k, cut, fov) { const e = cut || this.snap ? 1 : 1 - Math.exp(-dt * k); this.pos.lerp(P, e); this.look.lerp(K, this.snap ? 1 : Math.min(1, e * 1.15)); this.punch *= Math.exp(-dt * 8); this.fov((this.snap ? fov : this.cur + (fov - this.cur) * (1 - Math.exp(-dt * 4))) - this.punch); this.cur = this.cam.fov + this.punch; this.snap = false; this.apply(dt); }
   // Round the winners, kept to the right of the menu
-  win(M, dt, t, tall) { const s = M.wonBy ? 1 : -1, L = M.players.filter(p => p.team === M.wonBy), x = L.reduce((a, p) => a + p.x, 0) / 3, z = L.reduce((a, p) => a + p.z, 0) / 3, w = this.calm ? 0 : Math.sin(t * .3) * .8; if (tall) { this.P.set(x + w, 5, z + 19); this.K.set(x, -3.4, z); } else { this.P.set(x - 4.4 + w, 3.4, z + 14.5); this.K.set(x - 4.1, 1.7, z); } void s; this.go(this.P, this.K, dt, 2.2, false, tall ? 52 : 33); }
+  win(M, dt, t, tall) { const s = M.wonBy ? 1 : -1, L = M.players.filter(p => p.team === M.wonBy), x = L.reduce((a, p) => a + p.x, 0) / L.length, z = L.reduce((a, p) => a + p.z, 0) / L.length, w = this.calm ? 0 : Math.sin(t * .3) * .8; if (tall) { this.P.set(x + w, 5, z + 19); this.K.set(x, -3.4, z); } else { this.P.set(x - 4.4 + w, 3.4, z + 14.5); this.K.set(x - 4.1, 1.7, z); } void s; this.go(this.P, this.K, dt, 2.2, false, tall ? 52 : 33); }
   // A sweep over the net, then each captain.
   walkOn(M, s, tall) {
     this.fov(this.base); this.cur = this.base; if (s < 1.15) { const u = s / 1.15; this.pos.set(-13 + u * 5, 9 - u * 3.5, 15 - u * 2); this.look.set(-2 + u * 3, 1.6, -3); return; }
-    const second = s > 1.95, p = M.players.find(q => q.captain && q.team === +second) || M.players[second ? 3 : 0], u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6) - u * .6, a = f + (second ? -1 : 1) * (1.02 + u * .14);
+    const second = s > 1.95, p = M.players.find(q => q.captain && q.team === +second) || M.players[second ? 4 : 0], u = (s - (second ? 1.95 : 1.15)) / .8, f = p.face, r = (tall ? 7.2 : 6) - u * .6, a = f + (second ? -1 : 1) * (1.02 + u * .14);
     this.pos.set(p.x + Math.cos(a) * r, 1.9, p.z + Math.sin(a) * r); this.look.set(p.x, 1.5, p.z);
   }
   replay(M, dt, tall) {
