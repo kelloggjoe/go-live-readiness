@@ -196,4 +196,6 @@ function vending(tm) {
 }
 const KINDS = ['cap', 'quick', 'maker', 'heavy', 'small', 'tall'];
 // tm is the team's place in the engine's list, k is 0 for the captain, 1 to 5 for the rest, 'ref' for the referee.
+// What their arms are made of: one surface for the forearm and one for the hand
+export const limb = (tm, k) => { const K = KINDS[k]; if (LOOK[tm].bird) return { F: fur(FEATHER[tm][0][K]), D: fur(FEATHER[tm][1][K]) }; const c = COAT[tm][K]; return tm === 4 ? { F: shiny(c), D: shiny(new T.Color(c).multiplyScalar(.72).getHex()) } : { F: fur(c), D: tm === 0 ? fur(NIGHT) : tm === 2 ? fur(PINK) : fur(c) }; };
 export const makePlayer = (tm, k) => { const r = k === 'ref' ? vending(tm) : (LOOK[tm].bird ? bird : beast)(tm, KINDS[k]); r.bird = !!LOOK[tm].bird; return r; };
