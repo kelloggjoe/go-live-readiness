@@ -18,3 +18,12 @@ export class Bot {
     if (name === 'Dropping off' && F && F.team !== this.tm) { for (const k in this.off) { this.off[k] = 0; I[k] = false; } I.x = s; I.z = 0; }
   }
 }
+// Plays just one of the team, the way first person does: runs to what's theirs, gets to the net to block, calls for the set and takes the run-up.
+export class Solo extends Bot {
+  step(dt) {
+    super.step(dt); const m = this.m, F = m.flight, p = m.players[m.one], I = m.input[this.tm], s = m.side(this.tm), c = m.cue(this.tm); if (m.phase !== 'play' || !F || p.state !== 'run') return;
+    const to = (x, z, near = .3) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); I.x = d > near ? dx / d : 0; I.z = d > near ? dz / d : 0; };
+    if (c?.kind === 'wait') { I.x = I.z = 0; if (F.team === this.tm) { if (F.touch < 3) to(s * 4.4, (p.lane || 0) * 3); I.pass = F.touch === 2 && m.t - F.t0 > .2 && m.t - F.t0 < .26; } else if (F.touch === 3 && F.hitter && p.role === 'net') to(s * .9, F.z); else p.role === 'net' ? to(s * 1.1, 0) : to(...m.home(p)); }
+    else if (c?.kind === 'block') to(s * .8, F.z); else if (c?.kind === 'set' && Math.hypot(F.sx - p.x, F.sz - p.z) > .6) to(F.sx, F.sz); else if (c?.kind === 'jump') to(F.x + s * (c.left > .12 ? 2 : 1), F.z);
+  }
+}

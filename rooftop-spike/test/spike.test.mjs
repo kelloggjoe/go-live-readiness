@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { Match, TEAMS, SIZES, lineup, HX, HZ, NET, BR, blankInput } from '../lib/sim.js'; import { Bot } from './bot.mjs'; import { run } from './styles.mjs'; import { STOPS, sides, open, LAST, levelAt, formAfter, wideAt, TIER } from '../lib/campaign.js'; import { Practice, DRILLS } from '../lib/practice.js'; import { Replay } from '../lib/replay.js';
+import { Match, TEAMS, SIZES, lineup, HX, HZ, NET, BR, blankInput } from '../lib/sim.js'; import { Bot, Solo } from './bot.mjs'; import { run } from './styles.mjs'; import { STOPS, sides, open, LAST, levelAt, formAfter, wideAt, TIER } from '../lib/campaign.js'; import { Practice, DRILLS } from '../lib/practice.js'; import { Replay } from '../lib/replay.js';
 const H = 1 / 120;
 // Nobody runs for the player, so the tests hold the stick toward the ball the way a person would
 const go = (m, tm = 0) => { const c = m.cue(tm), I = m.input[tm] = blankInput(); if (c?.kind === 'dig') { const dx = c.x - c.p.x, dz = c.z - c.p.z, d = Math.hypot(dx, dz); if (d > .35) { I.x = dx / d; I.z = dz / d; } } return c; };
@@ -105,3 +105,22 @@ test('hit always sends the blocker up: at the net, off it, on the way back, and 
 test('a block pressed just after the swing still goes up', () => { for (let s = 1; s <= 6; s++) { const [m, q] = foe(s); let up = false, hit = 0, k = 0; for (let i = 0; i < 400 && m.phase === 'play' && !up; i++) { const I = m.input[0] = blankInput(), F = m.flight; if (['spike', 'tip'].includes(F.kind) && F.team === 0 && !F.passed) { hit = 1; I.hit = true; } m.step(H); up = q.state === 'block'; if (hit && k++ > 14) break; /* the swing holds for a few frames */ } assert.ok(!hit || up, `seed ${s}`); } });
 test('nobody moves the player: no running to the ball, no sliding along the net', () => { for (const size of N) { const m = new Match({ size, seed: 4, practice: true, wide: 1.15 }); m.passive = 1; m.feed(0, 5.4, 2.5, 1.7); const p = m.flight.who, x = p.x, z = p.z; for (let i = 0; i < 150; i++) m.step(H); assert.ok(Math.hypot(p.x - x, p.z - z) < .35, `passer moved ${Math.hypot(p.x - x, p.z - z).toFixed(2)}, ${size} a side`); const [k, q] = foe(3, size), z0 = q.z; while (k.flight.touch === 3 && k.flight.team === 1) k.step(H); assert.ok(Math.abs(q.z - z0) < .35, `blocker slid ${Math.abs(q.z - z0).toFixed(2)}, ${size} a side`); } });
 test('a pass never slows the game down', () => { for (const autopass of [true, false]) for (let s = 1; s <= 4; s++) play({ seed: s, level: 'normal', wide: 1.15, autopass }, { bots: [[0, { err: .12, react: .3, press: .7, seed: s * 99 }]], each(m) { if (m.phase === 'play' && m.flight?.touch < 3) assert.ok(m.timeScale >= 1 || m.slowWas === 3, `ran at ${m.timeScale}`); m.slowWas = m.flight?.touch; } }); });
+
+test('first person: you only ever play one of them, at every size, and the rest look after themselves', () => {
+  for (const [sizes, one] of [[[2, 2], 0], [[3, 3], 1], [[4, 4], 3], [[6, 6], 5], [[2, 4], 2], [[2, 6], 0]]) {
+    const m = new Match({ sizes, one, seed: 9, points: 11 }), b = new Solo(m, 0, { err: .05, react: .25, seed: 4 }), me = m.one; let mine = 0, mates = 0; assert.equal(m.players[me].kind, one);
+    for (let i = 0; i < 1e5 && m.phase !== 'end'; i++) { b.step(1 / 120); m.step(1 / 120); assert.equal(m.active[0], me); assert.equal(m.players.filter(p => p.team === 0 && m.hu(p)).length, 1); for (const e of m.drain()) if (e.p?.team === 0 && ['dig', 'set', 'spike', 'serve'].includes(e.type)) e.p.id === me ? mine++ : mates++; }
+    assert.equal(m.phase, 'end', `${sizes} finishes`); assert.ok(mine > 3, `${sizes}: ${mine} touches of your own`); assert.ok(mates > 3, `${sizes}: ${mates} by the others`);
+  }
+});
+test('first person: left alone you stand still, and the stick is the only thing that moves you', () => {
+  const m = new Match({ size: 4, one: 0, seed: 3 }); let moved = 0, n = 0; const p = m.players[m.one];
+  for (let i = 0; i < 120 * 40; i++) { const x = p.x, z = p.z; m.step(1 / 120); m.drain(); if (m.phase === 'play' && p.state === 'run' && m.flight) { n++; if (n > 60 && Math.hypot(p.vx, p.vz) < .01) moved = Math.max(moved, Math.hypot(p.x - x, p.z - z)); } if (m.phase !== 'play') n = 0; if (m.phase === 'play' && n > 90 && p.state === 'run') assert.ok(Math.hypot(p.vx, p.vz) < .6, 'nobody runs for you'); }
+});
+test('first person: you can always go up at the net, whoever else is there', () => {
+  const m = new Match({ size: 4, one: 0, seed: 5 }); m.feed(1, 5, 0, 1.5); const p = m.players[m.one]; p.x = -.8; p.z = 0; m.input[0] = { x: 0, z: 0, hit: false, pass: false, dive: false }; for (let i = 0; i < 20; i++) m.step(1 / 120); m.input[0].hit = true; for (let i = 0; i < 12; i++) m.step(1 / 120); assert.equal(p.state, 'block');
+});
+test('first person: calling for the ball gets you more sets', () => {
+  const go = call => { let you = 0, all = 0; for (let s = 1; s < 50; s++) { const m = new Match({ size: 4, one: 0, seed: s }); m.feed(0, 5, 0, 1.6); const p = m.players[m.one]; for (let i = 0; i < 700 && m.phase === 'play'; i++) { const F = m.flight; m.input[0] = { x: 0, z: 0, hit: false, dive: false, pass: call && F?.team === 0 && F.touch === 2 && F.who !== p && i % 20 < 4 }; if (F?.who === p) break; m.step(1 / 120); const e = m.drain().find(e => e.type === 'set'); if (e && e.p !== p) { all++; you += e.h === p; break; } } } return you / all; };
+  const a = go(false), b = go(true); assert.ok(b > a + .15 && b > .8, `${a.toFixed(2)} without, ${b.toFixed(2)} with`);
+});

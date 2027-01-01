@@ -40,6 +40,8 @@ Two settings take the help away. Timing rings hides every ring, so you time it b
 
 Nothing pops up over the play. The ring's color tells you how a touch went.
 
+One-off matches can be played in first person. You pick one of the team and see through their eyes, and the computer plays the other positions on your side at the level of whoever you're up against (Normal at the lowest). Nobody takes the ball for you when it's yours: you run under it, take your own approach and get up to the net to block. Pressing pass while a team mate has the ball calls for the set.
+
 There's a one-off match, two players on one keyboard, matches of two to six a side (or two against four or six), a campaign of six rooftops with five difficulties, and a short practice that covers everything.
 
 ## What's in here

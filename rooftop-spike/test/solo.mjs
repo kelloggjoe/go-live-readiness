@@ -1,0 +1,8 @@
+// How a match goes when a person plays just one of the team, as in first person: node test/solo.mjs normal 4 0
+import { pathToFileURL } from 'node:url'; import { Match } from '../lib/sim.js'; import { Solo } from './bot.mjs';
+export function solo(level, size, one, N, o = {}) {
+  const r = { won: 0, us: 0, them: 0, touches: 0, team: 0, digs: 0, sets: 0, hits: 0, blocks: 0, kills: 0, calls: 0, secs: 0 };
+  for (let s = 1; s <= N; s++) { const m = new Match({ size, seed: s * 31, level: 'normal', levels: [['easy', 'normal'].includes(level) ? 'normal' : level, level], one, wide: { easy: 1.35, normal: 1.15, hard: 1.05, expert: 1, legend: 1 }[level] }), b = new Solo(m, 0, { err: .065, react: .25, ...o, seed: s * 977 }); let n = 0; while (m.phase !== 'end' && n++ < 2e5) { b.step(1 / 120); m.step(1 / 120); for (const e of m.drain()) { if (e.type === 'call') r.calls++; if (!e.p || e.p.team) continue; const me = e.p.id === m.one; if (['dig', 'set', 'spike', 'tip', 'lob', 'dump', 'super'].includes(e.type)) { r.team++; r.touches += me; } if (me) { r.digs += e.type === 'dig'; r.sets += e.type === 'set'; r.hits += e.type === 'spike'; r.blocks += e.type === 'stuff'; } } } r.won += m.score[0] > m.score[1]; r.us += m.score[0]; r.them += m.score[1]; r.secs += n / 120; }
+  for (const k in r) if (k !== 'won') r[k] = +(r[k] / N).toFixed(1); return r;
+}
+if (import.meta.url === pathToFileURL(process.argv[1]).href) { const [, , level = 'normal', size = 4, one = 0, N = 10, err, react] = process.argv; console.log(level, size, 'playing', one, JSON.stringify(solo(level, +size, +one, +N, err ? { err: +err, react: +react } : {}))); }

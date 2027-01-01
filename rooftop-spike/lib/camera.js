@@ -7,6 +7,24 @@ export class Camera {
   // side is which way the person playing attacks (1 or -1), or 0 for two players. On an upright phone they look over the net from behind their own team.
   get upright() { return this.cam.aspect < 1 && !!this.side; }
   size(aspect) { this.cam.aspect = aspect; this.base = this.cam.fov = aspect < 1 ? 62 : 2 * Math.atan(.245 * Math.max(1, Math.min(1.5, 1.72 / aspect))) * 57.2958; this.cam.updateProjectionMatrix(); }
+  // Which way a player's own view turns: toward the ball, pulled back to facing the net as it gets close or they're up to hit it, and never so fast it throws you
+  yaw = 0; pitch = 0; low = 0; back = 0; spin = 0; nod = 0;
+  gaze(M, p) {
+    const b = M.ball, n = p.team ? -1 : 1, F = M.flight, dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || .01, mine = F && F.who === p && M.phase === 'play', air = p.state === 'jump' || p.state === 'leap' || p.state === 'block', serve = M.sv && M.sv.p === p && M.phase !== 'play' && M.phase !== 'point';
+    const near = clamp((d - .8) / 2.6, 0, 1), w = serve ? 0 : air ? .5 * near : near, home = air || serve ? 1.6 : .28 + .9 * (1 - near), up = Math.atan2(b.y - p.h - 1.7, Math.max(1, d + this.back)), hold = serve && M.sv.st === 'hold';
+    // the ball sits in the upper half of the picture, so there's always some court and net to go by
+    return { yaw: Math.atan2(dz / d * w, dx / d * w + n * home), pitch: hold ? -.05 : clamp(up > 0 ? Math.max(up * .42, up - .52) : up * .6, -.55, .6), back: (air && !(p.state === 'block')) || serve && !hold || mine && F.touch > 1 && d < 3.5 ? .8 : 0 };
+  }
+  // Through one player's eyes
+  first(M, p, k, dt) {
+    const G = this.gaze(M, p), turn = Math.atan2(Math.sin(G.yaw - this.yaw), Math.cos(G.yaw - this.yaw)), down = p.state === 'dive' || p.state === 'recover' || p.state === 'blown' ? 1 : 0;
+    if (this.snap) { this.yaw += turn; this.pitch = G.pitch; this.spin = this.nod = 0; } else for (let n = Math.ceil(dt * 120), h = dt / (n || 1); n > 0; n--) { const w = 11, left = Math.atan2(Math.sin(G.yaw - this.yaw), Math.cos(G.yaw - this.yaw)); this.spin = clamp(this.spin + clamp(left * w * w - 2 * w * this.spin, -45, 45) * h, -4.6, 4.6); this.yaw += this.spin * h; this.nod += ((G.pitch - this.pitch) * 196 - 28 * this.nod) * h; this.pitch += this.nod * h; } /* a head has weight: it starts and stops turning smoothly */ this.low += (down - this.low) * (this.snap ? 1 : 1 - Math.exp(-dt * 12));
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), y = 1.66 * k * (1 - .6 * this.low) + (p.h || 0); this.back += (G.back - this.back) * (this.snap ? 1 : 1 - Math.exp(-dt * 7)); const f = .16 - this.back; this.pos.set(p.x + c * f, y, p.z + s * f); this.look.set(this.pos.x + c * Math.cos(this.pitch) * 8, y + Math.sin(this.pitch) * 8, this.pos.z + s * Math.cos(this.pitch) * 8);
+    const wide = this.cam.aspect < 1 ? 84 : 2 * Math.atan(Math.tan(.86) / Math.max(1, this.cam.aspect)) * 57.2958 * 1.12; this.punch *= Math.exp(-dt * 8); this.fov(wide - this.punch * .6); this.cur = wide; this.snap = false; this.shake = Math.min(this.shake, .16); this.apply(dt);
+  }
+  // The stick, from what they see to where that is on the court
+  turn(x, z) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw); return [-z * c - x * s, -z * s + x * c]; }
+  close(on) { const n = on ? .06 : .5; if (this.cam.near !== n) { this.cam.near = n; this.cam.updateProjectionMatrix(); this.snap = true; } }
   fov(f) { if (Math.abs(f - this.cam.fov) > .02) { this.cam.fov = f; this.cam.updateProjectionMatrix(); } }
   menu(t) { const a = this.calm ? .3 : Math.sin(t * .12) * .5; this.fov(this.base < 40 ? 34 : 60); this.pos.set(Math.sin(a) * 25, 8.5, Math.cos(a) * 24); this.look.set(-4.5, 1.8, -1.5); this.cam.position.copy(this.pos); this.cam.lookAt(this.look); this.snap = true; }
   // Straight to the next shot, with nothing left over from the last one
