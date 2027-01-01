@@ -12,6 +12,9 @@ export const STOPS = [
   { key: 'harbor', name: 'Harbor Deck', team: 5, x: 18, z: 5, say: 'Nobody hits harder. Get your timing right on the first touch.', level: tuned('normal', 'hard', .2, { power: 1.08 }) },
   { key: 'clock', name: 'Midnight Tower', team: 6, x: 27, z: -7, final: true, say: 'The champions. They find the gap every time.', level: between('hard', 'expert', .05) },
 ];
+// How they play at stop i, given how your last few there went: form goes up with easy wins and down with losses
+export const levelAt = (i, form = 0) => { const L = STOPS[i].level, to = LEVELS[form < 0 ? 'easy' : 'hard'], k = form < 0 ? (i === LAST ? Math.min(4, -form) * .11 : Math.min(2, -form) * .22) : i === LAST ? 0 : Math.min(3, form) * .16; return Object.fromEntries(Object.keys(L).map(n => [n, L[n] + (to[n] - L[n]) * k])); };
+export const formAfter = (form, won, margin) => won ? margin >= 7 ? Math.min(3, Math.max(0, form) + 1) : Math.min(form, 0) + (form > 0 ? form : 0) : Math.max(-4, Math.min(0, form) - 1);
 export const LAST = STOPS.length - 1;
 // Who you face at stop i when you play as team me (0 raccoons, 1 pigeons)
 export const rival = (i, me) => STOPS[i].team ?? 1 - me;

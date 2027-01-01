@@ -14,7 +14,7 @@ function spring(X, V, i, to, w, z, dt) {
 }
 const P = {}, zero = () => { for (const c of CH) P[c] = 0; }, set = o => { for (const k in o) P[k] = o[k]; };
 // Limbs spread outward first and swing second, so 'outward' still means outward with the arms overhead.
-export function setup(a, i) { for (const m of [...a.arms, ...a.legs]) m.up.rotation.order = 'ZYX'; a.cur = new Float32Array(N); a.vel = new Float32Array(N); a.id = i; a.run = i; a.face = null; a.turn = 0; a.was = ''; a.t0 = 0; a.v = 0; a.acc = 0; a.look = 0; a.sh = a.arms.map(m => { const v = m.up.position; return [v.x, 1.2, v.z]; }); }
+export function setup(a, i) { for (const m of [...a.arms, ...a.legs]) m.up.rotation.order = 'ZYX'; a.cur = new Float32Array(N); a.vel = new Float32Array(N); a.id = i; a.run = i; a.real = 0; a.px = a.pz = undefined; a.face = null; a.turn = 0; a.was = ''; a.t0 = 0; a.v = 0; a.acc = 0; a.look = 0; a.sh = a.arms.map(m => { const v = m.up.position; return [v.x, 1.2, v.z]; }); }
 // Points arm i at a spot in the world, stretching a little if it has to. bend keeps the elbow soft. u blends it in.
 function reach(a, p, i, x, y, z, bend, u, far = 1.5, pull = .2) {
   const c = cos(p.face), s = sin(p.face), k = a.k * .97, wx = x - p.x, wz = z - p.z, lean = P.tz + P.sz, top = a.sh[i][1] * k; // the shoulder moves with the lean
@@ -23,11 +23,14 @@ function reach(a, p, i, x, y, z, bend, u, far = 1.5, pull = .2) {
 }
 
 export function pose(a, p, M, dt, t, calm) {
-  const v = Math.hypot(p.vx, p.vz), b = M.ball, st = p.state, id = p.id, F = M.flight, me = !!F && F.who === p, left = me ? F.tc - M.t : 9, serving = M.sv && M.sv.p === p && (M.phase === 'serve' || M.phase === 'ready');
+  const ask = Math.hypot(p.vx, p.vz), b = M.ball, st = p.state, id = p.id, F = M.flight, me = !!F && F.who === p, left = me ? F.tc - M.t : 9, serving = M.sv && M.sv.p === p && (M.phase === 'serve' || M.phase === 'ready');
   if (a.was !== st) { a.t0 = 0; a.T0 = Math.max(p.T, .01); a.was = st; } a.t0 += dt;
-  if (a.face === null) a.face = p.face; const df = wrap(p.face - a.face); a.face = p.face; if (dt > 0) { a.turn += (clamp(df / dt, -9, 9) - a.turn) * (1 - Math.exp(-dt * 9)); a.acc += (clamp((v - a.v) / dt, -40, 40) - a.acc) * (1 - Math.exp(-dt * 8)); a.v = v; }
+  if (a.face === null) a.face = p.face; const df = wrap(p.face - a.face); a.face = p.face; if (dt > 0) { a.turn += (clamp(df / dt, -9, 9) - a.turn) * (1 - Math.exp(-dt * 9)); a.acc += (clamp((ask - a.v) / dt, -40, 40) - a.acc) * (1 - Math.exp(-dt * 8)); a.v = ask; }
+  // Legs go by the ground they actually cover, so nobody runs on the spot
+  if (dt > 0) { const X = a.px ?? p.x, Z = a.pz ?? p.z, r = Math.hypot(p.x - X, p.z - Z) / dt; a.px = p.x; a.pz = p.z; if (r < 16) a.real += (r - a.real) * (1 - Math.exp(-dt * 20)); }
+  const toss = serving && M.phase === 'serve' && M.sv.st === 'toss', v = toss ? Math.max(ask, 3.6) : st === 'run' ? Math.min(ask, a.real * 1.15 + .15) : ask;
   const fwd = p.vx * cos(p.face) + p.vz * sin(p.face), side = p.vz * cos(p.face) - p.vx * sin(p.face), gait = Math.min(1, v / 4.6), fast = clamp((v - 6) / 3, 0, 1), shuffle = gait * clamp(Math.abs(side) / (v + .01) * 1.3 - .35, 0, 1);
-  a.run += (Math.abs(fwd) * (2.5 - fast * .3) + Math.abs(side) * 2.6) * dt; const f = a.run, S = sin(f), C = cos(f), play = M.phase === 'play' || M.phase === 'serve';
+  a.run += (Math.abs(fwd) * (2.5 - fast * .3) + Math.abs(side) * 2.6) * (v / (ask + .01)) * dt; const f = a.run, S = sin(f), C = cos(f), play = M.phase === 'play' || M.phase === 'serve';
   zero(); let k = 16;
   const idle = 1 - gait, br = sin(t * 2.2 + id * 1.7), shift = sin(t * .7 + id * 2.3), A = (.86 + fast * .4) * gait * (1 - shuffle), sg = fwd < -.5 ? -1 : 1;
   set({ l0: S * A * sg + idle * .1, l1: -S * A * sg - idle * .06, k0: -(.14 + Math.max(0, C) * (1.3 + fast * .6)) * gait * (1 - shuffle * .6) - idle * .14, k1: -(.14 + Math.max(0, -C) * (1.3 + fast * .6)) * gait * (1 - shuffle * .6) - idle * .1,
@@ -48,7 +51,7 @@ export function pose(a, p, M, dt, t, calm) {
 
   // ---- first touch: arms locked into a platform, meeting the ball low in front
   const act = p.actT < .55 ? p.act : '', hx = F ? F.x : 0, hz = F ? F.z : 0;
-  if (me && st === 'run' && F.touch === 1 && left < .55) { const u = smooth((.55 - left) / .3) * smooth((M.t - (F.t0 ?? 0)) / .14), g = 1 - gait * .45; set({ y: P.y - .17 * u * g, tz: mix(P.tz, -.12, u), sz: mix(P.sz, -.1, u), hz: mix(P.hz, 0, u * .5), l0: P.l0 + .45 * u * g, l1: P.l1 + .3 * u * g, k0: P.k0 - .75 * u * g, k1: P.k1 - .7 * u * g, l0x: P.l0x - .2 * u, l1x: P.l1x + .2 * u }); for (const i of [0, 1]) reach(a, p, i, hx, F.h - .26, hz, .04, u, 1.4, .1); k = mix(16, 34, u); if (F.press != null && left > 0) { set({ y: P.y - .07, k0: P.k0 - .3, k1: P.k1 - .3, l0: P.l0 + .15, l1: P.l1 + .15, sq: -.05 }); k = 52; } }
+  if (me && st === 'run' && F.touch === 1 && left < .55) { const u = smooth((.55 - left) / .3) * smooth((M.t - (F.t0 ?? 0)) / .14), g = 1 - gait * .45; set({ y: P.y - .17 * u * g, tz: mix(P.tz, -.12, u), sz: mix(P.sz, -.1, u), hz: mix(P.hz, 0, u * .5), l0: P.l0 + .45 * u * g, l1: P.l1 + .3 * u * g, k0: P.k0 - .75 * u * g, k1: P.k1 - .7 * u * g, l0x: P.l0x - .2 * u, l1x: P.l1x + .2 * u }); for (const i of [0, 1]) reach(a, p, i, hx, F.h - .26, hz, .04, u, 1.4, .1); k = mix(16, 34, u); const dip = smooth((.2 - left) / .16); set({ y: P.y - .1 * dip, k0: P.k0 - .4 * dip, k1: P.k1 - .4 * dip, l0: P.l0 + .2 * dip, l1: P.l1 + .2 * dip, tz: P.tz - .08 * dip }); /* they sink into it right before it arrives */ if (F.press != null && left > 0) { set({ y: P.y - .07, k0: P.k0 - .3, k1: P.k1 - .3, l0: P.l0 + .15, l1: P.l1 + .15, sq: -.05 }); k = 52; } }
   if (act === 'dig') { const u = clamp(p.actT / .34, 0, 1), q = 1 - smooth(u), e = p.actQ ? 1 : .6; set({ y: P.y - .1 * q + .05 * sin(u * PI), tz: mix(P.tz, -.12, q), l0: P.l0 + .25 * q, l1: P.l1 + .2 * q, k0: P.k0 - .4 * q, k1: P.k1 - .4 * q, a0: mix(P.a0, 1.35 + .45 * sin(u * PI) * e, q), a1: mix(P.a1, 1.35 + .45 * sin(u * PI) * e, q), a0x: mix(P.a0x, .42, q), a1x: mix(P.a1x, -.42, q), e0: P.e0 * (1 - q), e1: P.e1 * (1 - q) }); k = 34; if (p.actQ === 0 && u > .1) P.tz += .22 * sin(u * PI); }
   // ---- second touch: under it, hands over the forehead, then push through
   if (me && st === 'run' && F.touch === 2 && left < .6) { const u = smooth((.6 - left) / .32), w = smooth((.12 - left) / .1); set({ y: P.y - .1 * u * (1 - w), l0: P.l0 + .3 * u * (1 - w), l1: P.l1 + .2 * u, k0: P.k0 - .5 * u * (1 - w), k1: P.k1 - .45 * u * (1 - w), sz: mix(P.sz, .1, u), hz: mix(P.hz, .55, u), hy: P.hy * (1 - u) }); for (const i of [0, 1]) reach(a, p, i, hx, F.h - .1, hz + (i ? .2 : -.2) * cos(p.face), 1.1 - w * .75, u, 1.5, .3); k = mix(16, 32, u); if (F.press != null && left > 0) { set({ y: P.y - .08, k0: P.k0 - .35, k1: P.k1 - .35, sq: -.05 }); k = 50; } }
