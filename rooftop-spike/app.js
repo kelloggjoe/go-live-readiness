@@ -5,7 +5,7 @@ import { Practice, DRILLS } from './lib/practice.js';
 import * as input from './lib/input.js';
 import * as audio from './lib/audio.js';
 import { CityMap } from './lib/map.js';
-import { levelAt, formAfter, STOPS, LAST, sides, rival } from './lib/campaign.js';
+import { levelAt, formAfter, wideAt, tier, TIER, STOPS, LAST, sides, rival } from './lib/campaign.js';
 import { LOOK } from './lib/kit.js';
 import * as motion from './lib/motion.js';
 
@@ -14,11 +14,11 @@ await Promise.race([Promise.all([document.fonts.load('40px Ruckus'), document.fo
 
 const $ = id => document.getElementById(id), KEY = 'rooftop-spike', STEP = 1 / 120, SCREENS = ['title', 'map', 'setup', 'how', 'settings', 'paused', 'over'];
 const coarse = matchMedia('(pointer: coarse)').matches;
-const opt = { mode: '0', level: 'normal', points: '11', size: '4', autopass: 'on', rings: 'on', outs: 'on', roof: 'dusk', net0: 3, net1: 3, net6: 3, sound: true, music: '2', fx: '3', replays: 'on', assist: 'on', shake: 'on', rumble: 'on', quality: 'auto', side: '0', camp: 0, at: 0, form: 0, wins: 0, played: 0, taught: 0 };
+const opt = { mode: '0', level: 'normal', points: '11', size: '4', autopass: 'on', rings: 'on', outs: 'on', roof: 'dusk', net0: 3, net1: 3, net6: 3, sound: true, music: '2', fx: '3', replays: 'on', assist: 'on', shake: 'on', rumble: 'on', quality: 'auto', side: '0', camp: 0, at: 0, form: 0, tier: 'normal', beat: {}, wins: 0, played: 0, taught: 0 };
 try { Object.assign(opt, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage blocked, defaults are fine */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch { /* same */ } };
 // Easier opponents come with a wider beat for you.
-const WIDE = { easy: 1.35, normal: 1.15, hard: 1.05, expert: 1 };
+const WIDE = { easy: 1.35, normal: 1.15, hard: 1.05, expert: 1, legend: 1 };
 
 let view, M, state = 'title', kind = 'match', acc = 0, last = performance.now(), startWas = false, backTo = 'title', drills = null, intro = 0, overT = 0, wasPress = false;
 const tape = new Replay(), camp = () => kind === 'campaign', two = () => kind === 'match' && opt.mode === '2', me = () => +((camp() ? opt.side : opt.mode) === '1');
@@ -46,14 +46,14 @@ function show(s) {
 function setup() {
   const C = camp(), T = pair(), tm = C ? me() : me(), S = STOPS[opt.at], foe = T[1 - tm]; motion.title($('setupH'), C ? TEAMS[foe].name : kind === 'practice' ? 'Practice' : 'Match');
   $('setupP').textContent = C ? S.say : kind === 'practice' ? 'Thirteen short drills. Nobody plays against you.' : ''; $('setupP').hidden = kind === 'match';
-  document.querySelector('[data-opt=mode]').hidden = C; document.querySelector('[data-opt=mode] [data-v="3"]').hidden = !champ(); if (opt.mode === '3' && !champ()) opt.mode = '0'; document.querySelector('[data-opt=mode] [data-v="2"]').hidden = coarse || kind !== 'match'; if ((coarse || kind !== 'match') && opt.mode === '2') opt.mode = '0';
+  document.querySelector('[data-opt=mode]').hidden = C; document.querySelector('#setup [data-opt=tier]').hidden = !C; document.querySelector('[data-opt=mode] [data-v="3"]').hidden = !champ(); if (opt.mode === '3' && !champ()) opt.mode = '0'; document.querySelector('[data-opt=mode] [data-v="2"]').hidden = coarse || kind !== 'match'; if ((coarse || kind !== 'match') && opt.mode === '2') opt.mode = '0';
   document.querySelector('#setup [data-opt=size]').hidden = kind === 'practice'; for (const k of ['level', 'points', 'roof']) document.querySelector(`#setup [data-opt=${k}]`).hidden = kind !== 'match' || (k === 'level' && two());
   const t = T[tm], sq = two() ? 'none' : t + '/' + front(t) + '/' + size(), on = squadOf(size(), front(t)); if ($('squad').dataset.k !== sq) { const had = $('squad').dataset.k?.split('/')[0] === String(t); $('squad').dataset.k = sq; $('squad').classList.toggle('still', had); $('squad').innerHTML = two() ? '' : (size() > 4 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3]).map(i => { const Q = TEAMS[t], s = Q.stats[i], up = i === front(t), bar = v => `<i style="--v:${Math.round(Math.max(.1, Math.min(1, v)) * 100)}%"></i>`; return `<tr${on.includes(i) ? '' : ' class="out"'}><th><button data-net="${i}" aria-pressed="${up}" aria-label="Put ${Q.names[i]} at the net">${Q.names[i]}<small>${up ? size() === 2 ? 'blocks first' : 'at the net' : on.includes(i) ? '' : 'benched'}</small></button></th><td>${bar((s.speed - 6) / 2.7)}</td><td>${bar((s.power - .65) / .45)}</td><td>${bar((s.jump - .88) / .3)}</td><td>${bar((s.touch - .7) / .6)}</td><td>${bar((s.block - .65) / .65)}</td></tr>`; }).join(''); } $('squadBox').hidden = two();
   view?.venue(C ? S.key : kind === 'practice' ? 'dawn' : opt.roof, T, squads(), SIZES[size()].hx, SIZES[size()].hz); lineup(tm); paint();
 }
 function begin() {
   audio.start(); volumes(); call(''); const prac = kind === 'practice', T = pair(), S = camp() ? STOPS[opt.at] : null, where = S ? S.key : prac ? 'dawn' : opt.roof;
-  const lv = S ? levelAt(opt.at, opt.form) : prac ? 'easy' : opt.level; M = new Match({ teams: T, nets: nets(), points: prac ? 99 : S ? (S.final ? 15 : 11) : +opt.points, level: lv, wide: two() ? 1.15 : S ? 1.35 - Math.min(1, opt.at / 5) * .3 : WIDE[prac ? 'easy' : opt.level], humans: two() ? [true, true] : [me() === 0, me() === 1], practice: prac, autorun: opt.assist === 'on', autopass: opt.autopass === 'on', size: size() });
+  const lv = S ? levelAt(opt.at, opt.form, opt.tier) : prac ? 'easy' : opt.level; M = new Match({ teams: T, nets: nets(), points: prac ? 99 : S ? (S.final ? 15 : 11) : +opt.points, level: lv, wide: two() ? 1.15 : S ? wideAt(opt.at, opt.tier) : WIDE[prac ? 'easy' : opt.level], humans: two() ? [true, true] : [me() === 0, me() === 1], practice: prac, autorun: opt.assist === 'on', autopass: opt.autopass === 'on', size: size() });
   view.cam3.side = two() ? 0 : me() ? -1 : 1; view.venue(where, T, squads(), M.hx, M.hz); audio.cast(T); for (const i of [0, 1]) { const Q = LOOK[T[i]], h = $('hud').style, k = 'ab'[i], light = Q.dark; $('n' + i).textContent = TEAMS[T[i]].short; h.setProperty('--' + k, '#' + Q.ui.toString(16).padStart(6, '0')); h.setProperty('--g' + k, '#' + (Q.glow || Q.ui).toString(16).padStart(6, '0')); h.setProperty('--t' + k, light ? 'var(--jet)' : '#fff'); } audio.rain(view.stage.wet); audio.place(view.stage.name); view.clear(); tape.clear(); $('tag').hidden = true; $('pad').style.opacity = ''; drills = prac ? new Practice(M, me()) : null; intro = prac ? 0 : 3.1; if (!prac) { M.phaseT = .4; M.posing = true; for (const p of M.players) { const s = M.side(p.team), L = M.players.filter(q => q.team === p.team).sort((a, b) => b.captain - a.captain), k = L.indexOf(p); p.x = s * [5, 7.6, 5.4, 8, 6.4, 7.2][k]; p.z = [.8, -2, -3.4, .6, 3.2, -4.4][k]; } }
   acc = 0; overT = 0; big = 0; for (const k in shown) delete shown[k]; $('drill').hidden = !prac; show('play'); mark();
 }
@@ -72,6 +72,7 @@ function over() {
   overT = 0; const w = M.score[0] > M.score[1] ? 0 : 1, solo = !two(), won = mine(w); opt.played++; if (solo && won) opt.wins++; if (camp()) opt.form = won && opt.form < 0 ? 0 : formAfter(opt.form, won, M.score[w] - M.score[1 - w]);
   let h = `${solo ? (won ? 'You win' : 'You lose') : plural(M.teams[w]) + ' win'}, ${M.score[w]} to ${M.score[1 - w]}`, sub = '', again = 'Play again';
   const leave = $('toMenu'); leave.textContent = camp() ? 'Back to the map' : 'Main menu'; leave.hidden = camp() && won;
+  if (camp() && won) opt.beat = { ...opt.beat, [opt.at]: Math.max(opt.beat?.[opt.at] ?? -1, TIER.indexOf(opt.tier)) };
   if (camp()) { again = won ? 'Back to the map' : 'Try again'; if (won && opt.at === opt.camp) { opt.camp++; fresh = true; if (opt.at === LAST) { h = 'You beat the champions'; sub = `${M.score[w]} to ${M.score[1 - w]}. The ${TEAMS[6].name} will play for you now. Pick them in a match.`; audio.play({ type: 'cup' }); } else sub = `The road to ${STOPS[opt.at + 1].name} is open.`; } else if (!won) sub = `${plural(rival(opt.at, me()))} keep ${STOPS[opt.at].name} for now.`; }
   if (h !== 'You beat the champions') audio.play({ type: solo && !won ? 'lose' : 'win' });
   save(); motion.title($('overH'), h); $('overP').textContent = sub; $('overP').hidden = !sub; $('again').textContent = again;
@@ -138,10 +139,10 @@ function advance(dt, t) {
 function openMap() {
   if (!view) return; kind = 'campaign'; if (!city) { city = new CityMap(view); city.size(innerWidth, innerHeight); } opt.at = Math.min(opt.at, LAST, opt.camp); city.enter(me(), opt.camp, opt.at, fresh); wait = false; said = ''; dots = 0; card(opt.at); paint();
 }
-let dots = 0;
+let dots = 0; const best = i => tier(TIER[opt.beat?.[i] ?? 1]).name; // anyone who got there before this was a choice did it on Normal
 function card(i) {
   const S = STOPS[i], t = rival(i, me()), won = i < opt.camp && !(fresh && i === opt.camp - 1 && city.reveal), done = i < opt.camp, L = LOOK[me()]; $('stopN').textContent = i + 1; $('spot').style.setProperty('--c', won ? '#' + L.ui.toString(16) : 'var(--navy)'); $('stopH').textContent = S.name;
-  $('stopP').textContent = i === LAST && done ? `The ${TEAMS[6].name} play for you now. Pick them in a match.` : `${TEAMS[t].name}. ${done ? 'You won here.' : S.say}`; $('enter').textContent = done ? 'Play again' : 'Play'; $('prev').disabled = i === 0; $('next').disabled = i >= Math.min(LAST, opt.camp); $('next').classList.toggle('hot', done && i < LAST);
+  $('stopP').textContent = i === LAST && done ? `You won here on ${best(i)}. The ${TEAMS[6].name} play for you now, in a match.` : `${TEAMS[t].name}. ${done ? `You won here on ${best(i)}.` : S.say}`; $('enter').textContent = done ? 'Play again' : 'Play'; $('prev').disabled = i === 0; $('next').disabled = i >= Math.min(LAST, opt.camp); $('next').classList.toggle('hot', done && i < LAST);
 }
 function walkTo(j) { if (!city || !city.travel(j)) return; opt.at = j; save(); card(j); }
 function roam(dt, t) {
@@ -170,7 +171,7 @@ $('keys').innerHTML = coarse ? touchKeys.map(([k, v]) => `<tr><td><kbd>${k}</kbd
 
 const volumes = () => { audio.volume(+opt.music, +opt.fx); audio.mute(!opt.sound); };
 function paint() { for (const f of document.querySelectorAll('[data-opt]')) for (const b of f.querySelectorAll('button')) b.setAttribute('aria-pressed', opt[f.dataset.opt] === b.dataset.v); motion.blobs(); $('autoNote').textContent = opt.autopass === 'on' ? 'Miss the timing and it still gets passed, badly.' : "If you don't press, the ball drops."; $('mute').setAttribute('aria-pressed', opt.sound); $('waves').style.display = opt.sound ? '' : 'none'; }
-function apply(k) { volumes(); input.setRumble(opt.rumble === 'on'); if (!view) return; view.noShake = opt.shake !== 'on'; view.rings = opt.rings === 'on'; view.outs = opt.outs === 'on'; if (view.quality !== opt.quality) { view.quality = opt.quality; view.auto = 1; view.size(); } if (k === 'rumble') input.rumble(.8, 200); if (state === 'setup') setup(); if (k === 'side' && state === 'map') openMap(); if (M) { M.autopass = opt.autopass === 'on'; M.autorun = opt.assist === 'on'; } /* so a change in the pause menu counts straight away */ }
+function apply(k) { if (k === 'tier') { opt.form = 0; save(); } /* a fresh start with whoever's there */ volumes(); input.setRumble(opt.rumble === 'on'); if (!view) return; view.noShake = opt.shake !== 'on'; view.rings = opt.rings === 'on'; view.outs = opt.outs === 'on'; if (view.quality !== opt.quality) { view.quality = opt.quality; view.auto = 1; view.size(); } if (k === 'rumble') input.rumble(.8, 200); if (state === 'setup') setup(); if (k === 'side' && state === 'map') openMap(); if (M) { M.autopass = opt.autopass === 'on'; M.autorun = opt.assist === 'on'; } /* so a change in the pause menu counts straight away */ }
 document.addEventListener('click', e => { const o = e.target.closest('[data-net]'); if (o) { opt['net' + pair()[me()]] = +o.dataset.net; save(); setup(); document.querySelector(`[data-net="${o.dataset.net}"]`)?.focus({ preventScroll: true }); } const b = e.target.closest('[data-opt] button'); if (b) { opt[b.parentElement.dataset.opt] = b.dataset.v; save(); paint(); apply(b.parentElement.dataset.opt); } if (e.target.closest('button,a')) { audio.start(); audio.play({ type: 'ui' }); } });
 for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => { fresh = false; kind = b.dataset.go; backTo = 'title'; show('setup'); };
 $('play').onclick = begin; $('again').onclick = () => camp() ? (opt.at < opt.camp && M.score[me()] > M.score[1 - me()] ? toMap() : begin()) : begin(); $('howBtn').onclick = () => open('how', 'title'); $('setBtn').onclick = () => open('settings', 'title'); $('pauseHow').onclick = () => open('how', 'paused'); $('pauseSet').onclick = () => open('settings', 'paused');

@@ -40,7 +40,7 @@ Two settings take the help away. Timing rings hides every ring, so you time it b
 
 Nothing pops up over the play. The ring's color tells you how a touch went.
 
-There's a one-off match, two players on one keyboard, a campaign of six rooftops and a short practice that covers everything.
+There's a one-off match, two players on one keyboard, a campaign of six rooftops with five difficulties, and a short practice that covers everything.
 
 ## What's in here
 

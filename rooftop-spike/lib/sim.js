@@ -35,6 +35,7 @@ export const LEVELS = {
   normal: { err: .125, late: .27, miss: .21, read: .54, aim: .40, tip: .12, block: .56, speed: .89, power: .86, super: .5, guess: .3 },
   hard:   { err: .096, late: .205, miss: .15, read: .68, aim: .62, tip: .16, block: .72, speed: .96, power: .95, super: .7, guess: .5 },
   expert: { err: .074, late: .16, miss: .11, read: .8, aim: .85, tip: .20, block: .86, speed: 1.03, power: 1, super: .9, guess: .65 },
+  legend: { err: .06, late: .132, miss: .075, read: .88, aim: .95, tip: .22, block: .94, speed: 1.07, power: 1.03, super: 1, guess: .8 }, // for people who already beat Expert
 };
 // How close to the beat counts, for a player with an average touch. Easy opponents come with a wider beat for you too.
 export const LUNGE = .46, FULL = 4.7; // the earliest a press can start a dive, and the longest one there is
