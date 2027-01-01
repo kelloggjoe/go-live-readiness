@@ -313,7 +313,7 @@ export class Match {
   }
   // third touch: run up, jump, swing
   attackStep(F, p, left, hum, h) {
-    const tm = F.team, s = this.side(tm), b = this.ball; if (hum && F.press === null && (this.one < 0 || p.state !== 'run')) this.steer(tm, F, this.bounce ? this.one < 0 ? 2 : 6 : 3.4); F.jumpAt = F.jumpAt ?? F.tc - JUMP_T;
+    const tm = F.team, s = this.side(tm), b = this.ball; if (hum && F.press === null && (this.one < 0 || p.state !== 'run')) this.steer(tm, F, this.bounce ? this.one < 0 ? 2.6 : 6 : 3.4); F.jumpAt = F.jumpAt ?? F.tc - JUMP_T;
     if (p.state === 'run') {
       const until = F.jumpAt - this.t; let go = false; if (hum) { this.aim[tm] = this.target(tm, 'spike'); if (this.t - F.t0 < .18) this.took(tm, 'dive'); if (this.meter[tm] >= 1 && until > -.1 && this.took(tm, 'dive')) return this.leap(F, p); if (until < .42) { if (this.took(tm, 'hit')) go = F.tried = true; } else if (this.took(tm, 'hit')) F.tried = true; /* far too soon to jump, but it's still a press */ if (this.took(tm, 'pass') | this.took(tm, 'dive')) F.soft = true; }
       else { if (this.meter[tm] >= 1 && F.ai.sup && until < .25) return this.leap(F, p); go = until <= F.ai.jump; }
@@ -400,7 +400,7 @@ export class Match {
     for (const q of this.players) { if (q === p || q.state !== 'run') continue; if (this.bounce) this.bounce.stand(q, h); else if (q.id === this.one) this.free(q, F, h); else if (q.team === tm) this.support(q, F, h); else this.defend(q, F, h); }
   }
   // Setters and hitters find the ball by themselves, since the stick is busy aiming. They still go where it's pushed, as far as leaves time to get back
-  stray(p, left, k) { const I = this.input[p.team], r = this.isHuman(p) && this.one < 0 ? clamp(left * k, 0, 2.6) : 0; return [I.x * r, I.z * r]; }
+  stray(p, left, k) { const I = this.input[p.team], r = this.isHuman(p) && this.one < 0 ? clamp(left * k, 0, this.bounce ? 1 : 2.6) : 0; return [I.x * r, I.z * r]; }
   // The only one a person plays, while it's someone else's ball: they go where the stick says. Hit is a block, and pass calls for the set.
   free(q, F, h) {
     const tm = q.team, I = this.input[tm], s = this.side(tm), pass = this.took(tm, 'pass') | this.took(tm, 'dive'), up = this.took(tm, 'hit'); if (F.team === tm) { if (pass && F.touch < 3) { if (!this.call) this.emit('call', { p: q }); this.call = true; } } else this.call = false;
@@ -469,7 +469,7 @@ export class Match {
   }
   moveBall(h) {
     const b = this.ball; if (b.holder) { this.hold(b.holder); return; } b.x += b.vx * h; b.z += b.vz * h; b.y += b.vy * h - .5 * b.g * h * h; b.vy -= b.g * h; if (!b.dead) { if (b.y < BR) b.y = BR; return; }
-    if (b.y < BR) { b.y = BR; if (b.vy < -1.6) { this.emit('bounce', { x: b.x, z: b.z, v: -b.vy }); const up = this.bounce ? this.bounce.rebound(-b.vy) : 0; b.vy = up || b.vy * -.44; b.vx *= up ? .1 : .62; b.vz *= up ? .1 : .62; b.g = G; } else { b.vy = 0; const f = Math.exp(-h * 2.6); b.vx *= f; b.vz *= f; } }
+    if (b.y < BR) { b.y = BR; if (b.vy < -1.6) { this.emit('bounce', { x: b.x, z: b.z, v: -b.vy }); const up = this.bounce ? this.bounce.rebound(-b.vy) : 0; b.vy = up || b.vy * -.44; b.vx *= up ? .75 : .62; b.vz *= up ? .75 : .62; b.g = G; } else { b.vy = 0; const f = Math.exp(-h * 2.6); b.vx *= f; b.vz *= f; } }
     this.rail(b, 'x', 'vx', RAIL_X, 3); this.rail(b, 'z', 'vz', RAIL_Z, b.z < 0 ? 1.6 : 3);
     if (Math.abs(b.x) < BR + .06 && b.y < NET && b.y > NET_LOW - BR) { const s = Math.sign(b.x) || 1; b.x = s * (BR + .06); b.vx = s * Math.abs(b.vx) * .15; }
   }

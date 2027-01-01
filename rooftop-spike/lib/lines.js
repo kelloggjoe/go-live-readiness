@@ -1,7 +1,8 @@
-// Hitting lines: a warm-up, and a contest to see how high you can bounce it. Ten sets, nobody blocking. The steeper and harder it goes into the sand, the higher it comes back up.
+// Hitting lines: a warm-up, and a contest to see how high you can bounce it. Ten sets, nobody blocking. The steeper and harder it goes into the sand, the higher it comes back up, and how steep it can go depends on how high you meet it and how close to the net.
 import { NET, BR, JUMP_H, REACH } from './sim.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, u) => a + (b - a) * u, G = 20;
 export const BALLS = 10, FEET = 3; // the court's drawn a little big, so about three feet to a unit
+const SPIN = 30, BOUNCE = .88, SHORT = .42; // topspin pulls a hit down half as hard again as gravity. SHORT is as near the net as there's room for the ball
 export const feet = h => Math.round(h * FEET);
 export class Lines {
   constructor(M, me, kind) {
@@ -15,18 +16,20 @@ export class Lines {
   // No two sets are the same: some are tight to the net, some are off it, and some hang longer
   toss() {
     const M = this.M, s = M.side(this.me), p = this.p; this.hands(); this.t = 0; this.live = true; this.done = false; this.up = false; this.h = this.top = 0; this.rise = 0; M.meter = [0, 0]; M.score = [0, 0]; M.over = false; M.hero = null; M.phase = 'play'; M.lastTeam = this.me; M.last = this.setter; M.touches = 2; M.crossings = 0; M.ball.dead = false; M.flush();
-    this.setter.act = 'set'; this.setter.actT = 0; this.setter.actQ = 2; M.send(s * lerp(.85, 1.5, M.r()), REACH + JUMP_H * p.st.jump * .97, 2.3 + (M.r() - .5) * .9, lerp(1.15, 1.5, M.r())); M.emit('set', { p: this.setter, q: 1, h: p, lane: 1, lob: false, x: M.ball.x, y: M.ball.y, z: M.ball.z }); M.plan('set', { q: 2, hitter: p, lane: 1, set: 2 });
+    this.setter.act = 'set'; this.setter.actT = 0; this.setter.actQ = 2; M.send(s * lerp(.12, .9, M.r()), REACH + JUMP_H * p.st.jump * .97, 2.3 + (M.r() - .5) * .9, lerp(1.15, 1.5, M.r())); M.emit('set', { p: this.setter, q: 1, h: p, lane: 1, lob: false, x: M.ball.x, y: M.ball.y, z: M.ball.z }); M.plan('set', { q: 2, hitter: p, lane: 1, set: 2 });
   }
-  // The steepest this ball can go and still clear the tape
-  edge(z, v, g) { const M = this.M, b = M.ball, s = -M.side(this.me); for (let x = .8; x < 8; x += .05) { M.send(s * x, BR, z, Math.hypot(s * x - b.x, b.y - BR, z - b.z) / v, g); const n = M.overNet(); if (n && n.y >= NET + BR + .03) return x; } return 8; }
-  // e is how far off the beat they were, early below nought. Early floats it deeper, late drags it down toward the tape.
+  // The shortest this ball can land and still get over the tape, from where the hand met it. Higher, or closer to the net, and that's a foot or so; lower or further off and it's a long way back
+  edge(z, v) { const M = this.M, s = -M.side(this.me); for (let x = SHORT; x < 8.4; x += .02) { this.shoot(s * x, z, v); const n = M.overNet(); if (n && n.y >= NET + BR * .78) return x; } return 8.4; }
+  shoot(x, z, v) { const b = this.M.ball; this.M.send(x, BR, z, Math.hypot(x - b.x, b.y - BR, z - b.z) / v, SPIN); }
+  // It goes from the hand to where they aimed: short or deep, line or cross, and anywhere between. e is how far off the beat they were, early below nought.
   swing(p, q, e = 0) {
-    const M = this.M, b = M.ball, s = -M.side(this.me), A = M.flight.hand || { x: 0, z: 0 }, top = clamp(p.h / (JUMP_H * p.st.jump), 0, 1), off = Math.min(1, Math.abs(e) / .13), g = 30, v = 27 * (.78 + .22 * p.st.power) * (.74 + .26 * top) * (1 - .34 * off ** 1.5), z = clamp(b.z + A.z * 4.5, -M.hz + .4, M.hz - .4);
-    M.note(p); M.mark(p, 'spike', q, e); const edge = this.edge(z, v, g), x = Math.max(.9, lerp(6.4, edge + .34, clamp(-A.x, 0, 1)) + Math.max(0, A.x) * 2 - e * (e > 0 ? 32 : 9)); M.send(s * x, BR, z, Math.hypot(s * x - b.x, b.y - BR, z - b.z) / v, g); this.x = x; this.edgeAt = edge;
-    const perfect = q === 2 && top > .8; b.spin = 1; b.trail = perfect ? 3 : q ? 2 : 1; M.stop = perfect ? .085 : q ? .05 : .025; M.emit('spike', { p, q, short: x < 3.9, perfect, v, x: b.x, y: b.y, z: b.z }); M.plan('spike', { by: p, pow: perfect ? 1.25 : .6 + .3 * (q > 0), q, pts: 1 });
+    const M = this.M, b = M.ball, s = -M.side(this.me), A = M.flight.hand || { x: 0, z: 0 }, off = Math.min(1, Math.abs(e) / .13), v = 30.5 * (.8 + .2 * p.st.power) * (1 - .38 * off ** 1.5), z = lerp(b.z, Math.sign(A.z) * (M.hz - .3), Math.min(1, Math.abs(A.z)));
+    M.note(p); M.mark(p, 'spike', q, e); const edge = this.edge(z, v), aim = A.x < 0 ? lerp(4.6, edge, Math.min(1, -A.x)) : lerp(4.6, M.hx - .6, Math.min(1, A.x));
+    const x = Math.max(SHORT, aim * (1 + (e < 0 ? Math.max(0, -e - .02) * 7 : -Math.max(0, e - .03) * 7))); this.shoot(s * x, z, v); this.x = x; this.edgeAt = edge; // early, the hand's still under it and it floats long. Late, it's pulled down toward the tape
+    const perfect = q === 2 && p.h > .8 * JUMP_H * p.st.jump; b.spin = 1; b.trail = perfect ? 3 : q ? 2 : 1; M.stop = perfect ? .085 : q ? .05 : .025; M.emit('spike', { p, q, short: x < 3.9, perfect, v, x: b.x, y: b.y, z: b.z }); M.plan('spike', { by: p, pow: perfect ? 1.25 : .6 + .3 * (q > 0), q, pts: 1 });
   }
-  // The ball has met the sand at v: how fast it leaves. Twice as steep is far more than twice as high.
-  rebound(v) { if (this.up || !this.live || this.M.ball.x * this.M.side(this.me) > 0) return 0; this.up = true; this.h = Math.min(30, 15 * (v / 21.5) ** 3.2); this.rise = Math.sqrt(2 * this.h / G); this.end = this.t + this.rise; return Math.sqrt(2 * G * this.h); }
+  // The ball has met the sand going down at v. It comes back up with most of that, so straight down goes straight up, and a flat one skips away low
+  rebound(v) { if (this.up || !this.live || this.M.ball.x * this.M.side(this.me) > 0) return 0; this.up = true; const up = v * BOUNCE; this.h = up * up / (2 * G); this.rise = up / G; this.end = this.t + this.rise; return up; }
   mark(h) { this.live = false; this.done = true; this.marks.push(h); this.fresh = h > this.best + .01 && this.marks.length > 1; this.best = Math.max(this.best, h); return h; }
   events(list) { for (const e of list) if (e.type === 'point' && this.live && e.team !== this.me) { this.mark(0); this.wait = 1.3; return 'miss'; } return null; }
   // Returns 'peak' as it stops climbing, and true once all ten are gone.
