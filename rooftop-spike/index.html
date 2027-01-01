@@ -166,6 +166,7 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
 @media (max-width:760px),(max-height:480px){.chart [data-opt=tier]{display:none}}
 @media (max-width:480px){#setup [data-opt=tier],#setup [data-opt=level]{gap:6px}#setup [data-opt=tier] legend,#setup [data-opt=level] legend{width:100%}#setup [data-opt=tier] button,#setup [data-opt=level] button{padding:2px 9px 0}}
 @media (max-height:480px){#setup:has([data-opt=tier]:not([hidden])) .menu>[data-opt=autopass]{order:3}#setup .menu>[data-opt=tier]{width:100%}}
+@media (max-height:480px){#setup [data-opt=court2] legend{width:auto;margin-right:2px}#setup:has([data-opt=court2]:not([hidden])) .row button{min-height:38px}#setup:has([data-opt=court2]:not([hidden])) .row{margin-bottom:4px}}
 #title.fresh [data-go=practice]{order:-1}@media (max-height:480px) and (min-width:600px){#title .menu{width:min(780px,100%);max-width:none}#title .menu>p{display:none}#title .logo{margin-bottom:22px}#title .logo span{display:inline-block}#title .list{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px;width:min(790px,100%);margin-left:6px}#title .list .big{min-height:76px;padding:4px 10px 0 72px;font-size:21px}#title .list .big span{font-size:13px}#title .list .big svg{width:70px;height:70px;left:-8px;top:3px;border-width:6px}#title .pair{grid-column:1/-1;max-width:420px}#title .pair .alt{min-height:48px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#wipe{display:none}.poster,.menu{translate:none}.menu,.poster,.board span.up{animation:none}.go,.alt,.list .big,.list .big svg,.go::after,.row button{transition:none}.list .big:hover svg,.list .big:focus-visible svg{transform:none}.call.on{animation:still 1.4s step-end both!important}@keyframes still{0%{opacity:1}100%{opacity:0}}}
 </style>
@@ -207,6 +208,7 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <fieldset class="row" data-opt="tier"><legend>Difficulty</legend><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button><button data-v="expert">Expert</button><button data-v="legend">Legend</button></fieldset>
   <fieldset class="row" data-opt="level"><legend>Opponent</legend><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button><button data-v="expert">Expert</button><button data-v="legend">Legend</button></fieldset>
   <fieldset class="row" data-opt="size"><legend>Team size</legend><button data-v="2" aria-label="Two a side">2</button><button data-v="3" aria-label="Three a side">3</button><button data-v="4" aria-label="Four a side">4</button><button data-v="6" aria-label="Six a side">6</button></fieldset>
+  <fieldset class="row" data-opt="court2"><legend>Court</legend><button data-v="small">Small</button><button data-v="big">Big</button></fieldset>
   <fieldset class="row" data-opt="points"><legend>First to</legend><button data-v="7">7</button><button data-v="11">11</button><button data-v="15">15</button></fieldset>
   <fieldset class="row" data-opt="roof"><legend>Rooftop</legend><button data-v="dusk">Dusk</button><button data-v="rain">Night rain</button><button data-v="dawn">Sunrise</button></fieldset>
   <fieldset class="row" data-opt="autopass"><legend>Auto pass</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
@@ -219,7 +221,6 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <fieldset class="row" data-opt="music"><legend>Music</legend><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">High</button></fieldset>
   <fieldset class="row" data-opt="fx"><legend>Sound effects</legend><button data-v="0">Off</button><button data-v="1">Low</button><button data-v="2">Medium</button><button data-v="3">High</button></fieldset>
   <fieldset class="row" data-opt="replays"><legend>Replays</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
-  <fieldset class="row" data-opt="assist"><legend>Run for me</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="autopass"><legend>Auto pass</legend><button data-v="on">On</button><button data-v="off">Off</button><span class="note" id="autoNote"></span></fieldset>
   <fieldset class="row" data-opt="rings"><legend>Timing rings</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
   <fieldset class="row" data-opt="outs"><legend>Show out balls</legend><button data-v="on">On</button><button data-v="off">Off</button></fieldset>
@@ -234,12 +235,13 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <table id="keys"></table>
   <ul>
     <li><b>Timing.</b> A ring closes on every ball. Press as it gets there. Green is perfect. You can turn the rings off in Settings and go by the ball.</li>
+    <li><b>Passing.</b> Run to where the ball's coming down. Once you're under it, point where you want the pass to go.</li>
     <li><b>Diving.</b> Press pass when the ball is out of reach and whoever's closest dives for it. Press a little early.</li>
     <li><b>Serving.</b> Throw it up, then hit it as the ring closes. The closer you get, the harder it goes.</li>
     <li><b>Setting.</b> Everyone else runs in. Point at a wing, or away from the net for the back row. In sixes a diagonal picks one of the two behind the wings, and in twos your partner goes wherever you point. A quick set beats the block. A lob takes longer, but they jump higher, and a hit right on the beat can't be stuffed.</li>
     <li><b>Swinging on two.</b> Press hit early on the second touch to jump and hit it instead of setting. They'll look for it if you do it a lot.</li>
     <li><b>Hitting.</b> Aim with the stick. A tap moves it a little, a hold goes for the line, and holding back toward your own side bounces it down near the net. The better your timing, the closer it lands to where you aimed. On the outside, swing at the line off the edge of the block and it flies out for your point. If they're lined up or their hands are turned in, you get blocked. Time it perfectly to hit it hard, or tip it over the block, aimed the same way. They remember where you've been hitting.</li>
-    <li><b>Blocking.</b> You can't cover them all. Get there before the set goes up and you reach further. Jump as the ring closes, then hold a direction to turn your hands and send it back into their court. Or hold away from the net to drop off and dig.</li>
+    <li><b>Blocking.</b> You can't cover them all. You can go up any time, even from off the net. Get there before the set goes up and you reach further. Jump as the ring closes, then hold a direction to turn your hands and send it back into their court. Or hold away from the net to drop off and dig.</li>
     <li><b>Skyline Spike.</b> Good touches fill the meter under your score. When it's full, press lob instead of jumping. A perfect one counts for two.</li>
     <li><b>Auto pass.</b> Miss the beat and your team still gets a bad touch on it. Turn it off in Settings and a ball you don't press for drops.</li>
     <li><b>Red cross.</b> It's landing out. Leave it alone. You can turn this off in Settings too, and judge it yourself.</li>
