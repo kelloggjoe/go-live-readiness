@@ -2,7 +2,7 @@
 export const DRILLS = [
   { name: 'Passing', need: 3, say: k => `Press ${k('pass')} as the ring closes on the spot. Green is perfect`, feed: 'in', hit: e => e.type === 'dig' && e.q > 0 },
   { name: 'Quick set', need: 2, say: k => `Pass it, then ${k('pass')} to set it fast. Point at a wing to choose who hits it`, feed: 'in', hit: e => e.type === 'set' && !e.lob && e.q > 0 },
-  { name: 'Lob set', need: 1, say: k => `Pass it, then ${k('dive')} to float it. They jump higher and hit through the block`, feed: 'in', hit: e => e.type === 'set' && e.lob && e.q > 0 },
+  { name: 'Lob set', need: 1, say: k => `Pass it, then ${k('dive')} to float it. They jump higher, and a perfect hit can't be stuffed`, feed: 'in', hit: e => e.type === 'set' && e.lob && e.q > 0 },
   { name: 'Back row', need: 1, say: () => `Pass it, then point away from the net as you set. The one at the back takes it`, feed: 'in', hit: e => e.type === 'set' && !e.lane && e.q > 0 },
   { name: 'Hitting', need: 2, say: k => `${k('hit')} to jump, ${k('hit')} again when the ring reaches the ball. Aim with the stick`, feed: 'up', hit: e => e.type === 'spike' && e.q > 0 },
   { name: 'Bouncing it', need: 1, say: k => `Jump, hold back toward your own side, and hit it right on the beat`, feed: 'up', hit: e => e.type === 'spike' && e.short && e.q > 1 },
