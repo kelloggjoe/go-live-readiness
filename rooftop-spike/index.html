@@ -129,7 +129,7 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
 .menu{translate:calc(var(--px)*5px) calc(var(--py)*4px);transition:translate .5s var(--out)}
 /* choices */
 .row{position:relative;isolation:isolate}.row button{position:relative;background:none;animation:pip .42s var(--spring) calc(var(--d) + .14s + var(--n,0)*.05s + var(--b,0)*.045s) backwards}@keyframes pip{from{opacity:0;scale:.2}}
-.row button:nth-of-type(2){--b:1}.row button:nth-of-type(3){--b:2}.row button:nth-of-type(4){--b:3}
+.row button:nth-of-type(2){--b:1}.row button:nth-of-type(3){--b:2}.row button:nth-of-type(4){--b:3}.row button:nth-of-type(5){--b:4}
 .row button::before{content:"";position:absolute;inset:0;border-radius:23px;background:var(--navy);transition:background .15s}.row button:hover::before{background:var(--graphite)}.row button span{position:relative;z-index:2;display:block}
 .row button[aria-pressed=true],.row button.r[aria-pressed=true]{background:none}.row button[aria-pressed=true]{z-index:2}.row button[aria-pressed=true]::before,.row button[aria-pressed=true]:hover::before{background:none}
 .blob{position:absolute;z-index:1;border-radius:23px;pointer-events:none;transition:background .3s;animation:pip .42s var(--spring) calc(var(--d) + .2s + var(--n,0)*.05s) backwards}
@@ -163,6 +163,9 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
 @media (max-height:480px) and (max-width:780px){#setup{padding-left:14px;background:radial-gradient(circle at 0 50vh,var(--jet) 80vw,#fff calc(80vw + 1px) calc(80vw + 6px),transparent calc(80vw + 7px))}#setup .menu{padding-top:4px;padding-bottom:4px}#setup .row button{padding:2px 11px 0;font-size:14px;min-width:44px;min-height:44px}#setup .row legend{width:78px;font-size:15px}#setup [data-opt=points] legend{width:52px}#squadBox tbody:has(tr:nth-child(5)) button{min-width:66px}}
 @media (pointer:coarse){.tag{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 126px)}}
 @media (min-width:761px) and (min-height:481px) and (max-height:690px){#title .logo{font-size:56px;margin-bottom:10px}#title .menu>p{margin-bottom:12px;font-size:17px}#title .list{gap:12px;margin-bottom:4px}#title .list .big{min-height:64px}#title .list .big svg{width:78px;height:78px}}
+@media (max-width:760px),(max-height:480px){.chart [data-opt=tier]{display:none}}
+@media (max-width:480px){#setup [data-opt=tier],#setup [data-opt=level]{gap:6px}#setup [data-opt=tier] legend,#setup [data-opt=level] legend{width:100%}#setup [data-opt=tier] button,#setup [data-opt=level] button{padding:2px 9px 0}}
+@media (max-height:480px){#setup:has([data-opt=tier]:not([hidden])) .menu>[data-opt=autopass]{order:3}#setup .menu>[data-opt=tier]{width:100%}}
 #title.fresh [data-go=practice]{order:-1}@media (max-height:480px) and (min-width:600px){#title .menu{width:min(780px,100%);max-width:none}#title .menu>p{display:none}#title .logo{margin-bottom:22px}#title .logo span{display:inline-block}#title .list{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px;width:min(790px,100%);margin-left:6px}#title .list .big{min-height:76px;padding:4px 10px 0 72px;font-size:21px}#title .list .big span{font-size:13px}#title .list .big svg{width:70px;height:70px;left:-8px;top:3px;border-width:6px}#title .pair{grid-column:1/-1;max-width:420px}#title .pair .alt{min-height:48px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#wipe{display:none}.poster,.menu{translate:none}.menu,.poster,.board span.up{animation:none}.go,.alt,.list .big,.list .big svg,.go::after,.row button{transition:none}.list .big:hover svg,.list .big:focus-visible svg{transform:none}.call.on{animation:still 1.4s step-end both!important}@keyframes still{0%{opacity:1}100%{opacity:0}}}
 </style>
@@ -192,7 +195,7 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
 </div></section>
 
 <section class="chart" id="map" hidden aria-label="Campaign map">
-  <header><h2>Campaign</h2><fieldset class="row" data-opt="side"><legend>Play as</legend><button class="r" data-v="0">Raccoons</button><button class="p" data-v="1">Pigeons</button></fieldset></header>
+  <header><h2>Campaign</h2><fieldset class="row" data-opt="side"><legend>Play as</legend><button class="r" data-v="0">Raccoons</button><button class="p" data-v="1">Pigeons</button></fieldset><fieldset class="row" data-opt="tier"><legend>Difficulty</legend><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button><button data-v="expert">Expert</button><button data-v="legend">Legend</button></fieldset></header>
   <button class="alt leave" id="leave">Back</button>
   <div class="spot" id="spot"><div class="num" id="stopN">1</div><div aria-live="polite"><b id="stopH"></b><p id="stopP"></p></div><div class="steps"><button id="prev" aria-label="Previous rooftop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.500 4 6.500 10l6 6"/></svg></button><button id="next" aria-label="Next rooftop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M7.500 4l6 6-6 6"/></svg></button></div><button class="go" id="enter">Play</button></div>
 </section>
@@ -201,7 +204,8 @@ h2 .w{display:inline-block;white-space:nowrap}h2 i{display:inline-block;font-sty
   <h2 id="setupH">Match</h2>
   <p id="setupP" hidden></p>
   <fieldset class="row" data-opt="mode"><legend>Play as</legend><button class="r" data-v="0">Raccoons</button><button class="p" data-v="1">Pigeons</button><button data-v="3">Owls</button><button data-v="2">Two players</button></fieldset>
-  <fieldset class="row" data-opt="level"><legend>Opponent</legend><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button><button data-v="expert">Expert</button></fieldset>
+  <fieldset class="row" data-opt="tier"><legend>Difficulty</legend><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button><button data-v="expert">Expert</button><button data-v="legend">Legend</button></fieldset>
+  <fieldset class="row" data-opt="level"><legend>Opponent</legend><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button><button data-v="expert">Expert</button><button data-v="legend">Legend</button></fieldset>
   <fieldset class="row" data-opt="size"><legend>Team size</legend><button data-v="2" aria-label="Two a side">2</button><button data-v="3" aria-label="Three a side">3</button><button data-v="4" aria-label="Four a side">4</button><button data-v="6" aria-label="Six a side">6</button></fieldset>
   <fieldset class="row" data-opt="points"><legend>First to</legend><button data-v="7">7</button><button data-v="11">11</button><button data-v="15">15</button></fieldset>
   <fieldset class="row" data-opt="roof"><legend>Rooftop</legend><button data-v="dusk">Dusk</button><button data-v="rain">Night rain</button><button data-v="dawn">Sunrise</button></fieldset>
