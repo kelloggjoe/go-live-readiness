@@ -40,7 +40,9 @@ Two settings take the help away. Timing rings hides every ring, so you time it b
 
 Nothing pops up over the play. The ring's color tells you how a touch went.
 
-One-off matches can be played in first person. You pick one of the team and see through their eyes, and the computer plays the other positions on your side at the level of whoever you're up against (Normal at the lowest). Nobody takes the ball for you when it's yours: you run under it, take your own approach and get up to the net to block. Pressing pass while a team mate has the ball calls for the set.
+Hitting lines is a contest to see how high you can bounce the ball. Your setter puts up ten sets with nobody blocking, and no two are the same. Holding back toward your own side steepens the hit, and the height depends on how steep and hard it goes into the sand: contact at the top of the jump, timing, how close the set is to the net, and who's hitting. Swinging early floats it and swinging late clips the tape. A pole on the far side is marked in feet and your best is saved.
+
+One-off matches and hitting lines can be played in first person. The ball has a ring of light round it that shows through anyone stood in the way, it never gets too small to see, and the view keeps it near the middle. You pick one of the team and see through their eyes, and the computer plays the other positions on your side at the level of whoever you're up against (Normal at the lowest). Nobody takes the ball for you when it's yours: you run under it, take your own approach and get up to the net to block. Pressing pass while a team mate has the ball calls for the set.
 
 There's a one-off match, two players on one keyboard, matches of two to six a side (or two against four or six), a campaign of six rooftops with five difficulties, and a short practice that covers everything.
 
