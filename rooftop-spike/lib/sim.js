@@ -313,7 +313,7 @@ export class Match {
   }
   // third touch: run up, jump, swing
   attackStep(F, p, left, hum, h) {
-    const tm = F.team, s = this.side(tm), b = this.ball; if (hum && F.press === null && (this.one < 0 || p.state !== 'run')) this.steer(tm, F, this.bounce ? this.one < 0 ? 2.6 : 6 : 3.4); F.jumpAt = F.jumpAt ?? F.tc - JUMP_T;
+    const tm = F.team, s = this.side(tm), b = this.ball; if (hum && F.press === null && (this.one < 0 || p.state !== 'run')) this.steer(tm, F, this.bounce ? this.one < 0 ? 4 : 9 : 3.4); F.jumpAt = F.jumpAt ?? F.tc - JUMP_T;
     if (p.state === 'run') {
       const until = F.jumpAt - this.t; let go = false; if (hum) { this.aim[tm] = this.target(tm, 'spike'); if (this.t - F.t0 < .18) this.took(tm, 'dive'); if (this.meter[tm] >= 1 && until > -.1 && this.took(tm, 'dive')) return this.leap(F, p); if (until < .42) { if (this.took(tm, 'hit')) go = F.tried = true; } else if (this.took(tm, 'hit')) F.tried = true; /* far too soon to jump, but it's still a press */ if (this.took(tm, 'pass') | this.took(tm, 'dive')) F.soft = true; }
       else { if (this.meter[tm] >= 1 && F.ai.sup && until < .25) return this.leap(F, p); go = until <= F.ai.jump; }
