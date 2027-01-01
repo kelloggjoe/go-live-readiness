@@ -10,15 +10,15 @@ export class Camera {
   // Which way a player's own view turns: toward the ball, pulled back to facing the net as it gets close or they're up to hit it, and never so fast it throws you
   yaw = 0; pitch = 0; low = 0; back = 0; spin = 0; nod = 0;
   gaze(M, p) {
-    const b = M.ball, n = p.team ? -1 : 1, F = M.flight, dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || .01, mine = F && F.who === p && M.phase === 'play', air = p.state === 'jump' || p.state === 'leap' || p.state === 'block', serve = M.sv && M.sv.p === p && M.phase !== 'play' && M.phase !== 'point';
-    const near = clamp((d - .8) / 2.6, 0, 1), w = serve ? 0 : air ? .5 * near : near, home = air || serve ? 1.6 : .28 + .9 * (1 - near), up = Math.atan2(b.y - p.h - 1.7, Math.max(1, d + this.back)), hold = serve && M.sv.st === 'hold';
-    // the ball sits in the upper half of the picture, so there's always some court and net to go by
-    return { yaw: Math.atan2(dz / d * w, dx / d * w + n * home), pitch: hold ? -.05 : clamp(up > 0 ? Math.max(up * .42, up - .52) : up * .6, -.55, .6), back: (air && !(p.state === 'block')) || serve && !hold || mine && F.touch > 1 && d < 3.5 ? .8 : 0 };
+    const b = M.ball, n = p.team ? -1 : 1, F = M.flight, go = b.holder ? 0 : .11, dx = b.x + b.vx * go - p.x, dz = b.z + b.vz * go - p.z, d = Math.hypot(dx, dz) || .01, mine = F && F.who === p && M.phase === 'play', air = p.state === 'jump' || p.state === 'leap' || p.state === 'block', serve = M.sv && M.sv.p === p && M.phase !== 'play' && M.phase !== 'point', watch = M.bounce?.up && b.y > 1; // it looks a touch ahead of the ball, since a head takes a moment to catch up
+    const near = clamp((d - .5) / 2, 0, 1), w = serve ? 0 : watch ? 1 : air ? .75 * near : near, home = watch ? .1 : air || serve ? 1.2 : .12 + 1.06 * (1 - near), up = Math.atan2(b.y - p.h - 1.7, Math.max(1, d + this.back)), hold = serve && M.sv.st === 'hold';
+    // the ball sits a little above the middle of the picture, so there's some court and net to go by as well
+    return { yaw: Math.atan2(dz / d * w, dx / d * w + n * home), pitch: hold ? -.05 : clamp(up > 0 ? Math.max(up * .6, up - .24) : up * .8, -.6, watch ? 1.3 : 1.15), back: watch ? 2.8 : (air && !(p.state === 'block')) || serve && !hold || mine && F.touch > 1 && d < 3.5 ? .8 : 0 };
   }
   // Through one player's eyes
   first(M, p, k, dt) {
     const G = this.gaze(M, p), turn = Math.atan2(Math.sin(G.yaw - this.yaw), Math.cos(G.yaw - this.yaw)), down = p.state === 'dive' || p.state === 'recover' || p.state === 'blown' ? 1 : 0;
-    if (this.snap) { this.yaw += turn; this.pitch = G.pitch; this.spin = this.nod = 0; } else for (let n = Math.ceil(dt * 120), h = dt / (n || 1); n > 0; n--) { const w = 11, left = Math.atan2(Math.sin(G.yaw - this.yaw), Math.cos(G.yaw - this.yaw)); this.spin = clamp(this.spin + clamp(left * w * w - 2 * w * this.spin, -45, 45) * h, -4.6, 4.6); this.yaw += this.spin * h; this.nod += ((G.pitch - this.pitch) * 196 - 28 * this.nod) * h; this.pitch += this.nod * h; } /* a head has weight: it starts and stops turning smoothly */ this.low += (down - this.low) * (this.snap ? 1 : 1 - Math.exp(-dt * 12));
+    if (this.snap) { this.yaw += turn; this.pitch = G.pitch; this.spin = this.nod = 0; } else for (let n = Math.ceil(dt * 120), h = dt / (n || 1); n > 0; n--) { const w = 13, left = Math.atan2(Math.sin(G.yaw - this.yaw), Math.cos(G.yaw - this.yaw)); this.spin = clamp(this.spin + clamp(left * w * w - 2 * w * this.spin, -60, 60) * h, -5.2, 5.2); this.yaw += this.spin * h; this.nod += ((G.pitch - this.pitch) * 196 - 28 * this.nod) * h; this.pitch += this.nod * h; } /* a head has weight: it starts and stops turning smoothly */ this.low += (down - this.low) * (this.snap ? 1 : 1 - Math.exp(-dt * 12));
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw), y = 1.66 * k * (1 - .6 * this.low) + (p.h || 0); this.back += (G.back - this.back) * (this.snap ? 1 : 1 - Math.exp(-dt * 7)); const f = .16 - this.back; this.pos.set(p.x + c * f, y, p.z + s * f); this.look.set(this.pos.x + c * Math.cos(this.pitch) * 8, y + Math.sin(this.pitch) * 8, this.pos.z + s * Math.cos(this.pitch) * 8);
     const wide = this.cam.aspect < 1 ? 84 : 2 * Math.atan(Math.tan(.86) / Math.max(1, this.cam.aspect)) * 57.2958 * 1.12; this.punch *= Math.exp(-dt * 8); this.fov(wide - this.punch * .6); this.cur = wide; this.snap = false; this.shake = Math.min(this.shake, .16); this.apply(dt);
   }
@@ -46,13 +46,14 @@ export class Camera {
     K.set(bx * .3, 1.85 + high * .3, -.7 + b.z * .07); P.set(bx * .3 - e * 5.6, 10.1 + high * .1, 23.4 + high * .6);
     const near = HX - (M.hx || HX); P.y -= near * (near < 0 ? .9 : .45); P.z -= near * (near < 0 ? 3.2 : 1.5); // closer on a short court, further back on a big one
     if (this.upright) { fov = this.long(M, P, K); P.x += e * near * .9; }
+    if (M.bounce) { const up = clamp(b.y - 5, 0, 26) * (b.dead || M.bounce.up ? 1 : 0); K.y += up * .62; P.y += up * .3; if (this.upright) P.x -= e * up * .7; else P.z += up * .95; k = up ? 5 : 3.2; } // up with it, and far enough back to keep the sand in the picture
     const F = M.flight, lp = M.players.find(p => p.state === 'leap'); this.push = (this.push || 0) + ((lp && !this.calm ? 1 : 0) - (this.push || 0)) * (1 - Math.exp(-dt * 7));
     if (this.push > .01) { const c = lp || this.lp; this.lp = c; if (c && this.upright) { const u = this.push * .5; P.lerp(this.v2.set(c.x - e * 13, 9.5, c.z * .3), u); k = 7; } else if (c) { const u = this.push * .72; K.lerp(this.v1.set(c.x * .8, 4.1, c.z * .6), u); P.lerp(this.v2.set(c.x * .5 - e * 3, 5.6, 18.5), u); k = 7; } }
     else if (live && F && F.kind === 'super') k = 5;
     // whoever won it gets a moment, close enough to see them enjoy it
-    this.hold = Math.max(0, (this.hold || 0) - dt); const on = !this.hold && M.phase === 'point' && M.hero && M.phaseT > .45 && !this.calm && !this.upright; if (on && !this.hug) this.star = { x: M.hero.x, z: M.hero.z }; this.hug = clamp((this.hug || 0) + (on ? dt / .5 : -dt / .5), 0, 1);
+    this.hold = Math.max(0, (this.hold || 0) - dt); const on = !this.hold && !M.bounce && M.phase === 'point' && M.hero && M.phaseT > .45 && !this.calm && !this.upright; if (on && !this.hug) this.star = { x: M.hero.x, z: M.hero.z }; this.hug = clamp((this.hug || 0) + (on ? dt / .5 : -dt / .5), 0, 1);
     if (this.hug > 0) { const p = this.star, u = ease(this.hug); k = 3.2 + 2 * u; K.lerp(this.v1.set(p.x * .9, 2.2, p.z), .92 * u); P.lerp(this.v2.set(p.x * .85, 3.6, p.z + 10.5), .85 * u); }
-    if (this.hold > 0 && this.hit?.k && !this.calm) { K.x += (this.hit.x - K.x) * this.hit.k; if (this.upright) P.y += 9 * this.hit.k; else P.x += (this.hit.x - P.x) * this.hit.k * .6; k = Math.max(k, 6); } // look where it landed
+    if (this.hold > 0 && this.hit?.k && !this.calm && !M.bounce) { K.x += (this.hit.x - K.x) * this.hit.k; if (this.upright) P.y += 9 * this.hit.k; else P.x += (this.hit.x - P.x) * this.hit.k * .6; k = Math.max(k, 6); } // look where it landed
     this.go(P, K, dt, k, cut, fov);
   }
   v1 = new T.Vector3(); v2 = new T.Vector3();

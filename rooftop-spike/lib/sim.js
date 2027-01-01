@@ -205,6 +205,7 @@ export class Match {
     for (const x of X) for (const z of [-4, -2, 0, 2, 4].map(z => z * this.w)) { const o = { x: s * x, z }; let v = Math.min(...foes.map(p => dist(p, o) + (p.h > 0 ? 1.5 : 0))) * lv.aim + this.r() * (1.3 - lv.aim) * 4 - (Math.abs(z) > 3.5 * this.w ? .3 : 0); if (v > bv) { bv = v; best = o; } } return best;
   }
   attack(p, q, e, tip) {
+    if (this.bounce && !tip) return this.bounce.swing(p, q, e);
     const b = this.ball, F = this.flight, tm = p.team, s = -this.side(tm), hum = this.hu(p), top = clamp(p.h / (F.two ? p.top : JUMP_H * p.st.jump), 0, 1), lv = this.lv[tm], sup = p.state === 'leap', open = !!this.mates(1 - tm).find(o => o.role === 'net')?.off, wide = open && this.sizes[1 - tm] === 2 ? (this.empty ||= [0, 0]) : null; if (this.empty) this.empty[tm] = clamp(this.empty[tm] + (open ? .25 : -.35), 0, 1); /* leave the net open every time and they'll hit it harder still */ this.note(p); if (open && !hum && !sup && this.r() < lv.read * (this.sizes[1 - tm] === 2 ? .6 : .45)) tip = true; // nobody up at the net: drop it short, or swing free
     if (!hum && lv.power < 1 && q === 2 && this.r() > lv.power) q = 1; const A = hum ? this.target(tm, tip ? 'tip' : 'spike') : this.gap(tm, tip ? 'tip' : 'spike'); let { x, z } = A;
     // How much say they have in where it goes. Dead on time puts it right where they're pointing, as steep as they like. The further off the beat, the more it drags back to a plain ball down the middle.
@@ -312,7 +313,7 @@ export class Match {
   }
   // third touch: run up, jump, swing
   attackStep(F, p, left, hum, h) {
-    const tm = F.team, s = this.side(tm), b = this.ball; if (hum && F.press === null && (this.one < 0 || p.state !== 'run')) this.steer(tm, F, 3.4); F.jumpAt = F.jumpAt ?? F.tc - JUMP_T;
+    const tm = F.team, s = this.side(tm), b = this.ball; if (hum && F.press === null && (this.one < 0 || p.state !== 'run')) this.steer(tm, F, this.bounce ? this.one < 0 ? 2 : 6 : 3.4); F.jumpAt = F.jumpAt ?? F.tc - JUMP_T;
     if (p.state === 'run') {
       const until = F.jumpAt - this.t; let go = false; if (hum) { this.aim[tm] = this.target(tm, 'spike'); if (this.t - F.t0 < .18) this.took(tm, 'dive'); if (this.meter[tm] >= 1 && until > -.1 && this.took(tm, 'dive')) return this.leap(F, p); if (until < .42) { if (this.took(tm, 'hit')) go = F.tried = true; } else if (this.took(tm, 'hit')) F.tried = true; /* far too soon to jump, but it's still a press */ if (this.took(tm, 'pass') | this.took(tm, 'dive')) F.soft = true; }
       else { if (this.meter[tm] >= 1 && F.ai.sup && until < .25) return this.leap(F, p); go = until <= F.ai.jump; }
@@ -387,17 +388,19 @@ export class Match {
   think(F, h) {
     const tm = F.team, s = this.side(tm), p = F.who, now = this.t; if (F.who && F.touch === 3 && F.hitter) { // the run-up: wait back, then arrive as it's time to leave the ground
       if (p.id === this.one) { if (p.state === 'run') this.run(p, this.input[tm].x, this.input[tm].z, 1.15, h); }
-      else if (p.state === 'run') { const until = (F.jumpAt ?? F.tc - JUMP_T) - now, back = Math.min(clamp(until * 5.2, 0, 3.4), Math.max(.8, F.wide ?? 9)); this.seek(p, F.x + s * (until < -.08 ? .5 : 1.3 + back), F.z, 1.12, h, true); }
+      else if (p.state === 'run') { const until = (F.jumpAt ?? F.tc - JUMP_T) - now, back = Math.min(clamp(until * 5.2, 0, 3.4), Math.max(.8, F.wide ?? 9)); const [ox, oz] = this.stray(p, until, 4.4); this.seek(p, Math.max(.7, s * (F.x + ox) + (until < -.08 ? .5 : 1.3 + back)) * s, F.z + oz, ox || oz ? 1.25 : 1.12, h, true); }
     } else if (p && p.state === 'run') {
-      const hum = this.isHuman(p), I = this.input[tm], push = hyp(I.x, I.z), auto = F.touch === 2 && this.one < 0 || !hum; if (auto) { if (now - F.t0 >= F.auto) this.seek(p, F.sx, F.sz, F.touch === 2 ? 1.12 : hum ? 1 : this.lv[tm].speed, h, true); else this.seek(p, p.x, p.z, 1, h); }
-      else { // the player does the running. Once they're under it they plant, and the stick aims the pass
+      const hum = this.isHuman(p), I = this.input[tm], push = hyp(I.x, I.z), auto = F.touch === 2 && this.one < 0 || !hum; if (auto) { const [ox, oz] = this.stray(p, F.tc - now - .25, 4.4); if (ox || oz || now - F.t0 >= F.auto) this.seek(p, F.sx + ox, F.sz + oz, F.touch === 2 ? ox || oz ? 1.25 : 1.12 : hum ? 1 : this.lv[tm].speed, h, true); else this.seek(p, p.x, p.z, 1, h); }
+      else { // the player does the running, all the way: nothing stops them but their own press. Under the ball the stick aims the pass as well
         const d = hyp(F.sx - p.x, F.sz - p.z), left = F.tc - now; if (d < UNDER) F.set = (F.set || 0) + h;
         F.aim = F.touch === 1 && push > .3 && d < UNDER ? { x: s * clamp(1.7 + I.x * s * 1.1, 1.3, 2.8), z: clamp(I.z * 2.7, -2.7, 2.7) } : F.aim; if (left < .5 && F.aim) this.aim[tm] = F.aim;
-        if (d < UNDER) this.run(p, 0, 0, 1, h); else this.run(p, I.x, I.z, 1.15, h);
+        if (F.press !== null && d < UNDER) this.run(p, 0, 0, 1, h); else this.run(p, I.x, I.z, d < UNDER ? .8 : 1.15, h);
       }
     }
-    for (const q of this.players) { if (q === p || q.state !== 'run') continue; if (q.id === this.one) this.free(q, F, h); else if (q.team === tm) this.support(q, F, h); else this.defend(q, F, h); }
+    for (const q of this.players) { if (q === p || q.state !== 'run') continue; if (this.bounce) this.bounce.stand(q, h); else if (q.id === this.one) this.free(q, F, h); else if (q.team === tm) this.support(q, F, h); else this.defend(q, F, h); }
   }
+  // Setters and hitters find the ball by themselves, since the stick is busy aiming. They still go where it's pushed, as far as leaves time to get back
+  stray(p, left, k) { const I = this.input[p.team], r = this.isHuman(p) && this.one < 0 ? clamp(left * k, 0, 2.6) : 0; return [I.x * r, I.z * r]; }
   // The only one a person plays, while it's someone else's ball: they go where the stick says. Hit is a block, and pass calls for the set.
   free(q, F, h) {
     const tm = q.team, I = this.input[tm], s = this.side(tm), pass = this.took(tm, 'pass') | this.took(tm, 'dive'), up = this.took(tm, 'hit'); if (F.team === tm) { if (pass && F.touch < 3) { if (!this.call) this.emit('call', { p: q }); this.call = true; } } else this.call = false;
@@ -422,7 +425,7 @@ export class Match {
       if (hum) { // hit always goes up. Hold away from the net to drop off it and play defense; from there they go where the stick says until they come back up
         const back = I.x * s; if (F.touch !== 3) q.early = q.z; if (this.took(tm, 'hit') || this.t < this.again[tm]) return this.goUp(q); this.took(tm, 'pass'); this.took(tm, 'dive');
         q.back = back > .4 ? (q.back || 0) + h : 0; if (q.back > .1) q.off = true; if (q.off && back < -.3 && Math.abs(q.x) < 1.4) q.off = false;
-        if (q.off) { q.early = 99; const out = Math.abs(q.x) > this.hx * (this.sizes[q.team] === 2 ? .62 : .4) && back > 0; /* about where a digger stands */ this.run(q, out ? 0 : I.x, I.z, 1, h); return; }
+        if (q.off) { q.early = 99; this.run(q, I.x, I.z, 1, h); return; }
         const top = q.st.speed * 1.05; this.push(q, clamp((s * .82 - q.x) * 8, -top, top), I.z * top, h); return; // they come up to the tape on their own after a serve or a dive, but where along it is the player's call
       }
       const P = q.plan, D = F.touch === 3 && F.hitter; if (!D) q.early = q.z; // where they'd got to when the set went up
@@ -440,7 +443,7 @@ export class Match {
     // they remember what's been working against them
     if (!(this.humans[tm] && this.one < 0) && F.touch > 1) { const H = this.habit(F.team), k = lv.read * .95; if (q.lane) x = lerp(x, s * 3.9, H.soft * k * .9); if (H.c > 0 && (Math.abs(H.z) > 1.2 ? Math.sign(H.z) : 0) === q.lane) { x = lerp(x, s * H.x, H.c * k); z = lerp(z, H.z, H.c * k); } } this.seek(q, x, z, .85 * lv.speed, h);
   }
-  formation(h, skip, k = .8) { for (const q of this.players) { if (q === skip || q.state !== 'run') continue; if (q.id === this.one && this.phase === 'serve') { const I = this.input[q.team]; this.run(q, I.x, I.z, 1, h); continue; } const [x, z] = this.sizes[q.team] === 2 && q.team !== this.serving ? this.receive(q) : this.home(q); if (this.phase === 'serve' && q.team !== this.sv.tm) { const hum = this.isHuman(q), I = this.input[q.team]; if (hum && hyp(I.x, I.z) > .25) { this.run(q, I.x, I.z, 1, h); continue; } if (hum) { this.run(q, 0, 0, 1, h); continue; } const [x, z] = this.receive(q); this.seek(q, x, z, k, h); continue; } this.seek(q, x, z, k, h); } }
+  formation(h, skip, k = .8) { for (const q of this.players) { if (q === skip || q.state !== 'run') continue; if (this.bounce) { this.bounce.stand(q, h); continue; } if (q.id === this.one && this.phase === 'serve') { const I = this.input[q.team]; this.run(q, I.x, I.z, 1, h); continue; } const [x, z] = this.sizes[q.team] === 2 && q.team !== this.serving ? this.receive(q) : this.home(q); if (this.phase === 'serve' && q.team !== this.sv.tm) { const hum = this.isHuman(q), I = this.input[q.team]; if (hum && hyp(I.x, I.z) > .25) { this.run(q, I.x, I.z, 1, h); continue; } if (hum) { this.run(q, 0, 0, 1, h); continue; } const [x, z] = this.receive(q); this.seek(q, x, z, k, h); continue; } this.seek(q, x, z, k, h); } }
   // Runs to a spot, easing off so it stops there
   seek(p, x, z, k, h, hard) { const dx = x - p.x, dz = z - p.z, d = hyp(dx, dz), v = p.st.speed * k; if (d < .05) return this.run(p, 0, 0, 1, h); const want = Math.min(v, d * (hard ? 13 : 7)); let ux = dx / d, uz = dz / d; if (d > .5 && p !== this.flight?.who) { const k = this.around(p, ux, uz, d); if (k) { const x = ux - uz * k, z = uz + ux * k, n = hyp(x, z); ux = x / n; uz = z / n; } } this.push(p, ux * want, uz * want, h); }
   // Which way to bend a run so it goes around a team mate instead of through them
@@ -466,7 +469,7 @@ export class Match {
   }
   moveBall(h) {
     const b = this.ball; if (b.holder) { this.hold(b.holder); return; } b.x += b.vx * h; b.z += b.vz * h; b.y += b.vy * h - .5 * b.g * h * h; b.vy -= b.g * h; if (!b.dead) { if (b.y < BR) b.y = BR; return; }
-    if (b.y < BR) { b.y = BR; if (b.vy < -1.6) { this.emit('bounce', { x: b.x, z: b.z, v: -b.vy }); b.vy *= -.44; b.vx *= .62; b.vz *= .62; b.g = G; } else { b.vy = 0; const f = Math.exp(-h * 2.6); b.vx *= f; b.vz *= f; } }
+    if (b.y < BR) { b.y = BR; if (b.vy < -1.6) { this.emit('bounce', { x: b.x, z: b.z, v: -b.vy }); const up = this.bounce ? this.bounce.rebound(-b.vy) : 0; b.vy = up || b.vy * -.44; b.vx *= up ? .1 : .62; b.vz *= up ? .1 : .62; b.g = G; } else { b.vy = 0; const f = Math.exp(-h * 2.6); b.vx *= f; b.vz *= f; } }
     this.rail(b, 'x', 'vx', RAIL_X, 3); this.rail(b, 'z', 'vz', RAIL_Z, b.z < 0 ? 1.6 : 3);
     if (Math.abs(b.x) < BR + .06 && b.y < NET && b.y > NET_LOW - BR) { const s = Math.sign(b.x) || 1; b.x = s * (BR + .06); b.vx = s * Math.abs(b.vx) * .15; }
   }
